@@ -61,7 +61,21 @@ service cloud.firestore {
     }
     match /students/{sid} {
       allow read: if isStaff() || (signedIn() && myFamily() == resource.data.familyId);
-      allow write: if isAdmin();
+      allow create, delete: if isAdmin();
+      // Parents may fill in the application form while the child is still at the Enquiry stage
+      allow update: if isAdmin() || (signedIn() && myFamily() == resource.data.familyId
+        && resource.data.status == 'Enquiry'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['application', 'appUpdated', 'appSubmitted', 'appSubmittedAt']));
+    }
+
+    // Public online enquiry form: anyone can send one; only admins can read it
+    match /enquiries/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['parentName', 'mobile', 'email', 'area', 'children', 'source', 'status', 'created'])
+        && request.resource.data.status == 'new'
+        && request.resource.data.mobile is string && request.resource.data.mobile.size() == 10
+        && request.resource.data.parentName is string && request.resource.data.parentName.size() > 0 && request.resource.data.parentName.size() <= 80
+        && request.resource.data.children is list && request.resource.data.children.size() >= 1 && request.resource.data.children.size() <= 5;
+      allow read, update, delete: if isAdmin();
     }
   }
 }

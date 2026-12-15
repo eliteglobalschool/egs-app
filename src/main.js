@@ -95,7 +95,7 @@ async function busy(btn, fn) {
 }
 
 // ---------- state ----------
-const S = { profile: null, names: { ...DEFAULT_NAMES }, admission: { ...DEFAULT_ADMISSION }, tab: 'students' };
+const S = { profile: null, names: { ...DEFAULT_NAMES }, admission: { ...DEFAULT_ADMISSION }, tab: 'enq' };
 const N = (k) => S.names[k] || DEFAULT_NAMES[k] || k;
 
 async function loadSettings() {
@@ -111,6 +111,7 @@ async function loadSettings() {
 const params = new URLSearchParams(location.search);
 
 onAuthStateChanged(auth, async (user) => {
+  if (params.get('form') === 'enquiry') return viewEnquiryForm();
   if (params.get('invite')) return viewInvite(params.get('invite'));
   if (params.has('setup')) return viewSetup();
   if (!user) return viewLogin();
@@ -287,8 +288,10 @@ async function viewParent() {
     $('#kids').innerHTML = kids.map((k) => `<div class="card">
       <div class="row"><div class="grow"><div style="font-size:18px;font-weight:700">${esc(k.name)}</div>
       <div class="muted small">${esc(k.grade)} · ${esc(CAMPUSES[k.campus] || '')}${k.admissionNo ? ` · Adm. No. <b>${esc(k.admissionNo)}</b>` : ''}</div></div>${statusPill(k)}</div>
-      ${['Withdrawn', 'Admission could not be offered'].includes(k.status) ? '' : stepsHtml(k)}</div>`).join('') +
-      `<div class="note">Coming soon in this app: attendance, homework, timetable, circulars and fee payments.</div>`;
+      ${['Withdrawn', 'Admission could not be offered'].includes(k.status) ? '' : stepsHtml(k)}
+      ${parentAppBox(k)}</div>`).join('') +
+      `<div class="note">Coming soon in this app: online payment, attendance, homework, timetable and circulars.</div>`;
+    $$('[data-app]').forEach((b) => (b.onclick = () => viewApplication(kids.find((x) => x.id === b.dataset.app))));
   } catch (e) { $('#kids').innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; }
 }
 
@@ -301,7 +304,7 @@ function viewTeacher() {
 }
 
 // ---------- admin ----------
-const ADMIN_TABS = [['students', 'Students'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
+const ADMIN_TABS = [['enq', 'New enquiries'], ['students', 'Students'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
 function viewAdmin() {
   document.body.dataset.view = 'staff';
   render(`<div class="wrap">${topBar('Admin', `Elite Global School · ${S.profile.staffRole || 'Administrator'}`, 'My children')}
@@ -309,7 +312,7 @@ function viewAdmin() {
     <div class="body" id="pane"></div></div>`, true);
   bindOut();
   $$('.tabs button').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); }));
-  ({ students: paneStudents, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ enq: paneEnquiries, students: paneStudents, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 async function paneStudents() {
@@ -348,8 +351,10 @@ async function studentDetail(s) {
   <div class="card"><h2>Family</h2><p style="margin:0"><b>${esc(fam.parentName || s.parentName || '')}</b> · ${esc(fam.parentMobile || s.parentMobile || '')}${fam.area ? ` · ${esc(fam.area)}` : ''}</p>
   ${sibs.length ? `<p class="muted small">Brothers and sisters: ${sibs.map((x) => `${esc(x.name)} (${esc(x.grade)}, ${x.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')}</p>` : ''}
   <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button></div><div id="invout"></div></div>
+  ${adminAppCard(s)}
   <div class="card"><h2>History</h2><div class="scroll"><table><tr><th>Date</th><th>What happened</th><th>By</th></tr>${hist || '<tr><td colspan="3" class="muted">No history yet.</td></tr>'}</table></div></div>`;
   $('#back').onclick = () => paneStudents();
+  bindAdminApp(s);
   $('#inv').onclick = () => busy($('#inv'), () => makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: fam.parentMobile || s.parentMobile, familyId: s.familyId }, $('#invout')));
   $$('#acts button').forEach((b) => (b.onclick = () => busy(b, async () => {
     try {
@@ -535,6 +540,192 @@ function paneSettings() {
   $('#sn').onclick = () => busy($('#sn'), async () => {
     const v = Object.fromEntries($$('[data-n]').map((i) => [i.dataset.n, i.value.trim() || DEFAULT_NAMES[i.dataset.n]]));
     try { await setDoc(doc(db, 'settings', 'names'), v); S.names = { ...DEFAULT_NAMES, ...v }; toast('Names saved.'); } catch (e) { toast(niceError(e)); }
+  });
+}
+
+// =====================================================================
+// Admissions: public enquiry form, parent application form, office view
+// =====================================================================
+const COMMUNITIES = ['General', 'OBC', 'BC', 'MBC', 'SC', 'ST', 'Other'];
+const BLOOD = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Not known'];
+const DOCS = ["Child's birth certificate", "Child's Aadhaar card", "Father's and mother's Aadhaar card", 'Recent passport-size photo of the child', 'Transfer Certificate from the previous school (Std I and above)', 'Last report card or progress report', 'Community certificate (if applicable)', 'Address proof (EB bill or rental agreement)'];
+const opt = (list, v) => list.map((o) => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('');
+const fld = (id, label, v = '', extra = '') => `<div><label for="${id}">${label}</label><input id="${id}" value="${esc(v)}" ${extra}></div>`;
+const sel = (id, label, list, v = '') => `<div><label for="${id}">${label}</label><select id="${id}"><option value="">Select</option>${opt(list, v)}</select></div>`;
+
+// ---------- public enquiry form (no login) ----------
+function enqChild(i) {
+  return `<div class="kid" data-k="${i}"><b>Child ${i + 1}</b><div class="grid2">
+    <div><label>Child's name</label><input data-f="name"></div>
+    <div><label>Date of birth</label><input data-f="dob" type="date"></div>
+    <div><label>Class applying for (2027–28)</label><select data-f="grade">${opt(GRADES)}</select></div>
+    <div><label>Campus</label><select data-f="campus">${Object.entries(CAMPUSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+    <div><label>Current school (if any)</label><input data-f="currentSchool"></div>
+  </div></div>`;
+}
+function viewEnquiryForm() {
+  const done = (msg) => render(loginShell('Thank <span>you</span>', 'We have received your enquiry.', `<p>${msg}</p><p class="small muted">For questions: Smart Campus 96777 92342 · Star Campus 94980 70404</p>`));
+  render(loginShell('Admission <span>enquiry</span>', 'Admissions 2027–28 · Takes 2 minutes', `
+    <div class="grid2">${fld('pn', "Parent's name")}${fld('pm', 'WhatsApp number', '', 'type="tel" inputmode="numeric" maxlength="14"')}
+    ${fld('pe', 'Email (optional)', '', 'type="email"')}${fld('pa', 'Area / locality')}</div>
+    <div id="kids">${enqChild(0)}</div>
+    <button class="btn ghost small" id="more" style="margin-top:10px;align-self:flex-start">+ Add another child</button>
+    <label style="display:flex;gap:10px;align-items:flex-start;font-weight:500;margin-top:14px"><input id="ok" type="checkbox" style="width:20px;min-height:20px;margin-top:2px"> I agree to receive admission updates from Elite Global School on WhatsApp, SMS and email.</label>
+    <button class="btn block" id="go" style="margin-top:12px">Send enquiry</button><div class="err" id="err"></div>`));
+  let n = 1;
+  $('#more').onclick = () => { if (n < 5) $('#kids').insertAdjacentHTML('beforeend', enqChild(n++)); };
+  $('#go').onclick = () => busy($('#go'), async () => {
+    const m = mobile10($('#pm').value), pn = $('#pn').value.trim();
+    const kids = $$('#kids .kid').map((k) => Object.fromEntries($$('[data-f]', k).map((i) => [i.dataset.f, i.value.trim()]))).filter((k) => k.name);
+    if (!pn || m.length !== 10) return ($('#err').textContent = 'Please enter your name and 10-digit WhatsApp number.');
+    if (!kids.length) return ($('#err').textContent = "Please enter at least one child's name.");
+    if (!$('#ok').checked) return ($('#err').textContent = 'Please tick the box to receive updates.');
+    try {
+      await setDoc(doc(collection(db, 'enquiries')), { parentName: pn.slice(0, 80), mobile: m, email: $('#pe').value.trim().slice(0, 100), area: $('#pa').value.trim().slice(0, 100), children: kids.slice(0, 5), source: params.get('src') || 'Online form', status: 'new', created: serverTimestamp() });
+      done(`Dear ${esc(pn)}, thank you. Our admissions team will contact you on WhatsApp shortly with a link to your parent account, where you can fill in the full application.`);
+    } catch (e) { $('#err').textContent = niceError(e); }
+  });
+}
+
+// ---------- office: new enquiries ----------
+async function paneEnquiries() {
+  const pane = $('#pane');
+  const formLink = appLink('form=enquiry');
+  pane.innerHTML = `<div class="card"><div class="row"><div class="grow"><b>Online enquiry form</b><div class="small muted" style="word-break:break-all">${esc(formLink)}</div></div>
+    <button class="btn ghost small" id="cpf">Copy link</button><a class="btn ghost small" href="${esc(formLink)}" target="_blank" rel="noopener">Open</a></div></div>
+    <div class="card"><h2>New enquiries</h2><div class="list" id="list"><div class="muted">Loading…</div></div></div>`;
+  $('#cpf').onclick = () => navigator.clipboard.writeText(formLink).then(() => toast('Form link copied.'));
+  let rows = [];
+  try {
+    rows = (await getDocs(query(collection(db, 'enquiries'), where('status', '==', 'new'), limit(200)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+    rows.sort((a, b) => (b.created?.seconds || 0) - (a.created?.seconds || 0));
+  } catch (e) { $('#list').innerHTML = `<div class="err">${esc(niceError(e))}</div>`; return; }
+  if (!rows.length) { $('#list').innerHTML = '<div class="muted">No new enquiries. Share the form link above.</div>'; return; }
+  $('#list').innerHTML = rows.map((r) => `<div class="item" style="cursor:default"><div class="grow"><b>${esc(r.parentName)}</b> · ${esc(r.mobile)}${r.area ? ` · ${esc(r.area)}` : ''}
+    <div class="small muted">${(r.children || []).map((c) => `${esc(c.name)} (${esc(c.grade)}, ${c.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')} · ${esc(fmtDate(r.created))} · ${esc(r.source || '')}</div></div>
+    <button class="btn small" data-acc="${r.id}">Accept + login link</button><button class="btn ghost small" data-junk="${r.id}">Not genuine</button></div><div id="out-${r.id}"></div>`).join('');
+  $$('[data-junk]').forEach((b) => (b.onclick = () => busy(b, async () => { await updateDoc(doc(db, 'enquiries', b.dataset.junk), { status: 'junk', handledBy: S.profile.name || '' }); paneEnquiries(); })));
+  $$('[data-acc]').forEach((b) => (b.onclick = () => busy(b, async () => {
+    const r = rows.find((x) => x.id === b.dataset.acc);
+    try {
+      const famRef = doc(db, 'families', r.mobile);
+      const fam = await getDoc(famRef);
+      const existing = (await getDocs(query(collection(db, 'students'), where('familyId', '==', r.mobile)))).docs.map((d) => (d.data().name || '').toLowerCase());
+      const batch = writeBatch(db);
+      batch.set(famRef, { parentName: r.parentName, parentMobile: r.mobile, email: r.email || '', area: r.area || '', updated: serverTimestamp(), ...(fam.exists() ? {} : { created: serverTimestamp() }) }, { merge: true });
+      let added = 0;
+      for (const c of r.children || []) {
+        if (existing.includes((c.name || '').toLowerCase())) continue;
+        batch.set(doc(collection(db, 'students')), { ...c, familyId: r.mobile, parentName: r.parentName, parentMobile: r.mobile, status: 'Enquiry', source: r.source || 'Online form', enquiryId: r.id, created: serverTimestamp(), history: [historyEntry(`Enquiry received (${r.source || 'Online form'})`)] });
+        added++;
+      }
+      batch.update(doc(db, 'enquiries', r.id), { status: 'accepted', handledBy: S.profile.name || '', handledAt: serverTimestamp() });
+      await batch.commit();
+      toast(`${added} child${added === 1 ? '' : 'ren'} added.`);
+      await makeInvite({ role: 'parent', name: r.parentName, mobile: r.mobile, familyId: r.mobile }, $(`#out-${r.id}`));
+      b.closest('.item').style.opacity = '.5';
+    } catch (e) { toast(niceError(e)); }
+  })));
+}
+
+// ---------- parent: application form ----------
+function parentAppBox(k) {
+  if (k.status !== 'Enquiry' && !k.appSubmitted) return '';
+  if (k.appSubmitted && !k.appFee) return `<div class="note" style="margin-top:12px"><b>Application received.</b> Please pay the ${esc(N('appFee'))} of ₹500 at the campus office (online payment coming soon). <button class="btn ghost small" data-app="${k.id}" style="margin-left:6px">View / edit</button></div>`;
+  if (k.appSubmitted) return '';
+  return `<div style="margin-top:12px"><button class="btn block" data-app="${k.id}">Fill application form</button></div>`;
+}
+function viewApplication(k) {
+  const a = k.application || {};
+  const fa = a.father || {}, mo = a.mother || {};
+  document.body.dataset.view = 'parent';
+  render(`<div class="wrap">${topBar('Application form', `${k.name} · ${k.grade} · ${CAMPUSES[k.campus] || ''}`)}<div class="body">
+  <div class="note"><b>Keep these ready:</b> ${DOCS.map(esc).join(' · ')}. Bring the originals to the campus for verification.</div>
+  <div class="card"><h2>Child</h2><div class="grid2">
+    ${fld('c_name', 'Name as per Aadhaar', a.childName || k.name)}${fld('c_dob', 'Date of birth', a.dob || k.dob || '', 'type="date"')}
+    ${sel('c_gender', 'Gender', ['Male', 'Female'], a.gender)}${fld('c_nat', 'Nationality', a.nationality || 'Indian')}
+    ${fld('c_state', 'State', a.state || 'Tamil Nadu')}${fld('c_rel', 'Religion', a.religion)}
+    ${sel('c_comm', 'Community', COMMUNITIES, a.community)}${fld('c_caste', 'Caste (optional)', a.caste)}
+    ${fld('c_mt', 'Mother tongue', a.motherTongue)}${sel('c_blood', 'Blood group', BLOOD, a.blood)}
+    ${fld('c_aad', 'Aadhaar – last 4 digits only', a.aadhaar4, 'inputmode="numeric" maxlength="4"')}${fld('c_emis', 'EMIS number (if any)', a.emis)}
+  </div></div>
+  ${['father', 'mother'].map((w) => { const o = w === 'father' ? fa : mo; const W = w[0].toUpperCase() + w.slice(1); return `<div class="card"><h2>${W}</h2><div class="grid2">
+    ${fld(`${w}_name`, `${W}'s name`, o.name)}${fld(`${w}_mob`, 'Mobile', o.mobile || (w === 'father' ? '' : ''), 'type="tel" inputmode="numeric" maxlength="14"')}
+    ${fld(`${w}_qual`, 'Qualification', o.qualification)}${fld(`${w}_occ`, 'Occupation', o.occupation)}
+    ${fld(`${w}_inc`, 'Monthly income (₹)', o.income, 'inputmode="numeric"')}${fld(`${w}_off`, 'Office address', o.office)}
+  </div></div>`; }).join('')}
+  <div class="card"><h2>Home</h2><div class="grid2">
+    <div style="grid-column:1/-1"><label for="h_addr">Residential address</label><textarea id="h_addr">${esc(a.address || '')}</textarea></div>
+    ${fld('h_mail', 'Email', a.email, 'type="email"')}${sel('h_live', 'Child lives with', ['Both parents', 'Mother', 'Father', 'Guardian'], a.livesWith)}
+  </div></div>
+  <div class="card"><h2>Previous school</h2><div class="grid2">
+    ${fld('p_name', 'School name', a.prevSchool || k.currentSchool)}${sel('p_board', 'Board', ['CBSE', 'State Board', 'Matriculation', 'ICSE', 'Other', 'Not applicable'], a.prevBoard)}
+    ${fld('p_cls', 'Class studied', a.prevClass)}${fld('p_left', 'Date of leaving', a.prevLeft, 'type="date"')}
+  </div></div>
+  <div class="card"><h2>Admission</h2><div class="grid2">
+    ${fld('a_reason', 'Reason for choosing our school', a.reason)}${sel('a_l2', 'Second language', ['Tamil', 'Hindi', 'French', 'Arabic', 'Not applicable'], a.lang2)}
+    ${sel('a_l3', 'Third language', ['Tamil', 'Hindi', 'French', 'Arabic', 'Not applicable'], a.lang3)}${sel('a_only', 'Only child?', ['Yes', 'No'], a.onlyChild)}
+    ${fld('a_sib', 'Brother/sister in our school (name, class)', a.siblings)}<div></div>
+    ${fld('a_dis', 'Any disability (or "None")', a.disability)}${fld('a_ill', 'Any illness or allergy (or "None")', a.illness)}
+  </div></div>
+  <div class="card"><label style="display:flex;gap:10px;align-items:flex-start;font-weight:500"><input id="decl" type="checkbox" style="width:20px;min-height:20px;margin-top:2px" ${a.declared ? 'checked' : ''}> I declare that the information given is true. I agree to the school's <a href="https://www.eliteglobalschools.com/terms-and-conditions.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</label>
+  <div class="row" style="margin-top:12px"><button class="btn" id="sub">Submit application</button><button class="btn ghost" id="save">Save and finish later</button><button class="btn ghost" id="back">Back</button></div><div class="err" id="err"></div></div>
+  </div></div>`);
+  bindOut();
+  const v = (id) => ($('#' + id)?.value || '').trim();
+  const collect = () => ({
+    childName: v('c_name'), dob: v('c_dob'), gender: v('c_gender'), nationality: v('c_nat'), state: v('c_state'), religion: v('c_rel'), community: v('c_comm'), caste: v('c_caste'), motherTongue: v('c_mt'), blood: v('c_blood'), aadhaar4: v('c_aad').replace(/\D/g, '').slice(-4), emis: v('c_emis'),
+    father: { name: v('father_name'), mobile: mobile10(v('father_mob')), qualification: v('father_qual'), occupation: v('father_occ'), income: v('father_inc'), office: v('father_off') },
+    mother: { name: v('mother_name'), mobile: mobile10(v('mother_mob')), qualification: v('mother_qual'), occupation: v('mother_occ'), income: v('mother_inc'), office: v('mother_off') },
+    address: v('h_addr'), email: v('h_mail'), livesWith: v('h_live'), prevSchool: v('p_name'), prevBoard: v('p_board'), prevClass: v('p_cls'), prevLeft: v('p_left'),
+    reason: v('a_reason'), lang2: v('a_l2'), lang3: v('a_l3'), onlyChild: v('a_only'), siblings: v('a_sib'), disability: v('a_dis'), illness: v('a_ill'), declared: $('#decl').checked
+  });
+  const save = async (submit) => {
+    const app = collect();
+    if (submit) {
+      const need = [['childName', 'name'], ['dob', 'date of birth'], ['gender', 'gender'], ['address', 'address']].filter(([f]) => !app[f]).map(([, l]) => l);
+      if (!app.father.name && !app.mother.name) need.push("a parent's name");
+      if (need.length) return ($('#err').textContent = 'Please fill in: ' + need.join(', ') + '.');
+      if (!app.declared) return ($('#err').textContent = 'Please tick the declaration.');
+    }
+    const ch = { application: app, appUpdated: serverTimestamp() };
+    if (submit) { ch.appSubmitted = true; ch.appSubmittedAt = serverTimestamp(); }
+    await updateDoc(doc(db, 'students', k.id), ch);
+    toast(submit ? 'Application submitted. Thank you!' : 'Saved.');
+    viewParent();
+  };
+  $('#sub').onclick = () => busy($('#sub'), () => save(true).catch((e) => ($('#err').textContent = niceError(e))));
+  $('#save').onclick = () => busy($('#save'), () => save(false).catch((e) => ($('#err').textContent = niceError(e))));
+  $('#back').onclick = () => viewParent();
+}
+
+// ---------- office: application + ₹500 on a student ----------
+function adminAppCard(s) {
+  const a = s.application;
+  const fee = s.appFee;
+  const line = (l, v) => (v ? `<tr><td class="muted">${l}</td><td>${esc(v)}</td></tr>` : '');
+  const appHtml = a ? `<div class="scroll"><table>
+    ${line('Name as per Aadhaar', a.childName)}${line('Date of birth', a.dob)}${line('Gender', a.gender)}${line('Community', a.community)}${line('Mother tongue', a.motherTongue)}${line('Blood group', a.blood)}${line('Aadhaar (last 4)', a.aadhaar4)}${line('EMIS', a.emis)}
+    ${line('Father', [a.father?.name, a.father?.mobile, a.father?.occupation].filter(Boolean).join(' · '))}${line('Mother', [a.mother?.name, a.mother?.mobile, a.mother?.occupation].filter(Boolean).join(' · '))}
+    ${line('Address', a.address)}${line('Previous school', [a.prevSchool, a.prevBoard, a.prevClass].filter(Boolean).join(' · '))}${line('Languages', [a.lang2, a.lang3].filter(Boolean).join(' / '))}${line('Siblings', a.siblings)}${line('Health', [a.disability, a.illness].filter(Boolean).join(' · '))}
+  </table></div>` : '<p class="muted" style="margin:0">Parent has not filled the application form yet.</p>';
+  const feeHtml = fee ? `<p style="margin:8px 0 0"><span class="pill g">₹${esc(fee.amount)} paid</span> ${esc(fee.mode)} · Receipt ${esc(fee.ref || '-')} · ${esc(fmtDate(fee.at))} · by ${esc(fee.by || '')}</p>`
+    : `<div class="grid2" style="margin-top:6px"><div><label for="fm">${esc(N('appFee'))} – paid by</label><select id="fm"><option>Cash</option><option>Cheque</option><option>UPI</option><option>Card</option><option>Bank transfer</option></select></div>${fld('fr', 'Receipt / cheque / UTR no.')}</div><button class="btn small" id="fpay" style="margin-top:10px">Record ₹500 received</button>`;
+  return `<div class="card"><h2>Application ${a && s.appSubmitted ? '<span class="pill g">Submitted</span>' : a ? '<span class="pill y">Draft</span>' : ''}</h2>${appHtml}<h2 style="margin-top:14px">${esc(N('appFee'))}</h2>${feeHtml}</div>`;
+}
+function bindAdminApp(s) {
+  const b = $('#fpay');
+  if (!b) return;
+  b.onclick = () => busy(b, async () => {
+    try {
+      const fee = { amount: 500, mode: $('#fm').value, ref: $('#fr').value.trim(), at: new Date().toISOString(), by: S.profile.name || S.profile.mobile };
+      const ch = { appFee: fee, updated: serverTimestamp(), history: arrayUnion(historyEntry(`${N('appFee')} ₹500 received (${fee.mode}${fee.ref ? ', ' + fee.ref : ''})`)) };
+      if (s.status === 'Enquiry') ch.status = 'Application submitted';
+      await updateDoc(doc(db, 'students', s.id), ch);
+      toast('Payment recorded.');
+      const fresh = await getDoc(doc(db, 'students', s.id));
+      studentDetail({ id: s.id, ...fresh.data() });
+    } catch (e) { toast(niceError(e)); }
   });
 }
 
