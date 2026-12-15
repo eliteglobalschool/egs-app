@@ -1,0 +1,509 @@
+// Elite Global School app – v0.1
+// Static app on GitHub Pages; data and logins in Firebase (project elite-global-school-egs).
+import { initializeApp } from 'firebase/app';
+import {
+  getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+  signOut, setPersistence, browserLocalPersistence, browserSessionPersistence
+} from 'firebase/auth';
+import {
+  getFirestore, doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where, orderBy,
+  writeBatch, runTransaction, serverTimestamp, arrayUnion, limit
+} from 'firebase/firestore';
+import { firebaseConfig } from './config.js';
+
+const fb = initializeApp(firebaseConfig);
+const auth = getAuth(fb);
+const db = getFirestore(fb);
+
+// ---------- constants ----------
+export const CAMPUSES = {
+  SMART: 'Smart Campus, Madhavaram',
+  STAR: 'Star Campus, Villivakkam'
+};
+const GRADES = ['Pre-KG', 'LKG', 'UKG', 'Std I', 'Std II', 'Std III', 'Std IV', 'Std V', 'Std VI', 'Std VII', 'Std VIII', 'Std IX'];
+const STATUS = ['Enquiry', 'Application submitted', 'Admission Offered', 'Enrolment Confirmed'];
+const DEFAULT_NAMES = {
+  appFee: 'Application & Registration Fee',
+  enrolFee: 'Enrolment Fee',
+  advanceFee: 'Advance Enrolment Fee',
+  concession: 'Early Enrolment Concession',
+  waiver: 'Enrolment Fee Waiver',
+  kitFee: 'Kit Fee',
+  tuitionFee: 'Tuition Fee',
+  transport: 'Transport Charges',
+  assessment: 'Student Interaction & Diagnostic Assessment',
+  slot: 'Interaction Slot',
+  parentsMeeting: 'Parents Meeting',
+  offered: 'Admission Offered',
+  notOffered: 'Admission could not be offered',
+  confirmed: 'Enrolment Confirmed',
+  reservation: 'Reservation Period'
+};
+const NAME_LABELS = {
+  appFee: '₹500 application fee', enrolFee: '₹25,000 one-time fee', advanceFee: '₹10,000 paid early',
+  concession: '₹5,000 discount', waiver: 'Zero fee till 31 Jan (Smart)', kitFee: 'Books, uniform, accessories',
+  tuitionFee: 'Term fees', transport: 'Bus fee', assessment: 'Student interaction (about 2 hours)',
+  slot: 'Interaction date and time', parentsMeeting: 'Meeting with Principal and VP', offered: 'Selected',
+  notOffered: 'Not offered', confirmed: 'Seat confirmed', reservation: '5 working days to pay early'
+};
+const DEFAULT_ADMISSION = {
+  year: '27',
+  SMART: { prefix: 'SMT', digits: 4 },
+  STAR: { prefix: 'STR', digits: 4 }
+};
+
+// ---------- small helpers ----------
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const mobile10 = (v) => String(v || '').replace(/\D/g, '').slice(-10);
+const emailFor = (m) => `${mobile10(m)}@users.egs-app.in`;
+const pwFor = (pin) => `EGS#${pin}#pin`; // Firebase needs 6+ characters; parents type 4 digits
+const mobileFromAuth = () => (auth.currentUser?.email || '').split('@')[0];
+const randomToken = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const appLink = (params) => `${location.origin}${location.pathname}?${params}`;
+const fmtDate = (ts) => {
+  const d = ts?.toDate ? ts.toDate() : (ts ? new Date(ts) : null);
+  return d ? d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+};
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('on'), 3200);
+}
+function niceError(e) {
+  const c = e?.code || '';
+  if (c.includes('invalid-credential') || c.includes('wrong-password') || c.includes('user-not-found')) return 'Mobile number or PIN is not correct.';
+  if (c.includes('too-many-requests')) return 'Too many wrong tries. Please wait a few minutes and try again.';
+  if (c.includes('email-already-in-use')) return 'This mobile number already has a login. Please sign in instead.';
+  if (c.includes('network')) return 'No internet connection. Please check and try again.';
+  if (c.includes('permission-denied')) return 'You do not have permission for this.';
+  return e?.message || 'Something went wrong. Please try again.';
+}
+function render(html, wide = false) {
+  document.body.classList.toggle('wide', wide);
+  $('#app').innerHTML = html;
+}
+async function busy(btn, fn) {
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Please wait…';
+  try { return await fn(); } finally { btn.disabled = false; btn.textContent = old; }
+}
+
+// ---------- state ----------
+const S = { profile: null, names: { ...DEFAULT_NAMES }, admission: { ...DEFAULT_ADMISSION }, tab: 'students' };
+const N = (k) => S.names[k] || DEFAULT_NAMES[k] || k;
+
+async function loadSettings() {
+  try {
+    const n = await getDoc(doc(db, 'settings', 'names'));
+    if (n.exists()) S.names = { ...DEFAULT_NAMES, ...n.data() };
+    const a = await getDoc(doc(db, 'settings', 'admission'));
+    if (a.exists()) S.admission = { ...DEFAULT_ADMISSION, ...a.data() };
+  } catch (e) { /* defaults are fine */ }
+}
+
+// ---------- start ----------
+const params = new URLSearchParams(location.search);
+
+onAuthStateChanged(auth, async (user) => {
+  if (params.get('invite')) return viewInvite(params.get('invite'));
+  if (params.has('setup')) return viewSetup();
+  if (!user) return viewLogin();
+  try {
+    const p = await getDoc(doc(db, 'users', user.uid));
+    if (!p.exists()) {
+      render(`<div class="wrap"><div class="center"><h2>Account not set up</h2><p class="muted">Please use the link the school sent you on WhatsApp.</p><button class="btn ghost" id="out">Sign out</button></div></div>`);
+      $('#out').onclick = () => signOut(auth);
+      return;
+    }
+    S.profile = { id: user.uid, ...p.data() };
+    await loadSettings();
+    if (S.profile.role === 'admin') return viewAdmin();
+    if (S.profile.role === 'teacher') return viewTeacher();
+    return viewParent();
+  } catch (e) {
+    render(`<div class="wrap"><div class="center"><p class="err">${esc(niceError(e))}</p><button class="btn ghost" id="out">Sign out</button></div></div>`);
+    $('#out').onclick = () => signOut(auth);
+  }
+});
+
+// ---------- sign in ----------
+function loginShell(title, sub, inner) {
+  return `<div class="wrap"><div class="hero"><h1>${title}</h1><p>${sub}</p></div><div class="form">${inner}</div>
+  <div class="foot">Elite Global School is run by V.M. Yoosuf Educational &amp; Charitable Trust.</div></div>`;
+}
+const pinField = (id, label) => `<label for="${id}">${label}</label>
+  <input id="${id}" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="current-password" placeholder="••••">`;
+
+function viewLogin() {
+  const saved = localStorage.getItem('egs_mobile') || '';
+  render(loginShell('Welcome, <span>parents</span>', 'Sign in to see your child’s school updates.', `
+    <label for="m">Mobile number</label>
+    <input id="m" type="tel" inputmode="numeric" maxlength="14" placeholder="98765 43210" value="${esc(saved)}" autocomplete="username">
+    ${pinField('p', '4-digit PIN')}
+    <label style="display:flex;gap:10px;align-items:center;font-weight:500"><input id="keep" type="checkbox" checked style="width:20px;min-height:20px"> Keep me signed in on this device</label>
+    <button class="btn block" id="go" style="margin-top:12px">Sign in</button>
+    <div class="err" id="err"></div>
+    <p class="small muted">First time? Use the link the school sent you on WhatsApp to set your PIN.<br>Forgot your PIN? Please contact the school office.</p>`));
+  const go = async () => {
+    const m = mobile10($('#m').value), pin = $('#p').value.trim();
+    if (m.length !== 10) return ($('#err').textContent = 'Please enter your 10-digit mobile number.');
+    if (!/^\d{4}$/.test(pin)) return ($('#err').textContent = 'Please enter your 4-digit PIN.');
+    await busy($('#go'), async () => {
+      try {
+        await setPersistence(auth, $('#keep').checked ? browserLocalPersistence : browserSessionPersistence);
+        localStorage.setItem('egs_mobile', m);
+        await signInWithEmailAndPassword(auth, emailFor(m), pwFor(pin));
+      } catch (e) { $('#err').textContent = niceError(e); }
+    });
+  };
+  $('#go').onclick = go;
+  $('#p').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+}
+
+// ---------- invite: set PIN ----------
+async function viewInvite(tok) {
+  let inv;
+  try {
+    const d = await getDoc(doc(db, 'invites', tok));
+    inv = d.exists() ? d.data() : null;
+  } catch (e) { inv = null; }
+  if (!inv || inv.used) {
+    render(loginShell('Link not valid', 'This link has already been used or has expired.', `<a class="btn block" href="${location.pathname}">Go to sign in</a>`));
+    return;
+  }
+  const hello = inv.role === 'parent' ? 'Welcome to <span>Elite Global</span>' : 'Welcome to the <span>team</span>';
+  render(loginShell(hello, `Hello ${esc(inv.name || '')}, set your 4-digit PIN to start.`, `
+    <label for="m">Your mobile number</label>
+    <input id="m" type="tel" inputmode="numeric" maxlength="14" placeholder="The number this link was sent to">
+    ${pinField('p1', 'Choose a 4-digit PIN')}
+    ${pinField('p2', 'Type the PIN again')}
+    <button class="btn block" id="go" style="margin-top:14px">Set PIN and continue</button>
+    <div class="err" id="err"></div>
+    <p class="small muted">Keep your PIN private. Your mobile number is your login ID.</p>`));
+  $('#go').onclick = () => busy($('#go'), async () => {
+    const m = mobile10($('#m').value), p1 = $('#p1').value.trim(), p2 = $('#p2').value.trim();
+    if (m !== inv.mobile) return ($('#err').textContent = 'This link was sent to a different mobile number.');
+    if (!/^\d{4}$/.test(p1)) return ($('#err').textContent = 'The PIN must be 4 digits.');
+    if (p1 !== p2) return ($('#err').textContent = 'The two PINs do not match.');
+    if (/^(\d)\1{3}$/.test(p1) || p1 === '1234') return ($('#err').textContent = 'Please choose a less obvious PIN.');
+    try {
+      await setPersistence(auth, browserLocalPersistence);
+      const cred = await createUserWithEmailAndPassword(auth, emailFor(m), pwFor(p1));
+      const b = writeBatch(db);
+      const prof = { mobile: m, name: inv.name || '', role: inv.role, invite: tok, created: serverTimestamp() };
+      if (inv.familyId) prof.familyId = inv.familyId;
+      if (inv.staffRole) prof.staffRole = inv.staffRole;
+      b.set(doc(db, 'users', cred.user.uid), prof);
+      b.update(doc(db, 'invites', tok), { used: true, usedAt: serverTimestamp() });
+      await b.commit();
+      localStorage.setItem('egs_mobile', m);
+      location.replace(location.pathname);
+    } catch (e) { $('#err').textContent = niceError(e); }
+  });
+}
+
+// ---------- first-time setup (Director) ----------
+async function viewSetup() {
+  let done = false;
+  try { done = (await getDoc(doc(db, 'config', 'setup'))).exists(); } catch (e) { done = true; }
+  if (done) {
+    render(loginShell('Already set up', 'The first administrator has already been created.', `<a class="btn block" href="${location.pathname}">Go to sign in</a>`));
+    return;
+  }
+  render(loginShell('First-time <span>setup</span>', 'Create the first administrator (Director). This page works only once.', `
+    <label for="n">Your name</label><input id="n" placeholder="Full name">
+    <label for="m">Your mobile number</label><input id="m" type="tel" inputmode="numeric" maxlength="14">
+    ${pinField('p1', 'Choose a 4-digit PIN')}${pinField('p2', 'Type the PIN again')}
+    <button class="btn block" id="go" style="margin-top:14px">Create administrator</button><div class="err" id="err"></div>`));
+  $('#go').onclick = () => busy($('#go'), async () => {
+    const n = $('#n').value.trim(), m = mobile10($('#m').value), p1 = $('#p1').value.trim();
+    if (!n || m.length !== 10) return ($('#err').textContent = 'Please enter your name and 10-digit mobile.');
+    if (!/^\d{4}$/.test(p1) || p1 !== $('#p2').value.trim()) return ($('#err').textContent = 'PINs must be 4 digits and match.');
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, emailFor(m), pwFor(p1));
+      const b = writeBatch(db);
+      b.set(doc(db, 'users', cred.user.uid), { mobile: m, name: n, role: 'admin', staffRole: 'Director', created: serverTimestamp() });
+      b.set(doc(db, 'config', 'setup'), { by: cred.user.uid, at: serverTimestamp() });
+      b.set(doc(db, 'settings', 'names'), DEFAULT_NAMES);
+      b.set(doc(db, 'settings', 'admission'), DEFAULT_ADMISSION);
+      await b.commit();
+      location.replace(location.pathname);
+    } catch (e) { $('#err').textContent = niceError(e); }
+  });
+}
+
+// ---------- shared pieces ----------
+function topBar(title, sub) {
+  return `<div class="top"><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div><button id="out">Sign out</button></div>`;
+}
+function bindOut() { $('#out').onclick = () => signOut(auth); }
+function statusPill(s) {
+  const st = s.status || 'Enquiry';
+  if (st === 'Enrolment Confirmed') return `<span class="pill g">${esc(N('confirmed'))}</span>`;
+  if (st === 'Admission Offered') return `<span class="pill y">${esc(N('offered'))}</span>`;
+  if (st === 'Withdrawn') return `<span class="pill r">Withdrawn</span>`;
+  if (st === 'Admission could not be offered') return `<span class="pill r">${esc(N('notOffered'))}</span>`;
+  return `<span class="pill">${esc(st)}</span>`;
+}
+function stepsHtml(s) {
+  const labels = ['Enquiry received', 'Application submitted', N('offered'), N('confirmed')];
+  const idx = STATUS.indexOf(s.status || 'Enquiry');
+  return `<div class="steps">${labels.map((l, i) => {
+    const cls = i < idx || (i === idx && i === 3) ? 'done' : i === idx ? 'now' : '';
+    return `<div><span class="dot ${cls === 'done' ? 'done' : cls}">${cls === 'done' ? '✓' : ''}</span><span class="${cls ? '' : 'muted'}">${esc(l)}</span></div>`;
+  }).join('')}</div>`;
+}
+
+// ---------- parent ----------
+async function viewParent() {
+  const p = S.profile;
+  render(`<div class="wrap">${topBar(`Hello, ${(p.name || '').split(' ')[0] || 'Parent'}`, 'Elite Global School')}<div class="body" id="kids"><div class="muted">Loading…</div></div></div>`);
+  bindOut();
+  if (!p.familyId) { $('#kids').innerHTML = '<div class="card">Your children will appear here once the school links them to your account.</div>'; return; }
+  try {
+    const snap = await getDocs(query(collection(db, 'students'), where('familyId', '==', p.familyId)));
+    const kids = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    if (!kids.length) { $('#kids').innerHTML = '<div class="card">No children are linked yet. Please contact the school office.</div>'; return; }
+    $('#kids').innerHTML = kids.map((k) => `<div class="card">
+      <div class="row"><div class="grow"><div style="font-size:18px;font-weight:700">${esc(k.name)}</div>
+      <div class="muted small">${esc(k.grade)} · ${esc(CAMPUSES[k.campus] || '')}${k.admissionNo ? ` · Adm. No. <b>${esc(k.admissionNo)}</b>` : ''}</div></div>${statusPill(k)}</div>
+      ${['Withdrawn', 'Admission could not be offered'].includes(k.status) ? '' : stepsHtml(k)}</div>`).join('') +
+      `<div class="note">Coming soon in this app: attendance, homework, timetable, circulars and fee payments.</div>`;
+  } catch (e) { $('#kids').innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; }
+}
+
+// ---------- teacher ----------
+function viewTeacher() {
+  render(`<div class="wrap">${topBar(`Hello, ${(S.profile.name || '').split(' ')[0]}`, 'Elite Global School · Teacher')}<div class="body">
+    <div class="card"><h2>Coming next</h2><p class="muted">Marking attendance, posting homework and your timetable will appear here in the next version.</p></div></div></div>`);
+  bindOut();
+}
+
+// ---------- admin ----------
+const ADMIN_TABS = [['students', 'Students'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
+function viewAdmin() {
+  render(`<div class="wrap">${topBar('Admin', `Elite Global School · ${S.profile.staffRole || 'Administrator'}`)}
+    <div class="tabs">${ADMIN_TABS.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="body" id="pane"></div></div>`, true);
+  bindOut();
+  $$('.tabs button').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); }));
+  ({ students: paneStudents, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+}
+
+async function paneStudents() {
+  const pane = $('#pane');
+  pane.innerHTML = `<div class="card"><div class="row"><input id="q" class="grow" placeholder="Search name, mobile or admission no."><select id="fc" style="width:auto"><option value="">Both campuses</option>${Object.entries(CAMPUSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div><div class="card"><div class="list" id="list"><div class="muted">Loading…</div></div></div>`;
+  let all = [];
+  try {
+    const snap = await getDocs(query(collection(db, 'students'), orderBy('created', 'desc'), limit(1000)));
+    all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (e) { $('#list').innerHTML = `<div class="err">${esc(niceError(e))}</div>`; return; }
+  const draw = () => {
+    const q = $('#q').value.trim().toLowerCase(), c = $('#fc').value;
+    const rows = all.filter((s) => (!c || s.campus === c) && (!q || [s.name, s.parentMobile, s.admissionNo, s.parentName].join(' ').toLowerCase().includes(q)));
+    $('#list').innerHTML = rows.length ? rows.map((s) => `<div class="item" data-id="${s.id}"><div class="grow"><b>${esc(s.name)}</b><div class="muted small">${esc(s.grade)} · ${s.campus === 'SMART' ? 'Smart' : 'Star'} · ${esc(s.parentName || '')} ${esc(s.parentMobile || '')}${s.admissionNo ? ` · <b>${esc(s.admissionNo)}</b>` : ''}</div></div>${statusPill(s)}</div>`).join('') : '<div class="muted">No students yet. Use "Add family" to add one.</div>';
+    $$('#list .item').forEach((el) => (el.onclick = () => studentDetail(all.find((x) => x.id === el.dataset.id))));
+  };
+  $('#q').oninput = draw; $('#fc').onchange = draw; draw();
+}
+
+async function studentDetail(s) {
+  const pane = $('#pane');
+  const fam = s.familyId ? (await getDoc(doc(db, 'families', s.familyId))).data() || {} : {};
+  let sibs = [];
+  try { sibs = (await getDocs(query(collection(db, 'students'), where('familyId', '==', s.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => x.id !== s.id); } catch (e) { /* ignore */ }
+  const hist = (s.history || []).slice().reverse().map((h) => `<tr><td>${esc(fmtDate(h.at))}</td><td>${esc(h.what)}</td><td class="muted">${esc(h.by || '')}</td></tr>`).join('');
+  const st = s.status || 'Enquiry';
+  pane.innerHTML = `<div><button class="btn ghost small" id="back">← All students</button></div>
+  <div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(s.name)}</h2><div class="muted">${esc(s.grade)} · ${esc(CAMPUSES[s.campus])}${s.dob ? ` · Born ${esc(s.dob)}` : ''}</div></div>${statusPill(s)}</div>
+  <p style="margin:10px 0 0">Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
+  <div class="row" style="margin-top:12px" id="acts">
+    ${st === 'Enquiry' ? '<button class="btn small" data-a="applied">Mark application submitted</button>' : ''}
+    ${['Enquiry', 'Application submitted'].includes(st) ? `<button class="btn small" data-a="offer">${esc(N('offered'))} + give number</button><button class="btn ghost small" data-a="notoffered">${esc(N('notOffered'))}</button>` : ''}
+    ${st === 'Admission Offered' ? `<button class="btn small" data-a="confirm">${esc(N('confirmed'))}</button>` : ''}
+    ${['Admission Offered', 'Enrolment Confirmed'].includes(st) ? '<button class="btn ghost small" data-a="withdraw">Mark withdrawn</button>' : ''}
+  </div></div>
+  <div class="card"><h2>Family</h2><p style="margin:0"><b>${esc(fam.parentName || s.parentName || '')}</b> · ${esc(fam.parentMobile || s.parentMobile || '')}${fam.area ? ` · ${esc(fam.area)}` : ''}</p>
+  ${sibs.length ? `<p class="muted small">Brothers and sisters: ${sibs.map((x) => `${esc(x.name)} (${esc(x.grade)}, ${x.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')}</p>` : ''}
+  <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button></div><div id="invout"></div></div>
+  <div class="card"><h2>History</h2><div class="scroll"><table><tr><th>Date</th><th>What happened</th><th>By</th></tr>${hist || '<tr><td colspan="3" class="muted">No history yet.</td></tr>'}</table></div></div>`;
+  $('#back').onclick = () => paneStudents();
+  $('#inv').onclick = () => busy($('#inv'), () => makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: fam.parentMobile || s.parentMobile, familyId: s.familyId }, $('#invout')));
+  $$('#acts button').forEach((b) => (b.onclick = () => busy(b, async () => {
+    try {
+      const a = b.dataset.a;
+      if (a === 'offer') { const no = await giveAdmissionNumber(s); toast(`Admission number ${no} given.`); }
+      else if (a === 'applied') await setStatus(s, 'Application submitted');
+      else if (a === 'confirm') await setStatus(s, 'Enrolment Confirmed');
+      else if (a === 'notoffered') { if (!confirm('Mark as "Admission could not be offered"?')) return; await setStatus(s, 'Admission could not be offered'); }
+      else if (a === 'withdraw') { if (!confirm('Mark this child as withdrawn? The admission number will not be reused.')) return; await setStatus(s, 'Withdrawn'); }
+      const fresh = await getDoc(doc(db, 'students', s.id));
+      studentDetail({ id: s.id, ...fresh.data() });
+    } catch (e) { toast(niceError(e)); }
+  })));
+}
+
+const historyEntry = (what) => ({ what, at: new Date().toISOString(), by: S.profile.name || S.profile.mobile });
+
+async function setStatus(s, status) {
+  const label = { 'Application submitted': 'Application submitted', 'Enrolment Confirmed': N('confirmed'), 'Withdrawn': 'Withdrawn', 'Admission could not be offered': N('notOffered') }[status] || status;
+  await updateDoc(doc(db, 'students', s.id), { status, updated: serverTimestamp(), history: arrayUnion(historyEntry(label)) });
+  if (status === 'Withdrawn' && s.admissionNo) await updateDoc(doc(db, 'admissionNos', s.admissionNo), { withdrawn: true }).catch(() => {});
+}
+
+// Unique admission number: per campus, per year; checked against every number ever saved (old and new).
+async function giveAdmissionNumber(s) {
+  if (s.admissionNo) return s.admissionNo;
+  const fmt = S.admission[s.campus];
+  const year = String(S.admission.year);
+  const counterRef = doc(db, 'counters', `${s.campus}-${year}`);
+  return runTransaction(db, async (tx) => {
+    const stu = await tx.get(doc(db, 'students', s.id));
+    if (stu.data().admissionNo) return stu.data().admissionNo;
+    const c = await tx.get(counterRef);
+    let seq = c.exists() ? c.data().next : 1;
+    let no, tries = 0;
+    for (;;) {
+      no = `${fmt.prefix}${year}${String(seq).padStart(Number(fmt.digits) || 4, '0')}`;
+      const taken = await tx.get(doc(db, 'admissionNos', no));
+      if (!taken.exists()) break;
+      seq += 1;
+      if (++tries > 50) throw new Error('Could not find a free admission number. Please check Settings.');
+    }
+    tx.set(doc(db, 'admissionNos', no), { studentId: s.id, campus: s.campus, at: serverTimestamp() });
+    tx.set(counterRef, { next: seq + 1 }, { merge: true });
+    tx.update(doc(db, 'students', s.id), { admissionNo: no, status: 'Admission Offered', updated: serverTimestamp(), history: arrayUnion(historyEntry(`${N('offered')} · Admission No. ${no}`)) });
+    return no;
+  });
+}
+
+async function makeInvite(inv, out) {
+  const m = mobile10(inv.mobile);
+  if (m.length !== 10) { out.innerHTML = '<p class="err">No valid mobile number for this person.</p>'; return; }
+  const tok = randomToken();
+  await setDoc(doc(db, 'invites', tok), { ...inv, mobile: m, used: false, created: serverTimestamp(), by: S.profile.id });
+  const link = appLink(`invite=${tok}`);
+  const msg = `Dear ${inv.name || 'Parent'},\n\nWelcome to the Elite Global School app. Please tap the link below to set your 4-digit PIN. Your mobile number is your login ID.\n\n${link}\n\nPlease do not share this link.\n\n— Elite Global School`;
+  out.innerHTML = `<div class="note" style="margin-top:10px"><b>Login link ready.</b> Send it to ${esc(m)} only.<div class="row" style="margin-top:8px">
+    <a class="btn small" target="_blank" rel="noopener" href="https://wa.me/91${m}?text=${encodeURIComponent(msg)}">Send on WhatsApp</a>
+    <button class="btn ghost small" id="cp">Copy link</button></div></div>`;
+  $('#cp', out).onclick = () => navigator.clipboard.writeText(link).then(() => toast('Link copied.'));
+}
+
+function childFields(i) {
+  return `<div class="kid" data-k="${i}"><b>Child ${i + 1}</b><div class="grid2">
+    <div><label>Child's name</label><input data-f="name"></div>
+    <div><label>Date of birth</label><input data-f="dob" type="date"></div>
+    <div><label>Class applying for</label><select data-f="grade">${GRADES.map((g) => `<option>${g}</option>`).join('')}</select></div>
+    <div><label>Campus</label><select data-f="campus">${Object.entries(CAMPUSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+  </div></div>`;
+}
+
+function paneAddFamily() {
+  const pane = $('#pane');
+  pane.innerHTML = `<div class="card"><h2>Add a family</h2><p class="muted small" style="margin:0">One parent mobile = one family. Add each child applying.</p>
+    <div class="grid2"><div><label>Parent's name</label><input id="pn"></div><div><label>Parent's WhatsApp number</label><input id="pm" type="tel" inputmode="numeric" maxlength="14"></div>
+    <div><label>Email (optional)</label><input id="pe" type="email"></div><div><label>Area</label><input id="pa"></div></div>
+    <div id="kids">${childFields(0)}</div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost small" id="more">+ Add another child</button></div>
+    <button class="btn block" id="save" style="margin-top:14px">Save family</button><div class="err" id="err"></div></div>`;
+  let n = 1;
+  $('#more').onclick = () => { if (n < 5) $('#kids').insertAdjacentHTML('beforeend', childFields(n++)); };
+  $('#save').onclick = () => busy($('#save'), async () => {
+    const pm = mobile10($('#pm').value), pn = $('#pn').value.trim();
+    const kids = $$('#kids .kid').map((k) => Object.fromEntries($$('[data-f]', k).map((i) => [i.dataset.f, i.value.trim()]))).filter((k) => k.name);
+    if (!pn || pm.length !== 10) return ($('#err').textContent = 'Please enter the parent name and a 10-digit mobile.');
+    if (!kids.length) return ($('#err').textContent = 'Please enter at least one child.');
+    try {
+      const famRef = doc(db, 'families', pm);
+      const famSnap = await getDoc(famRef);
+      const b = writeBatch(db);
+      b.set(famRef, { parentName: pn, parentMobile: pm, email: $('#pe').value.trim(), area: $('#pa').value.trim(), updated: serverTimestamp(), ...(famSnap.exists() ? {} : { created: serverTimestamp() }) }, { merge: true });
+      for (const k of kids) {
+        const ref = doc(collection(db, 'students'));
+        b.set(ref, { ...k, familyId: pm, parentName: pn, parentMobile: pm, status: 'Enquiry', created: serverTimestamp(), history: [historyEntry('Enquiry added by school')] });
+      }
+      await b.commit();
+      toast(`Saved ${kids.length} child${kids.length > 1 ? 'ren' : ''}.`);
+      S.tab = 'students'; viewAdmin();
+    } catch (e) { $('#err').textContent = niceError(e); }
+  });
+}
+
+function paneOldStudent() {
+  const pane = $('#pane');
+  pane.innerHTML = `<div class="card"><h2>Add an existing student</h2><p class="muted small" style="margin:0">For students already studying, with their current admission number (for example MVM260002 or 26602). The app refuses a number that already exists.</p>
+    <div class="grid2"><div><label>Admission number</label><input id="an"></div><div><label>Child's name</label><input id="cn"></div>
+    <div><label>Class now</label><select id="cg">${GRADES.map((g) => `<option>${g}</option>`).join('')}</select></div>
+    <div><label>Campus</label><select id="cc">${Object.entries(CAMPUSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+    <div><label>Date of birth</label><input id="cd" type="date"></div><div></div>
+    <div><label>Parent's name</label><input id="pn"></div><div><label>Parent's WhatsApp number</label><input id="pm" type="tel" inputmode="numeric" maxlength="14"></div></div>
+    <button class="btn block" id="save" style="margin-top:14px">Save student</button><div class="err" id="err"></div></div>`;
+  $('#save').onclick = () => busy($('#save'), async () => {
+    const an = $('#an').value.trim().toUpperCase().replace(/\s+/g, ''), pm = mobile10($('#pm').value), pn = $('#pn').value.trim(), cn = $('#cn').value.trim();
+    if (!an || !cn || !pn || pm.length !== 10) return ($('#err').textContent = 'Please fill in admission number, child, parent and a 10-digit mobile.');
+    if (an.includes('/')) return ($('#err').textContent = 'Admission numbers cannot contain "/".');
+    try {
+      await runTransaction(db, async (tx) => {
+        const taken = await tx.get(doc(db, 'admissionNos', an));
+        if (taken.exists()) throw new Error(`Admission number ${an} already exists.`);
+        const famRef = doc(db, 'families', pm);
+        const fam = await tx.get(famRef);
+        const ref = doc(collection(db, 'students'));
+        tx.set(famRef, { parentName: pn, parentMobile: pm, updated: serverTimestamp(), ...(fam.exists() ? {} : { created: serverTimestamp() }) }, { merge: true });
+        tx.set(ref, { name: cn, grade: $('#cg').value, campus: $('#cc').value, dob: $('#cd').value, familyId: pm, parentName: pn, parentMobile: pm, admissionNo: an, status: 'Enrolment Confirmed', existing: true, created: serverTimestamp(), history: [historyEntry(`Existing student added · Admission No. ${an}`)] });
+        tx.set(doc(db, 'admissionNos', an), { studentId: ref.id, campus: $('#cc').value, existing: true, at: serverTimestamp() });
+      });
+      toast(`Saved ${cn} (${an}).`);
+      paneOldStudent();
+    } catch (e) { $('#err').textContent = niceError(e); }
+  });
+}
+
+async function paneStaff() {
+  const pane = $('#pane');
+  pane.innerHTML = `<div class="card"><h2>Invite a staff member</h2><div class="grid2">
+    <div><label>Name</label><input id="sn"></div><div><label>WhatsApp number</label><input id="sm" type="tel" inputmode="numeric" maxlength="14"></div>
+    <div><label>Login type</label><select id="sr"><option value="teacher">Teacher</option><option value="admin">Admin (sees everything)</option></select></div>
+    <div><label>Job title</label><input id="st" placeholder="e.g. Coordinator, Class teacher III-B"></div></div>
+    <button class="btn" id="go" style="margin-top:14px">Create login link</button><div id="out"></div></div>
+    <div class="card"><h2>People with a login</h2><div class="scroll"><table id="people"><tr><td class="muted">Loading…</td></tr></table></div></div>`;
+  $('#go').onclick = () => busy($('#go'), () => makeInvite({ role: $('#sr').value, staffRole: $('#st').value.trim(), name: $('#sn').value.trim(), mobile: $('#sm').value }, $('#out')).catch((e) => toast(niceError(e))));
+  try {
+    const snap = await getDocs(query(collection(db, 'users'), where('role', 'in', ['admin', 'teacher'])));
+    $('#people').innerHTML = `<tr><th>Name</th><th>Mobile</th><th>Login</th><th>Job</th></tr>` + snap.docs.map((d) => { const u = d.data(); return `<tr><td>${esc(u.name)}</td><td>${esc(u.mobile)}</td><td>${esc(u.role)}</td><td>${esc(u.staffRole || '')}</td></tr>`; }).join('');
+  } catch (e) { $('#people').innerHTML = `<tr><td class="err">${esc(niceError(e))}</td></tr>`; }
+}
+
+function paneSettings() {
+  const pane = $('#pane');
+  const a = S.admission;
+  const sample = (c) => `${a[c].prefix}${a.year}${'1'.padStart(Number(a[c].digits) || 4, '0')}`;
+  pane.innerHTML = `<div class="card"><h2>Admission number format</h2>
+    <p class="muted small" style="margin:0">New numbers only. Old students keep their numbers. A number is never reused.</p>
+    <div class="grid2"><div><label>Year in the number</label><input id="ay" value="${esc(a.year)}" maxlength="4"></div><div></div>
+    <div><label>Smart Campus short form</label><input id="sp" value="${esc(a.SMART.prefix)}"></div><div><label>Smart Campus digits</label><input id="sd" type="number" min="3" max="6" value="${esc(a.SMART.digits)}"></div>
+    <div><label>Star Campus short form</label><input id="tp" value="${esc(a.STAR.prefix)}"></div><div><label>Star Campus digits</label><input id="td" type="number" min="3" max="6" value="${esc(a.STAR.digits)}"></div></div>
+    <p class="small">First new numbers: <b>${esc(sample('SMART'))}</b> (Smart) · <b>${esc(sample('STAR'))}</b> (Star)</p>
+    <button class="btn" id="sa">Save format</button></div>
+    <div class="card"><h2>Names &amp; Terms</h2><p class="muted small" style="margin:0">Change a name here and it changes everywhere in the app.</p>
+    <div class="scroll"><table><tr><th>Used for</th><th>Name shown</th></tr>${Object.keys(DEFAULT_NAMES).map((k) => `<tr><td class="muted">${esc(NAME_LABELS[k])}</td><td><input data-n="${k}" value="${esc(N(k))}"></td></tr>`).join('')}</table></div>
+    <button class="btn" id="sn" style="margin-top:12px">Save names</button></div>`;
+  $('#sa').onclick = () => busy($('#sa'), async () => {
+    const v = { year: $('#ay').value.trim(), SMART: { prefix: $('#sp').value.trim().toUpperCase(), digits: Number($('#sd').value) }, STAR: { prefix: $('#tp').value.trim().toUpperCase(), digits: Number($('#td').value) } };
+    if (!/^\d{2,4}$/.test(v.year) || !v.SMART.prefix || !v.STAR.prefix || v.SMART.prefix === v.STAR.prefix) return toast('Check the year and the two short forms (they must be different).');
+    try { await setDoc(doc(db, 'settings', 'admission'), v); S.admission = v; toast('Format saved.'); paneSettings(); } catch (e) { toast(niceError(e)); }
+  });
+  $('#sn').onclick = () => busy($('#sn'), async () => {
+    const v = Object.fromEntries($$('[data-n]').map((i) => [i.dataset.n, i.value.trim() || DEFAULT_NAMES[i.dataset.n]]));
+    try { await setDoc(doc(db, 'settings', 'names'), v); S.names = { ...DEFAULT_NAMES, ...v }; toast('Names saved.'); } catch (e) { toast(niceError(e)); }
+  });
+}
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

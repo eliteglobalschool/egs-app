@@ -1,0 +1,67 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function hasProfile() { return signedIn() && exists(/databases/$(db)/documents/users/$(request.auth.uid)); }
+    function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
+    function isAdmin() { return hasProfile() && me().role == 'admin'; }
+    function isStaff() { return hasProfile() && me().role in ['admin', 'teacher']; }
+    function myMobile() { return request.auth.token.email.split('@')[0]; }
+    function myFamily() { return hasProfile() ? me().get('familyId', '') : ''; }
+    function inviteOk(tok) {
+      let inv = get(/databases/$(db)/documents/invites/$(tok)).data;
+      return inv.used == false && inv.mobile == myMobile()
+        && request.resource.data.role == inv.role
+        && request.resource.data.get('familyId', '') == inv.get('familyId', '');
+    }
+
+    // One-time setup: the first administrator
+    match /config/setup {
+      allow get: if true;
+      allow create: if signedIn() && !exists(/databases/$(db)/documents/config/setup)
+        && getAfter(/databases/$(db)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if signedIn() && request.auth.uid == uid && request.resource.data.mobile == myMobile() && (
+        (request.resource.data.role == 'admin'
+          && !exists(/databases/$(db)/documents/config/setup)
+          && existsAfter(/databases/$(db)/documents/config/setup))
+        || (request.resource.data.get('invite', '') != '' && inviteOk(request.resource.data.invite))
+      );
+      allow update: if isAdmin();
+    }
+
+    // Login links (random 32-character token = the secret)
+    match /invites/{tok} {
+      allow get: if true;
+      allow list, create, delete: if isAdmin();
+      allow update: if isAdmin() || (signedIn() && resource.data.used == false && resource.data.mobile == myMobile()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'usedAt'])
+        && request.resource.data.used == true);
+    }
+
+    match /settings/{id} { allow read: if signedIn(); allow write: if isAdmin()
+      || (id in ['names', 'admission'] && !exists(/databases/$(db)/documents/config/setup)
+          && existsAfter(/databases/$(db)/documents/config/setup)); }
+    match /counters/{id} { allow read, write: if isAdmin(); }
+
+    // Every admission number ever used (old and new) – guarantees no duplicates
+    match /admissionNos/{no} {
+      allow read: if isAdmin();
+      allow create: if isAdmin();
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['withdrawn']);
+    }
+
+    match /families/{fid} {
+      allow read: if isStaff() || myFamily() == fid;
+      allow write: if isAdmin();
+    }
+    match /students/{sid} {
+      allow read: if isStaff() || (signedIn() && myFamily() == resource.data.familyId);
+      allow write: if isAdmin();
+    }
+  }
+}
