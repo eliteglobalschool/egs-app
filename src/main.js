@@ -93,7 +93,7 @@ async function busy(btn, fn) {
   const old = btn.textContent;
   btn.disabled = true;
   btn.textContent = 'Please wait…';
-  try { return await fn(); } finally { btn.disabled = false; btn.textContent = old; }
+  try { return await fn(); } finally { btn.disabled = false; if (btn.textContent === 'Please wait…') btn.textContent = old; }
 }
 
 // ---------- state ----------
@@ -683,68 +683,125 @@ function parentAppBox(k) {
   if (k.appSubmitted) return '';
   return `<div style="margin-top:12px"><button class="btn block" data-app="${k.id}">Fill application form</button></div>`;
 }
-function viewApplication(k) {
+const RELIGIONS = ['Hindu', 'Muslim', 'Christian', 'Jain', 'Sikh', 'Buddhist', 'Other'];
+const TONGUES = ['Tamil', 'Telugu', 'Malayalam', 'Kannada', 'Urdu', 'Hindi', 'English', 'Other'];
+const INCOME = ['Below ₹25,000', '₹25,000 – ₹50,000', '₹50,000 – ₹1 lakh', 'Above ₹1 lakh', 'Prefer not to say'];
+const LANGS = ['Tamil', 'Hindi', 'French', 'Arabic'];
+const APP_STEPS = ['Child', 'Parents', 'Home & school', 'Other details', 'Submit'];
+async function viewApplication(k) {
   const a = k.application || {};
-  const fa = a.father || {}, mo = a.mother || {};
+  let fam = {};
+  try { const f = await getDoc(doc(db, 'families', k.familyId || S.profile.familyId)); if (f.exists()) fam = f.data(); } catch (e) { /* prefill is optional */ }
+  const rel = fam.relation || '';
+  const fa = a.father || (rel === 'Father' ? { name: fam.parentName, mobile: fam.parentMobile } : {});
+  const mo = a.mother || (rel === 'Mother' ? { name: fam.parentName, mobile: fam.parentMobile } : {});
+  const opt2 = (t) => `<span class="muted" style="font-weight:400">${t}</span>`;
+  const sec = (n, t) => `<h2><span class="n">${n}</span>${t}</h2>`;
+  const parent = (w, o) => { const W = w === 'father' ? 'Father' : 'Mother'; return `<div class="kid"><b class="kidh">${W}</b>
+    <div class="grid2">${fld(`${w}_name`, `${W}'s full name`, o.name)}${fld(`${w}_mob`, 'Mobile', o.mobile, 'type="tel" inputmode="numeric" maxlength="14"')}
+    ${fld(`${w}_qual`, 'Education', o.qualification, 'placeholder="e.g. B.Com"')}${fld(`${w}_occ`, 'Occupation', o.occupation, 'placeholder="e.g. Business, Homemaker"')}
+    ${sel(`${w}_inc`, 'Monthly income', INCOME, o.income)}${fld(`${w}_off`, `Workplace ${opt2('(optional)')}`, o.office, 'placeholder="Company and area"')}</div></div>`; };
+  const prevOn = a.prevAttending || (a.prevSchool ? 'Yes' : '');
+  const healthOn = a.healthIssue || ((a.disability && a.disability !== 'None') || (a.illness && a.illness !== 'None') ? 'Yes' : '');
   document.body.dataset.view = 'parent';
-  render(`<div class="wrap">${topBar('Application form', `${k.name} · ${k.grade} · ${CAMPUSES[k.campus] || ''}`)}<div class="body">
-  <div class="note"><b>Keep these ready:</b> ${DOCS.map(esc).join(' · ')}. Bring the originals to the campus for verification.</div>
-  <div class="card"><h2>Child</h2><div class="grid2">
-    ${fld('c_name', 'Name as per Aadhaar', a.childName || k.name)}${fld('c_dob', 'Date of birth', a.dob || k.dob || '', 'type="date"')}
-    ${sel('c_gender', 'Gender', ['Male', 'Female'], a.gender)}${fld('c_nat', 'Nationality', a.nationality || 'Indian')}
-    ${fld('c_state', 'State', a.state || 'Tamil Nadu')}${fld('c_rel', 'Religion', a.religion)}
-    ${sel('c_comm', 'Community', COMMUNITIES, a.community)}${fld('c_caste', 'Caste (optional)', a.caste)}
-    ${fld('c_mt', 'Mother tongue', a.motherTongue)}${sel('c_blood', 'Blood group', BLOOD, a.blood)}
-    ${fld('c_aad', 'Aadhaar – last 4 digits only', a.aadhaar4, 'inputmode="numeric" maxlength="4"')}${fld('c_emis', 'EMIS number (if any)', a.emis)}
-  </div></div>
-  ${['father', 'mother'].map((w) => { const o = w === 'father' ? fa : mo; const W = w[0].toUpperCase() + w.slice(1); return `<div class="card"><h2>${W}</h2><div class="grid2">
-    ${fld(`${w}_name`, `${W}'s name`, o.name)}${fld(`${w}_mob`, 'Mobile', o.mobile || (w === 'father' ? '' : ''), 'type="tel" inputmode="numeric" maxlength="14"')}
-    ${fld(`${w}_qual`, 'Qualification', o.qualification)}${fld(`${w}_occ`, 'Occupation', o.occupation)}
-    ${fld(`${w}_inc`, 'Monthly income (₹)', o.income, 'inputmode="numeric"')}${fld(`${w}_off`, 'Office address', o.office)}
-  </div></div>`; }).join('')}
-  <div class="card"><h2>Home</h2><div class="grid2">
-    <div style="grid-column:1/-1"><label for="h_addr">Residential address</label><textarea id="h_addr">${esc(a.address || '')}</textarea></div>
-    ${fld('h_mail', 'Email', a.email, 'type="email"')}${sel('h_live', 'Child lives with', ['Both parents', 'Mother', 'Father', 'Guardian'], a.livesWith)}
-  </div></div>
-  <div class="card"><h2>Previous school</h2><div class="grid2">
-    ${fld('p_name', 'School name', a.prevSchool || k.currentSchool)}${sel('p_board', 'Board', ['CBSE', 'State Board', 'Matriculation', 'ICSE', 'Other', 'Not applicable'], a.prevBoard)}
-    ${fld('p_cls', 'Class studied', a.prevClass)}${fld('p_left', 'Date of leaving', a.prevLeft, 'type="date"')}
-  </div></div>
-  <div class="card"><h2>Admission</h2><div class="grid2">
-    ${fld('a_reason', 'Reason for choosing our school', a.reason)}${sel('a_l2', 'Second language', ['Tamil', 'Hindi', 'French', 'Arabic', 'Not applicable'], a.lang2)}
-    ${sel('a_l3', 'Third language', ['Tamil', 'Hindi', 'French', 'Arabic', 'Not applicable'], a.lang3)}${sel('a_only', 'Only child?', ['Yes', 'No'], a.onlyChild)}
-    ${fld('a_sib', 'Brother/sister in our school (name, class)', a.siblings)}<div></div>
-    ${fld('a_dis', 'Any disability (or "None")', a.disability)}${fld('a_ill', 'Any illness or allergy (or "None")', a.illness)}
-  </div></div>
-  <div class="card"><label style="display:flex;gap:10px;align-items:flex-start;font-weight:500"><input id="decl" type="checkbox" style="width:20px;min-height:20px;margin-top:2px" ${a.declared ? 'checked' : ''}> I declare that the information given is true. I agree to the school's <a href="https://www.eliteglobalschools.com/terms-and-conditions.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</label>
-  <div class="row" style="margin-top:12px"><button class="btn" id="sub">Submit application</button><button class="btn ghost" id="save">Save and finish later</button><button class="btn ghost" id="back">Back</button></div><div class="err" id="err"></div></div>
-  </div></div>`);
+  render(`<div class="wrap">${topBar('Application form', `${k.name} · ${k.grade}`)}
+  <div class="wiz"><div class="in"><div class="wbar">${APP_STEPS.map((_, i) => `<i data-i="${i}"></i>`).join('')}</div><div class="wlab" id="wlab"></div></div></div>
+  <div class="body app">
+  <section class="card step" data-s="0">${sec(1, 'About the child')}
+    ${fld('c_name', 'Full name as in Aadhaar', a.childName || k.name)}
+    ${fld('c_dob', 'Date of birth', a.dob || k.dob || '', 'type="date"')}<label>Boy or girl</label>${seg('c_gender', ['Boy', 'Girl'], a.gender === 'Male' ? 'Boy' : a.gender === 'Female' ? 'Girl' : a.gender)}
+    <div class="grid2 keep">${sel('c_rel', 'Religion', RELIGIONS, a.religion)}${sel('c_mt', 'Mother tongue', TONGUES, a.motherTongue)}</div>
+    <div class="grid2 keep">${sel('c_comm', 'Community', COMMUNITIES, a.community)}${fld('c_caste', `Caste ${opt2('(optional)')}`, a.caste)}</div>
+    <div class="grid2 keep">${fld('c_nat', 'Nationality', a.nationality || 'Indian')}${fld('c_state', 'State', a.state || 'Tamil Nadu')}</div>
+    <div class="grid2 keep">${sel('c_blood', 'Blood group', BLOOD, a.blood)}${fld('c_aad', 'Aadhaar last 4 digits', a.aadhaar4, 'inputmode="numeric" maxlength="4" placeholder="e.g. 4821"')}</div>
+    ${fld('c_emis', `EMIS number ${opt2('(if the child studied in Tamil Nadu)')}`, a.emis)}
+  </section>
+  <section class="card step" data-s="1">${sec(2, 'Parents')}
+    <p class="small muted" style="margin:0 0 4px">We've filled in what you gave us in the enquiry. Please check and complete.</p>
+    ${parent('father', fa)}${parent('mother', mo)}
+  </section>
+  <section class="card step" data-s="2">${sec(3, 'Home')}
+    <label for="h_addr" style="margin-top:0">Residential address</label><textarea id="h_addr" rows="3" placeholder="Door no., street, area, city, PIN code">${esc(a.address || fam.address || '')}</textarea>
+    ${fld('h_mail', `Email ${opt2('(optional)')}`, a.email || fam.email, 'type="email"')}
+    <label>The child lives with</label>${seg('h_live', ['Both parents', 'Mother', 'Father', 'Guardian'], a.livesWith)}
+    <h2 style="margin-top:22px"><span class="n">4</span>Previous school</h2>
+    <label style="margin-top:0">Is the child going to a school or play school now?</label>${seg('p_on', ['Yes', 'No'], prevOn)}
+    <div id="prevBox" class="kid" style="display:none">
+      ${fld('p_name', 'School name', a.prevSchool || k.currentSchool)}
+      <label>Board</label>${seg('p_board', ['CBSE', 'State Board', 'Matric', 'ICSE', 'Other'], a.prevBoard)}
+      <div class="grid2 keep">${sel('p_cls', 'Class now', GRADES, a.prevClass)}${fld('p_left', `Leaving date ${opt2('(if known)')}`, a.prevLeft, 'type="date"')}</div>
+    </div>
+  </section>
+  <section class="card step" data-s="3">${sec(5, 'Languages')}
+    <div class="grid2 keep">${sel('a_l2', 'Second language', LANGS, a.lang2)}${sel('a_l3', `Third language ${opt2('(Grade 6+)')}`, LANGS, a.lang3)}</div>
+    <h2 style="margin-top:22px"><span class="n">6</span>Family and health</h2>
+    <label style="margin-top:0">Is this your only child?</label>${seg('a_only', ['Yes', 'No'], a.onlyChild)}
+    <div id="sibWrap" style="display:none">${fld('a_sib', 'Brothers / sisters: name, age, school', a.siblings)}</div>
+    <label>Any disability, illness or allergy we should know about?</label>${seg('a_health', ['No', 'Yes'], healthOn || 'No')}
+    <div id="healthBox" class="kid" style="display:none">${fld('a_dis', 'Disability or special need', a.disability !== 'None' ? a.disability : '')}${fld('a_ill', 'Illness, allergy or medicine', a.illness !== 'None' ? a.illness : '')}</div>
+    <label for="a_reason">Why did you choose our school? ${opt2('(optional)')}</label><textarea id="a_reason" rows="2">${esc(a.reason || '')}</textarea>
+  </section>
+  <section class="card step" data-s="4">${sec(7, 'Check and submit')}
+    <p class="small muted" style="margin:0 0 10px">Please bring the originals of these to the campus. You don't need to upload anything now.</p>
+    <ul class="docs">${DOCS.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>
+    <label class="decl"><input id="decl" type="checkbox" ${a.declared ? 'checked' : ''}><span>I declare that the information given is true, and I agree to the school's <a href="https://www.eliteglobalschools.com/terms-and-conditions.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</span></label>
+  </section>
+  <div class="err" id="err"></div>
+  </div>
+  <div class="wnav"><div class="in"><button class="btn ghost" id="prev">Back</button><button class="btn grow" id="next">Next</button></div><button class="linkbtn" id="later">Save and finish later</button></div>
+  </div>`);
   bindOut();
   const v = (id) => ($('#' + id)?.value || '').trim();
-  const collect = () => ({
-    childName: v('c_name'), dob: v('c_dob'), gender: v('c_gender'), nationality: v('c_nat'), state: v('c_state'), religion: v('c_rel'), community: v('c_comm'), caste: v('c_caste'), motherTongue: v('c_mt'), blood: v('c_blood'), aadhaar4: v('c_aad').replace(/\D/g, '').slice(-4), emis: v('c_emis'),
-    father: { name: v('father_name'), mobile: mobile10(v('father_mob')), qualification: v('father_qual'), occupation: v('father_occ'), income: v('father_inc'), office: v('father_off') },
-    mother: { name: v('mother_name'), mobile: mobile10(v('mother_mob')), qualification: v('mother_qual'), occupation: v('mother_occ'), income: v('mother_inc'), office: v('mother_off') },
-    address: v('h_addr'), email: v('h_mail'), livesWith: v('h_live'), prevSchool: v('p_name'), prevBoard: v('p_board'), prevClass: v('p_cls'), prevLeft: v('p_left'),
-    reason: v('a_reason'), lang2: v('a_l2'), lang3: v('a_l3'), onlyChild: v('a_only'), siblings: v('a_sib'), disability: v('a_dis'), illness: v('a_ill'), declared: $('#decl').checked
-  });
-  const save = async (submit) => {
-    const app = collect();
-    if (submit) {
-      const need = [['childName', 'name'], ['dob', 'date of birth'], ['gender', 'gender'], ['address', 'address']].filter(([f]) => !app[f]).map(([, l]) => l);
-      if (!app.father.name && !app.mother.name) need.push("a parent's name");
-      if (need.length) return ($('#err').textContent = 'Please fill in: ' + need.join(', ') + '.');
-      if (!app.declared) return ($('#err').textContent = 'Please tick the declaration.');
-    }
+  const show = (el, on) => (el.style.display = on ? '' : 'none');
+  const togg = () => { show($('#prevBox'), radio('p_on') === 'Yes'); show($('#sibWrap'), radio('a_only') === 'No'); show($('#healthBox'), radio('a_health') === 'Yes'); };
+  $$('input[type=radio]').forEach((r) => r.addEventListener('change', togg)); togg();
+  const collect = () => {
+    const prev = radio('p_on') === 'Yes', health = radio('a_health') === 'Yes', g = radio('c_gender');
+    return {
+      childName: v('c_name'), dob: v('c_dob'), gender: g === 'Boy' ? 'Male' : g === 'Girl' ? 'Female' : g, nationality: v('c_nat'), state: v('c_state'), religion: v('c_rel'), community: v('c_comm'), caste: v('c_caste'), motherTongue: v('c_mt'), blood: v('c_blood'), aadhaar4: v('c_aad').replace(/\D/g, '').slice(-4), emis: v('c_emis'),
+      father: { name: v('father_name'), mobile: mobile10(v('father_mob')), qualification: v('father_qual'), occupation: v('father_occ'), income: v('father_inc'), office: v('father_off') },
+      mother: { name: v('mother_name'), mobile: mobile10(v('mother_mob')), qualification: v('mother_qual'), occupation: v('mother_occ'), income: v('mother_inc'), office: v('mother_off') },
+      address: v('h_addr'), email: v('h_mail'), livesWith: radio('h_live'),
+      prevAttending: radio('p_on'), prevSchool: prev ? v('p_name') : '', prevBoard: prev ? radio('p_board') : '', prevClass: prev ? v('p_cls') : '', prevLeft: prev ? v('p_left') : '',
+      reason: v('a_reason'), lang2: v('a_l2'), lang3: v('a_l3'), onlyChild: radio('a_only'), siblings: radio('a_only') === 'No' ? v('a_sib') : '',
+      healthIssue: radio('a_health'), disability: health ? v('a_dis') || 'None' : 'None', illness: health ? v('a_ill') || 'None' : 'None', declared: $('#decl').checked
+    };
+  };
+  const missing = (i, app) => {
+    const need = [];
+    if (i === 0) { if (!app.childName) need.push("child's name"); if (!app.dob) need.push('date of birth'); if (!app.gender) need.push('boy or girl'); }
+    if (i === 1 && !app.father.name && !app.mother.name) need.push("at least one parent's name");
+    if (i === 2) { if (!app.address) need.push('residential address'); if (app.prevAttending === 'Yes' && !app.prevSchool) need.push('school name'); }
+    return need;
+  };
+  const write = (app, submit) => {
     const ch = { application: app, appUpdated: serverTimestamp() };
     if (submit) { ch.appSubmitted = true; ch.appSubmittedAt = serverTimestamp(); }
-    await updateDoc(doc(db, 'students', k.id), ch);
-    toast(submit ? 'Application submitted. Thank you!' : 'Saved.');
-    viewParent();
+    return updateDoc(doc(db, 'students', k.id), ch);
   };
-  $('#sub').onclick = () => busy($('#sub'), () => save(true).catch((e) => ($('#err').textContent = niceError(e))));
-  $('#save').onclick = () => busy($('#save'), () => save(false).catch((e) => ($('#err').textContent = niceError(e))));
-  $('#back').onclick = () => viewParent();
+  let step = 0;
+  const go = (i) => {
+    step = i; $('#err').textContent = '';
+    $$('.step').forEach((el) => show(el, +el.dataset.s === i));
+    $$('.wbar i').forEach((el) => el.classList.toggle('on', +el.dataset.i <= i));
+    $('#wlab').innerHTML = `Step ${i + 1} of ${APP_STEPS.length} · <b>${APP_STEPS[i]}</b>`;
+    $('#prev').textContent = i ? 'Back' : 'Cancel';
+    $('#next').textContent = i === APP_STEPS.length - 1 ? 'Submit application' : 'Next';
+    window.scrollTo(0, 0);
+  };
+  $('#prev').onclick = () => (step ? go(step - 1) : viewParent());
+  $('#next').onclick = () => busy($('#next'), async () => {
+    const app = collect(), need = missing(step, app);
+    if (need.length) return ($('#err').textContent = 'Please fill in: ' + need.join(', ') + '.');
+    try {
+      if (step < APP_STEPS.length - 1) { write(app, false).catch(() => {}); return go(step + 1); }
+      for (let i = 0; i < 3; i++) { const n = missing(i, app); if (n.length) { go(i); return ($('#err').textContent = 'Please fill in: ' + n.join(', ') + '.'); } }
+      if (!app.declared) return ($('#err').textContent = 'Please tick the declaration to submit.');
+      await write(app, true); toast('Application submitted. Thank you!'); viewParent();
+    } catch (e) { $('#err').textContent = niceError(e); }
+  });
+  $('#later').onclick = async () => { try { await write(collect(), false); toast('Saved. You can finish it any time.'); viewParent(); } catch (e) { $('#err').textContent = niceError(e); } };
+  go(0);
 }
 
 // ---------- office: application + ₹500 on a student ----------
