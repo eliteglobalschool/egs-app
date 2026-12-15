@@ -710,6 +710,7 @@ const DOC_LIST = [
   { k: 'report', l: 'Last report card', n: 'If the child went to school' },
   { k: 'community', l: 'Community certificate', n: 'If applicable' }
 ];
+const FAMILY_KEYS = ['father', 'mother', 'address', 'email', 'livesWith', 'religion', 'community', 'caste', 'motherTongue', 'nationality', 'state', 'reason'];
 const campusShort = (c) => (c === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram');
 const uploadOn = () => !!S.app.uploadUrl;
 
@@ -738,7 +739,7 @@ function viewAppIntro(k) {
 
   <section class="card"><h2><span class="n">2</span>Documents you need</h2>
     <p class="small muted" style="margin:0 0 10px">${uploadOn() ? '<b>Upload</b> a clear photo or PDF of each in the form, <b>and</b> bring the originals with one photocopy each to the campus. We check the originals and give them back the same day.' : 'Bring the originals with one photocopy each to the campus. We check the originals and give them back the same day.'}</p>
-    <ul class="docs">${DOC_LIST.map((d) => `<li><b>${esc(d.l)}</b>${d.req ? ' <span class="req">Required</span>' : ''}${d.n ? `<span>${esc(d.n)}</span>` : ''}</li>`).join('')}</ul></section>
+    <ul class="docs dots">${DOC_LIST.map((d) => `<li><b>${esc(d.l)}</b>${d.req ? ' <span class="req">Required</span>' : ''}${d.n ? `<span>${esc(d.n)}</span>` : ''}</li>`).join('')}</ul></section>
 
   ${uploadOn() ? `<section class="card"><h2><span class="n">3</span>Photo and file rules</h2>
     <ul class="rules">
@@ -750,11 +751,13 @@ function viewAppIntro(k) {
     </ul></section>` : ''}
 
   <div class="note">Admission is given only on the basis of the child's age, documents and seat availability. Please read the <a href="https://www.eliteglobalschools.com/terms-and-conditions.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</div>
-  <div style="height:110px"></div></div>
-  <div class="wnav"><div class="in"><button class="btn ghost" id="back">Back</button><button class="btn grow" id="go">${started ? 'Continue application' : 'Start application'}</button></div></div></div>`);
+  <section class="card"><label class="decl" style="border:0;padding:0"><input id="ack" type="checkbox" ${started ? 'checked' : ''}><span>I have read and understood the admission steps above, and I have these documents ready.</span></label>
+  <div class="navrow"><button class="btn ghost" id="back">Back</button><button class="btn grow" id="go" ${started ? '' : 'disabled'}>${started ? 'Continue application' : 'Start application'}</button></div></section>
+  </div></div>`);
   bindOut();
+  $('#ack').onchange = () => ($('#go').disabled = !$('#ack').checked);
   $('#back').onclick = () => viewParent();
-  $('#go').onclick = () => viewApplication(k);
+  $('#go').onclick = () => $('#ack').checked && viewApplication(k);
 }
 
 // ---------- files: check, shrink, upload to Google Drive (via Apps Script) ----------
@@ -799,6 +802,12 @@ async function viewApplication(k) {
   const a = k.application || {};
   let fam = {};
   try { const f = await getDoc(doc(db, 'families', k.familyId || S.profile.familyId)); if (f.exists()) fam = f.data(); } catch (e) { /* prefill is optional */ }
+  let sibs = [];
+  try { sibs = (await getDocs(query(collection(db, 'students'), where('familyId', '==', k.familyId || S.profile.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => x.id !== k.id); } catch (e) { /* optional */ }
+  // Family details already given for a brother or sister are carried over, so they are not typed again
+  const from = !k.application && sibs.find((x) => x.application && (x.application.father || x.application.address));
+  if (from) { const b = from.application; FAMILY_KEYS.forEach((f) => { if (b[f] !== undefined && a[f] === undefined) a[f] = b[f]; }); }
+  const sibText = k.siblingInSchool || sibs.map((x) => `${x.name} (${x.grade})`).join(', ');
   const docs = { ...(a.docs || {}) };
   const rel = fam.relation || '';
   const fa = a.father || (rel === 'Father' ? { name: fam.parentName, mobile: fam.parentMobile } : {});
@@ -809,7 +818,10 @@ async function viewApplication(k) {
     <div class="grid2">${fld(`${w}_name`, `${W}'s full name`, o.name)}${fld(`${w}_mob`, 'Mobile', o.mobile, 'type="tel" inputmode="numeric" maxlength="14"')}
     ${fld(`${w}_qual`, 'Education', o.qualification, 'placeholder="e.g. B.Com"')}${fld(`${w}_occ`, 'Occupation', o.occupation, 'placeholder="e.g. Business, Homemaker"')}
     ${sel(`${w}_inc`, 'Monthly income', INCOME, o.income)}${fld(`${w}_off`, `Workplace ${opt2('(optional)')}`, o.office, 'placeholder="Company and area"')}</div></div>`; };
-  const prevOn = a.prevAttending || (a.prevSchool ? 'Yes' : '');
+  const prevOn = a.prevAttending || (a.prevSchool || k.currentSchool ? 'Yes' : '');
+  const onlyCh = a.onlyChild || (sibText ? 'No' : '');
+  const g0 = a.gender || k.gender;
+  const carried = from ? `<div class="carried">✓ Filled in from <b>${esc(from.name)}</b>'s application. Check it, and change only what is different.</div>` : '';
   const healthOn = a.healthIssue || ((a.disability && a.disability !== 'None') || (a.illness && a.illness !== 'None') ? 'Yes' : '');
   const camp0 = a.campus || k.campus || 'SMART', grade0 = a.grade || k.grade;
   const docRow = (d) => `<div class="doc" data-d="${d.k}"><div class="grow"><b>${esc(d.l)}</b>${d.req ? ' <span class="req">Required</span>' : ''}${d.n ? `<div class="small muted">${esc(d.n)}</div>` : ''}<div class="dstat small"></div></div>
@@ -823,7 +835,7 @@ async function viewApplication(k) {
     <div><label for="a_grade">Class applying for (2027–28)</label><select id="a_grade"></select></div>
     <h2 style="margin-top:22px"><span class="n">2</span>About the child</h2>
     ${fld('c_name', 'Full name as in Aadhaar', a.childName || k.name)}
-    ${fld('c_dob', 'Date of birth', a.dob || k.dob || '', 'type="date"')}<label>Boy or girl</label>${seg('c_gender', ['Boy', 'Girl'], a.gender === 'Male' ? 'Boy' : a.gender === 'Female' ? 'Girl' : a.gender)}
+    ${fld('c_dob', 'Date of birth', a.dob || k.dob || '', 'type="date"')}<label>Boy or girl</label>${seg('c_gender', ['Boy', 'Girl'], g0 === 'Male' ? 'Boy' : g0 === 'Female' ? 'Girl' : g0)}
     <div class="grid2 keep">${sel('c_rel', 'Religion', RELIGIONS, a.religion)}${sel('c_mt', 'Mother tongue', TONGUES, a.motherTongue)}</div>
     <div class="grid2 keep">${sel('c_comm', 'Community', COMMUNITIES, a.community)}${fld('c_caste', `Caste ${opt2('(optional)')}`, a.caste)}</div>
     <div class="grid2 keep">${fld('c_nat', 'Nationality', a.nationality || 'Indian')}${fld('c_state', 'State', a.state || 'Tamil Nadu')}</div>
@@ -831,11 +843,11 @@ async function viewApplication(k) {
     ${fld('c_emis', `EMIS number ${opt2('(if the child studied in Tamil Nadu)')}`, a.emis)}
   </section>
   <section class="card step" data-s="1">${sec(3, 'Parents')}
-    <p class="small muted" style="margin:0 0 4px">We've filled in what you gave us in the enquiry. Please check and complete.</p>
+    ${carried || '<p class="small muted" style="margin:0 0 4px">We have filled in what you gave us in the enquiry. Please check and complete.</p>'}
     ${parent('father', fa)}${parent('mother', mo)}
   </section>
-  <section class="card step" data-s="2">${sec(4, 'Home')}
-    <label for="h_addr" style="margin-top:0">Residential address</label><textarea id="h_addr" rows="3" placeholder="Door no., street, area, city, PIN code">${esc(a.address || fam.address || '')}</textarea>
+  <section class="card step" data-s="2">${sec(4, 'Home')}${carried}
+    <label for="h_addr">Residential address</label><textarea id="h_addr" rows="3" placeholder="Door no., street, area, city, PIN code">${esc(a.address || fam.address || '')}</textarea>
     ${fld('h_mail', `Email ${opt2('(optional)')}`, a.email || fam.email, 'type="email"')}
     <label>The child lives with</label>${seg('h_live', ['Both parents', 'Mother', 'Father', 'Guardian'], a.livesWith)}
     <h2 style="margin-top:22px"><span class="n">5</span>Previous school</h2>
@@ -849,14 +861,17 @@ async function viewApplication(k) {
   <section class="card step" data-s="3">${sec(6, 'Languages')}
     <div class="grid2 keep">${sel('a_l2', 'Second language', LANGS, a.lang2)}${sel('a_l3', `Third language ${opt2('(Grade 6+)')}`, LANGS, a.lang3)}</div>
     <h2 style="margin-top:22px"><span class="n">7</span>Family and health</h2>
-    <label style="margin-top:0">Is this your only child?</label>${seg('a_only', ['Yes', 'No'], a.onlyChild)}
-    <div id="sibWrap" style="display:none">${fld('a_sib', 'Brothers / sisters: name, age, school', a.siblings)}</div>
+    <label style="margin-top:0">Is this your only child?</label>${seg('a_only', ['Yes', 'No'], onlyCh)}
+    <div id="sibWrap" style="display:none">${fld('a_sib', 'Brothers / sisters: name, class, school', a.siblings || sibText)}</div>
     <label>Any disability, illness or allergy we should know about?</label>${seg('a_health', ['No', 'Yes'], healthOn || 'No')}
     <div id="healthBox" class="kid" style="display:none">${fld('a_dis', 'Disability or special need', a.disability !== 'None' ? a.disability : '')}${fld('a_ill', 'Illness, allergy or medicine', a.illness !== 'None' ? a.illness : '')}</div>
     <label for="a_reason">Why did you choose our school? ${opt2('(optional)')}</label><textarea id="a_reason" rows="2">${esc(a.reason || '')}</textarea>
   </section>
   <section class="card step" data-s="4">${sec(8, 'Documents')}
     ${uploadOn() ? `<div class="note" style="margin:0 0 12px"><b>Tip:</b> tap Upload, then <b>Take photo</b>. Keep the document flat in daylight with all four corners showing. JPG, PNG or PDF, up to 5 MB.</div>
+    <label class="btn block gold multi">Upload several documents at once<input type="file" id="many" accept="image/jpeg,image/png,application/pdf" multiple></label>
+    <div id="batch"></div>
+    <p class="small muted" style="text-align:center;margin:12px 0">or one by one:</p>
     <div class="doclist">${DOC_LIST.map(docRow).join('')}</div>`
     : `<p class="muted" style="margin:0 0 10px">Online upload opens soon. For now, please bring the originals with one photocopy each to the campus:</p><ul class="docs">${DOC_LIST.map((d) => `<li><b>${esc(d.l)}</b>${d.n ? `<span>${esc(d.n)}</span>` : ''}</li>`).join('')}</ul>`}
   </section>
@@ -871,9 +886,9 @@ async function viewApplication(k) {
     <label class="decl"><input id="decl" type="checkbox" ${a.declared ? 'checked' : ''}><span>I declare that the information given is true, and I agree to the school's <a href="https://www.eliteglobalschools.com/terms-and-conditions.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</span></label>
   </section>
   <div class="err" id="err"></div>
-  </div>
-  <div class="wnav"><div class="in"><button class="btn ghost" id="prev">Back</button><button class="btn grow" id="next">Next</button></div><button class="linkbtn" id="later">Save and finish later</button></div>
-  </div>`);
+  <div class="navrow"><button class="btn ghost" id="prev">Back</button><button class="btn grow" id="next">Next</button></div>
+  <button class="linkbtn" id="later">Save and close – finish later</button>
+  </div></div>`);
   bindOut();
   const v = (id) => ($('#' + id)?.value || '').trim();
   const show = (el, on) => el && (el.style.display = on ? '' : 'none');
@@ -896,6 +911,27 @@ async function viewApplication(k) {
     catch (e) { drawDoc(d.k); st.innerHTML = `<span class="err">${esc(e.message || niceError(e))}</span>`; }
     finally { lab.classList.remove('busy'); }
   }));
+  // Several files at once: the parent says which document each one is, then uploads them together
+  if ($('#many')) $('#many').addEventListener('change', () => {
+    const files = [...$('#many').files].slice(0, 12); $('#many').value = '';
+    if (!files.length) return;
+    const open = DOC_LIST.filter((d) => !docs[d.k]).map((d) => d.k);
+    $('#batch').innerHTML = `<div class="kid"><b class="kidh">Which document is each file?</b>${files.map((f, i) => `<div class="bitem" data-i="${i}">
+      ${/^image\//.test(f.type) ? `<img src="${URL.createObjectURL(f)}" alt="">` : '<span class="pdf">PDF</span>'}
+      <div class="grow"><select>${DOC_LIST.map((d) => `<option value="${d.k}" ${d.k === open[i] ? 'selected' : ''}>${esc(d.l)}</option>`).join('')}</select><div class="bst small"></div></div></div>`).join('')}
+      <button class="btn block" id="upall" style="margin-top:10px">Upload all ${files.length}</button></div>`;
+    $('#upall').onclick = () => busy($('#upall'), async () => {
+      let ok = 0;
+      for (const row of $$('.bitem')) {
+        const f = files[+row.dataset.i], d = DOC_LIST.find((x) => x.k === row.querySelector('select').value), st = row.querySelector('.bst');
+        st.innerHTML = '<span class="muted">Uploading…</span>';
+        try { docs[d.k] = await uploadDoc(k, d, f); drawDoc(d.k); st.innerHTML = '<span class="ok">✓ Uploaded</span>'; ok++; }
+        catch (e) { st.innerHTML = `<span class="err">${esc(e.message || niceError(e))}</span>`; }
+      }
+      toast(`${ok} of ${files.length} uploaded.`);
+      if (ok === files.length) setTimeout(() => ($('#batch').innerHTML = ''), 1500);
+    });
+  });
   const collect = () => {
     const prev = radio('p_on') === 'Yes', health = radio('a_health') === 'Yes', g = radio('c_gender');
     return {
@@ -931,12 +967,18 @@ async function viewApplication(k) {
     const app = collect(), up = DOC_LIST.filter((d) => docs[d.k]).length;
     $('#summary').innerHTML = `<div class="sum"><div><span>Child</span><b>${esc(app.childName)}</b></div><div><span>Campus</span><b>${esc(campusShort(app.campus))}</b></div><div><span>Class</span><b>${esc(app.grade)}</b></div><div><span>Date of birth</span><b>${esc(app.dob)}</b></div><div><span>Parent</span><b>${esc(app.father.name || app.mother.name)}</b></div>${uploadOn() ? `<div><span>Documents</span><b>${up} uploaded</b></div>` : ''}</div>`;
   };
+  // Saves automatically a moment after every change, so nothing is lost if they stop half-way
+  let timer = 0;
+  const mark = (t) => { const el = $('#saved'); if (el) el.textContent = t; };
+  const autosave = () => { clearTimeout(timer); mark(' · Saving…'); timer = setTimeout(() => write(collect(), false).then(() => mark(' · Saved ✓')).catch(() => mark(' · Not saved – check internet')), 1200); };
+  $('.body.app').addEventListener('input', (e) => { if (e.target.type !== 'file') autosave(); });
+  $('.body.app').addEventListener('change', (e) => { if (e.target.type !== 'file' && e.target.id !== 'decl') autosave(); });
   let step = 0;
   const go = (i) => {
     step = i; $('#err').textContent = '';
     $$('.step').forEach((el) => show(el, +el.dataset.s === i));
     $$('.wbar i').forEach((el) => el.classList.toggle('on', +el.dataset.i <= i));
-    $('#wlab').innerHTML = `Step ${i + 1} of ${APP_STEPS.length} · <b>${APP_STEPS[i]}</b>`;
+    $('#wlab').innerHTML = `Step ${i + 1} of ${APP_STEPS.length} · <b>${APP_STEPS[i]}</b><span id="saved"></span>`;
     $('#next').textContent = i === APP_STEPS.length - 1 ? 'Submit application' : 'Next';
     if (i === APP_STEPS.length - 1) summary();
     window.scrollTo(0, 0);
@@ -946,13 +988,13 @@ async function viewApplication(k) {
     const app = collect(), need = missing(step, app);
     if (need.length) return ($('#err').textContent = 'Please fill in: ' + need.join(', ') + '.');
     try {
-      if (step < APP_STEPS.length - 1) { write(app, false).catch(() => {}); return go(step + 1); }
+      if (step < APP_STEPS.length - 1) { clearTimeout(timer); write(app, false).then(() => mark(' · Saved ✓')).catch(() => {}); return go(step + 1); }
       for (let i = 0; i < APP_STEPS.length - 1; i++) { const n = missing(i, app); if (n.length) { go(i); return ($('#err').textContent = 'Please fill in: ' + n.join(', ') + '.'); } }
       if (!app.declared) return ($('#err').textContent = 'Please tick the declaration to submit.');
-      await write(app, true); toast('Application submitted. Thank you!'); viewParent();
+      clearTimeout(timer); await write(app, true); toast('Application submitted. Thank you!'); viewParent();
     } catch (e) { $('#err').textContent = niceError(e); }
   });
-  $('#later').onclick = async () => { try { await write(collect(), false); toast('Saved. You can finish it any time.'); viewParent(); } catch (e) { $('#err').textContent = niceError(e); } };
+  $('#later').onclick = async () => { clearTimeout(timer); try { await write(collect(), false); toast('Saved. You can finish it any time.'); viewParent(); } catch (e) { $('#err').textContent = niceError(e); } };
   go(0);
 }
 
