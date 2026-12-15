@@ -51,6 +51,13 @@ service cloud.firestore {
       || (id in ['names', 'admission'] && !exists(/databases/$(db)/documents/config/setup)
           && existsAfter(/databases/$(db)/documents/config/setup)); }
     match /counters/{id} { allow read, write: if isAdmin(); }
+    // How many families booked each Interaction Slot (parents can only add or remove one)
+    match /slotCounts/{id} {
+      allow read: if signedIn();
+      allow create: if isAdmin() || (signedIn() && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == 1);
+      allow update: if isAdmin() || (signedIn() && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n >= 0
+        && (request.resource.data.n - resource.data.n == 1 || request.resource.data.n - resource.data.n == -1));
+    }
 
     // Every admission number ever used (old and new) – guarantees no duplicates
     match /admissionNos/{no} {
@@ -66,10 +73,15 @@ service cloud.firestore {
     match /students/{sid} {
       allow read: if isStaff() || (signedIn() && myFamily() == resource.data.familyId);
       allow create, delete: if isAdmin();
-      // Parents may fill in the application form while the child is still at the Enquiry stage
-      allow update: if isAdmin() || (signedIn() && myFamily() == resource.data.familyId
-        && resource.data.status == 'Enquiry'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['application', 'appUpdated', 'appSubmitted', 'appSubmittedAt']));
+      // Parents may: fill in the application (until documents are verified), report a UPI payment, and book their Interaction Slot
+      allow update: if isAdmin() || (signedIn() && myFamily() == resource.data.familyId && (
+        (resource.data.status in ['Enquiry', 'Application submitted']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['application', 'appUpdated', 'appSubmitted', 'appSubmittedAt']))
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['parentPay', 'appUpdated'])
+        || (resource.data.status in ['Documents verified', 'Slot booked'] && request.resource.data.status == 'Slot booked'
+          && request.resource.data.get('slotChanges', 0) <= 1
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slot', 'slotChanges', 'status', 'appUpdated']))
+      ));
     }
 
     // Public online enquiry form: anyone can send one; only admins can read it

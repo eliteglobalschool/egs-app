@@ -24,7 +24,7 @@ export const CAMPUSES = {
 const GRADES = ['Pre-KG', 'LKG', 'UKG', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9'];
 const GRADES_FOR = { SMART: GRADES, STAR: GRADES.slice(0, 8) }; // Star Campus: Pre-KG to Grade 5
 const SOURCES = ['Facebook / Instagram ad', 'YouTube', 'Google search', 'School website', 'Friend or parent referral', 'Poster / hoarding', 'Newspaper', 'Walked past the school', 'Other'];
-const STATUS = ['Enquiry', 'Application submitted', 'Admission Offered', 'Enrolment Confirmed'];
+const STATUS = ['Enquiry', 'Application submitted', 'Documents verified', 'Slot booked', 'Interaction done', 'Parents Meeting done', 'Admission Offered', 'Enrolment Confirmed'];
 const DEFAULT_NAMES = {
   appFee: 'Application & Registration Fee',
   enrolFee: 'Enrolment Fee',
@@ -109,6 +109,8 @@ async function loadSettings() {
     if (a.exists()) S.admission = { ...DEFAULT_ADMISSION, ...a.data() };
     const ap = await getDoc(doc(db, 'settings', 'app'));
     if (ap.exists()) S.app = ap.data();
+    const sl = await getDoc(doc(db, 'settings', 'slots'));
+    if (sl.exists()) S.slots = sl.data();
   } catch (e) { /* defaults are fine */ }
 }
 
@@ -274,14 +276,6 @@ function statusPill(s) {
   if (st === 'Admission could not be offered') return `<span class="pill r">${esc(N('notOffered'))}</span>`;
   return `<span class="pill">${esc(st)}</span>`;
 }
-function stepsHtml(s) {
-  const labels = ['Enquiry received', 'Application submitted', N('offered'), N('confirmed')];
-  const idx = STATUS.indexOf(s.status || 'Enquiry');
-  return `<div class="steps">${labels.map((l, i) => {
-    const cls = i < idx || (i === idx && i === 3) ? 'done' : i === idx ? 'now' : '';
-    return `<div><span class="dot ${cls === 'done' ? 'done' : cls}">${cls === 'done' ? '✓' : ''}</span><span class="${cls ? '' : 'muted'}">${esc(l)}</span></div>`;
-  }).join('')}</div>`;
-}
 
 // ---------- parent ----------
 async function viewParent() {
@@ -298,9 +292,14 @@ async function viewParent() {
       <div class="row"><div class="grow"><div style="font-size:18px;font-weight:700">${esc(k.name)}</div>
       <div class="muted small">${esc(k.grade)} · ${esc(CAMPUSES[k.campus] || '')}${k.admissionNo ? ` · Adm. No. <b>${esc(k.admissionNo)}</b>` : ''}</div></div>${statusPill(k)}</div>
       ${['Withdrawn', 'Admission could not be offered'].includes(k.status) ? '' : stepsHtml(k)}
-      ${parentAppBox(k)}</div>`).join('') +
+      ${k.reuploadNote && k.status === 'Application submitted' ? `<div class="note" style="margin-top:12px"><b>Please upload again:</b> ${esc(k.reuploadNote)} <button class="btn ghost small" data-app="${k.id}">Open form</button></div>` : ''}
+      ${parentNext(k)}</div>`).join('') +
       `<div class="note">Coming soon in this app: online payment, attendance, homework, timetable and circulars.</div>`;
     $$('[data-app]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.app); return k.appSubmitted ? viewApplication(k) : viewAppIntro(k); }));
+    $$('[data-adv]').forEach((b) => (b.onclick = () => payAdvance(kids.find((x) => x.id === b.dataset.adv))));
+    $$('[data-bal]').forEach((b) => (b.onclick = () => payBalance(kids.find((x) => x.id === b.dataset.bal))));
+    $$('[data-slot]').forEach((b) => (b.onclick = () => viewSlots(kids.find((x) => x.id === b.dataset.slot))));
+    tickCountdowns(); advancePopup(kids);
   } catch (e) { $('#kids').innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; }
 }
 
@@ -352,37 +351,28 @@ async function studentDetail(s) {
   <div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(s.name)}</h2><div class="muted">${esc(s.grade)} · ${esc(CAMPUSES[s.campus])}${s.dob ? ` · Born ${esc(s.dob)}` : ''}</div></div>${statusPill(s)}</div>
   <p style="margin:10px 0 0">Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
   <div class="row" style="margin-top:12px" id="acts">
-    ${st === 'Enquiry' ? '<button class="btn small" data-a="applied">Mark application submitted</button>' : ''}
-    ${['Enquiry', 'Application submitted'].includes(st) ? `<button class="btn small" data-a="offer">${esc(N('offered'))} + give number</button><button class="btn ghost small" data-a="notoffered">${esc(N('notOffered'))}</button>` : ''}
-    ${st === 'Admission Offered' ? `<button class="btn small" data-a="confirm">${esc(N('confirmed'))}</button>` : ''}
-    ${['Admission Offered', 'Enrolment Confirmed'].includes(st) ? '<button class="btn ghost small" data-a="withdraw">Mark withdrawn</button>' : ''}
+    ${['Admission Offered', 'Enrolment Confirmed'].includes(st) ? '<button class="btn ghost small" data-w="withdraw">Mark withdrawn</button>' : ''}
   </div></div>
   <div class="card"><h2>Family</h2><p style="margin:0"><b>${esc(fam.parentName || s.parentName || '')}</b> · ${esc(fam.parentMobile || s.parentMobile || '')}${fam.area ? ` · ${esc(fam.area)}` : ''}</p>
   ${sibs.length ? `<p class="muted small">Brothers and sisters: ${sibs.map((x) => `${esc(x.name)} (${esc(x.grade)}, ${x.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')}</p>` : ''}
   <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button></div><div id="invout"></div></div>
+  ${officeSteps(s)}
   ${adminAppCard(s)}
   <div class="card"><h2>History</h2><div class="scroll"><table><tr><th>Date</th><th>What happened</th><th>By</th></tr>${hist || '<tr><td colspan="3" class="muted">No history yet.</td></tr>'}</table></div></div>`;
   $('#back').onclick = () => paneStudents();
   bindAdminApp(s);
   $('#inv').onclick = () => busy($('#inv'), () => makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: fam.parentMobile || s.parentMobile, familyId: s.familyId }, $('#invout')));
-  $$('#acts button').forEach((b) => (b.onclick = () => busy(b, async () => {
-    try {
-      const a = b.dataset.a;
-      if (a === 'offer') { const no = await giveAdmissionNumber(s); toast(`Admission number ${no} given.`); }
-      else if (a === 'applied') await setStatus(s, 'Application submitted');
-      else if (a === 'confirm') await setStatus(s, 'Enrolment Confirmed');
-      else if (a === 'notoffered') { if (!confirm('Mark as "Admission could not be offered"?')) return; await setStatus(s, 'Admission could not be offered'); }
-      else if (a === 'withdraw') { if (!confirm('Mark this child as withdrawn? The admission number will not be reused.')) return; await setStatus(s, 'Withdrawn'); }
-      const fresh = await getDoc(doc(db, 'students', s.id));
-      studentDetail({ id: s.id, ...fresh.data() });
-    } catch (e) { toast(niceError(e)); }
+  const reload = async () => { const fresh = await getDoc(doc(db, 'students', s.id)); studentDetail({ id: s.id, ...fresh.data() }); };
+  bindOfficeSteps(s, reload);
+  $$('#acts [data-w]').forEach((b) => (b.onclick = () => busy(b, async () => {
+    try { if (!confirm('Mark this child as withdrawn? The admission number will not be reused.')) return; await setStatus(s, 'Withdrawn'); await reload(); } catch (e) { toast(niceError(e)); }
   })));
 }
 
 const historyEntry = (what) => ({ what, at: new Date().toISOString(), by: S.profile.name || S.profile.mobile });
 
 async function setStatus(s, status) {
-  const label = { 'Application submitted': 'Application submitted', 'Enrolment Confirmed': N('confirmed'), 'Withdrawn': 'Withdrawn', 'Admission could not be offered': N('notOffered') }[status] || status;
+  const label = { 'Application submitted': 'Application submitted', 'Documents verified': 'Documents verified', 'Interaction done': `${N('assessment')} done`, 'Parents Meeting done': `${N('parentsMeeting')} done`, 'Enrolment Confirmed': N('confirmed'), 'Withdrawn': 'Withdrawn', 'Admission could not be offered': N('notOffered') }[status] || status;
   await updateDoc(doc(db, 'students', s.id), { status, updated: serverTimestamp(), history: arrayUnion(historyEntry(label)) });
   if (status === 'Withdrawn' && s.admissionNo) await updateDoc(doc(db, 'admissionNos', s.admissionNo), { withdrawn: true }).catch(() => {});
 }
@@ -548,6 +538,10 @@ function paneSettings() {
     <div class="grid2"><div><label for="us">Smart Campus UPI ID</label><input id="us" value="${esc(S.app.upiSmart || '')}" placeholder="e.g. egsmadhavaram@sbi"></div><div><label for="ut">Star Campus UPI ID</label><input id="ut" value="${esc(S.app.upiStar || '')}" placeholder="e.g. egsvillivakkam@sbi"></div>
     <div><label for="un">Name shown to the parent</label><input id="un" value="${esc(S.app.upiName || 'Elite Global School')}"></div></div>
     <button class="btn" id="sup" style="margin-top:12px">Save UPI details</button></div>
+    <div class="card"><h2>${esc(N('slot'))}s</h2><p class="muted small" style="margin:0">One slot per line: <b>date | time | places</b>, for example <code>2027-01-09 | 9:30 am – 11:30 am | 15</code>. Parents see only future slots that still have places.</p>
+    <div class="grid2"><div><label for="slS">Smart Campus</label><textarea id="slS" rows="6">${esc((S.slots?.SMART || []).map((x) => `${x.date} | ${x.time} | ${x.cap}`).join('\n'))}</textarea></div>
+    <div><label for="slT">Star Campus</label><textarea id="slT" rows="6">${esc((S.slots?.STAR || []).map((x) => `${x.date} | ${x.time} | ${x.cap}`).join('\n'))}</textarea></div></div>
+    <button class="btn" id="ssl" style="margin-top:12px">Save slots</button></div>
     <div class="card"><h2>Daily backup</h2><p class="muted small" style="margin:0">A copy of everything is saved in your Google Drive (folder "EGS Backups") every day by 4 pm. To switch it on, create a code, then follow the steps on the "EGS app code" page.</p>
     <button class="btn ghost" id="bk" style="margin-top:12px">Create backup code</button><div id="bkout"></div></div>`;
   $('#sa').onclick = () => busy($('#sa'), async () => {
@@ -565,6 +559,14 @@ function paneSettings() {
     const v = { upiSmart: $('#us').value.trim(), upiStar: $('#ut').value.trim(), upiName: $('#un').value.trim() || 'Elite Global School' };
     if (!ok(v.upiSmart) || !ok(v.upiStar)) return toast('A UPI ID looks like name@bank.');
     try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, ...v }); Object.assign(S.app, v); toast('Saved.'); } catch (e) { toast(niceError(e)); }
+  });
+  $('#ssl').onclick = () => busy($('#ssl'), async () => {
+    const parse = (txt, c) => txt.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+      const [date, time, cap] = l.split('|').map((x) => x.trim());
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || !time || !(Number(cap) > 0)) throw new Error(`Check this line: "${l}"`);
+      return { id: `${c}_${date}_${time.replace(/\W+/g, '')}`, date, time, cap: Number(cap) };
+    });
+    try { const v = { SMART: parse($('#slS').value, 'SMART'), STAR: parse($('#slT').value, 'STAR') }; await setDoc(doc(db, 'settings', 'slots'), v); S.slots = v; toast('Slots saved.'); } catch (e) { toast(e.message || niceError(e)); }
   });
   $('#bk').onclick = () => busy($('#bk'), async () => {
     try {
@@ -738,36 +740,6 @@ const uploadOn = () => !!S.app.uploadUrl;
 const upiFor = (c) => (c === 'STAR' ? S.app.upiStar : S.app.upiSmart) || '';
 const payOn = (c) => !!upiFor(c || 'SMART');
 
-function viewAppPay(k, app) {
-  const camp = app.campus || k.campus, upi = upiFor(camp);
-  const note = `Application ${app.childName || k.name}`.slice(0, 40);
-  const link = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(S.app.upiName || 'Elite Global School')}&am=500.00&cu=INR&tn=${encodeURIComponent(note)}`;
-  const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
-  document.body.dataset.view = 'parent';
-  render(`<div class="wrap">${topBar('Pay ₹500', `${app.childName || k.name} · ${campusShort(camp)}`)}<div class="body">
-  <section class="card paybox"><div class="small muted">${esc(N('appFee'))}</div><div class="amt">₹500</div>
-    <a class="btn block" href="${esc(link)}">Pay with GPay, PhonePe, Paytm or any UPI app</a>
-    <p class="small muted" style="text-align:center;margin:12px 0 6px">Filling this on a computer? Scan this with your phone's UPI app:</p>
-    <div class="qr">${qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}</div>
-    <p class="small" style="text-align:center;margin:6px 0 0">UPI ID: <b>${esc(upi)}</b></p></section>
-  <section class="card"><h2><span class="n">✓</span>After paying</h2>
-    <label for="utr" style="margin-top:0">12-digit UPI reference number (UTR)</label>
-    <input id="utr" inputmode="numeric" maxlength="12" placeholder="e.g. 434512345678">
-    <p class="small muted" style="margin:6px 0 0">You'll find it in your UPI app under the payment details ("UPI Ref. No." or "UTR"). The office checks it and sends you the receipt.</p>
-    <div class="err" id="err"></div>
-    <div class="navrow"><button class="btn ghost" id="back">Back</button><button class="btn grow" id="done">Submit application</button></div></section>
-  </div></div>`);
-  bindOut();
-  $('#back').onclick = () => viewApplication({ ...k, application: { ...(k.application || {}), ...app } });
-  $('#done').onclick = () => busy($('#done'), async () => {
-    const utr = $('#utr').value.replace(/\D/g, '');
-    if (utr.length !== 12) return ($('#err').textContent = 'Please enter the 12-digit UPI reference number from your payment.');
-    try {
-      await updateDoc(doc(db, 'students', k.id), { 'application.payment': { mode: 'UPI', utr, amount: 500, upi, at: new Date().toISOString() }, appSubmitted: true, appSubmittedAt: serverTimestamp(), appUpdated: serverTimestamp() });
-      toast('Application submitted. Thank you!'); viewParent();
-    } catch (e) { $('#err').textContent = niceError(e); }
-  });
-}
 
 // ---------- front page: read this before starting ----------
 function viewAppIntro(k) {
@@ -775,12 +747,15 @@ function viewAppIntro(k) {
   const camp = a.campus || k.campus, grade = a.grade || k.grade;
   const started = !!k.application;
   const steps = [
-    ['Fill this application form', 'About 10–15 minutes on your phone. It saves as you type, so you can stop and finish later.'],
-    [`Upload documents`, uploadOn() ? 'Take clear photos of the documents listed below and upload them in the form.' : 'Keep the documents listed below ready.'],
-    [`Pay the ${N('appFee')} – ₹500 and submit`, `${payOn(camp) ? 'Online by UPI, at the end of the form.' : 'At the campus office.'} From that day we hold a seat for your child for 5 working days, Sundays not counted (${N('reservation')}).`],
-    [N('offered'), "We check the child's age, documents and seat availability, and send you the Admission Offer with your child's admission number on WhatsApp."],
-    [`${N('enrolFee')} and ${N('assessment')}`, `Pay the ${N('enrolFee')} as given in your offer, then choose an ${N('slot')} for your child and attend the ${N('parentsMeeting')}. These help us know your child – they are not an entrance test. Please bring the originals of the uploaded documents, with one photocopy each, to the meeting.`],
-    [N('confirmed'), 'Books are given by 5 April 2027. School reopens on 7 April 2027.']
+    ['Application – form, documents and ₹500', `Fill this form (about 10–15 minutes; it saves as you type), upload the documents, and pay the ${N('appFee')} of ₹500${payOn(camp) ? ' online by UPI' : ' at the campus office'}. That day is Day 0.`],
+    [`${N('reservation')} – 5 working days`, `From Day 0 you have 5 working days (Sundays not counted) to pay the ${N('advanceFee')} of ₹10,000 and get the ${N('concession')}: the ${N('enrolFee')} becomes ₹20,000 instead of ₹25,000. Smart Campus applications by 31 Jan 2027: ${N('enrolFee')} ₹0.`],
+    ['Documents verified', 'The office checks the documents you uploaded. If anything is unclear, we ask you to upload it again.'],
+    [N('slot'), 'You choose a date and time in the app.'],
+    [N('assessment'), 'About 2 hours with your child, so our teachers understand their level and can plan support.'],
+    [N('parentsMeeting'), 'With the Principal and Vice Principal, the same day or the next working day. Please bring the originals of the uploaded documents with one photocopy each.'],
+    [N('offered'), "Decided on the child's age, documents and seat availability. You get the admission number on WhatsApp."],
+    ['Balance fees', `Pay the balance of the ${N('enrolFee')} by 5 March 2027, or within 3 working days of the offer, whichever is later.`],
+    [N('confirmed'), 'Books and kits are given by 5 April 2027. School reopens on 7 April 2027.']
   ];
   document.body.dataset.view = 'parent';
   render(`<div class="wrap">${topBar('Before you start', 'Application form · 2027–28')}<div class="body">
@@ -934,9 +909,10 @@ async function viewApplication(k) {
     <div id="summary"></div>
     <h3 class="h3">What happens next</h3>
     <ol class="tl small-tl">
-      <li class="now"><b>Pay the ${esc(N('appFee'))} – ₹500</b><span>${payOn(radio('a_camp') || camp0) ? 'Online, on the next screen, by UPI.' : 'At the campus office.'} The application is complete once the ₹500 is paid.</span></li>
-      <li><b>${esc(N('offered'))}</b><span>You get the offer and admission number on WhatsApp.</span></li>
-      <li><b>${esc(N('enrolFee'))}, ${esc(N('slot'))} and ${esc(N('parentsMeeting'))}</b><span>Then ${esc(N('confirmed'))}.</span></li>
+      <li class="now"><b>Pay ₹500 and submit</b><span>${payOn(radio('a_camp') || camp0) ? 'Online by UPI, on the next screen.' : 'At the campus office.'} That day is Day 0.</span></li>
+      <li><b>${esc(N('reservation'))}</b><span>5 working days to pay the ₹10,000 ${esc(N('advanceFee'))} for the ${esc(N('concession'))}.</span></li>
+      <li><b>Documents verified → ${esc(N('slot'))}</b><span>You choose a date and time in the app.</span></li>
+      <li><b>${esc(N('assessment'))} and ${esc(N('parentsMeeting'))}</b><span>Then ${esc(N('offered'))}, balance fees and ${esc(N('confirmed'))}.</span></li>
     </ol>
     <div class="note"><b>Please bring</b> the originals of the documents you uploaded, with one photocopy each, when you come for the ${esc(N('parentsMeeting'))}.</div>
     <label class="decl"><input id="decl" type="checkbox" ${a.declared ? 'checked' : ''}><span>I declare that the information given is true, and I agree to the school's <a href="https://www.eliteglobalschools.com/terms-and-conditions.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</span></label>
@@ -1054,6 +1030,240 @@ async function viewApplication(k) {
   });
   $('#later').onclick = async () => { clearTimeout(timer); try { await write(collect(), false); toast('Saved. You can finish it any time.'); viewParent(); } catch (e) { $('#err').textContent = niceError(e); } };
   go(0);
+}
+
+// =====================================================================
+// Admission process 2027–28 (in this order):
+// 1 Application (form + documents + ₹500) → 2 Reservation Period (₹10,000 Advance Enrolment Fee, 5 working days)
+// → 3 Documents verified → 4 Interaction Slot → 5 Student Interaction & Diagnostic Assessment → 6 Parents Meeting
+// → 7 Admission Offered (+ admission number) → 8 Balance fees → 9 Enrolment Confirmed
+// =====================================================================
+const FEE = {
+  app: 500, enrol: 25000, advance: 10000, concession: 5000,
+  waiverSmartTill: '2027-01-31',                                       // Smart: Enrolment Fee ₹0 if ₹500 paid by this date
+  concessionFrom: { SMART: '2027-02-01', STAR: '2000-01-01' }, concessionTill: '2027-02-28',
+  balanceBy: '2027-03-05'
+};
+const isoDay = (d) => { const x = d?.toDate ? d.toDate() : new Date(d); return isNaN(x) ? '' : new Date(x.getTime() + 330 * 60000).toISOString().slice(0, 10); };
+// Day 0 = day the ₹500 is paid; then 5 working days, Sundays not counted. Ends 11:59 pm.
+function addWorkingDays(day0, n) {
+  const d = new Date(day0 + 'T00:00:00Z');
+  let left = n;
+  while (left > 0) { d.setUTCDate(d.getUTCDate() + 1); if (d.getUTCDay() !== 0) left--; }
+  return d.toISOString().slice(0, 10);
+}
+const niceDay = (iso) => (iso ? new Date(iso + 'T12:00:00+05:30').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '');
+function feeInfo(s) {
+  const a = s.application || {}, camp = a.campus || s.campus;
+  const day0 = s.appFee ? isoDay(s.appFee.at) : '';
+  const resEnd = day0 ? addWorkingDays(day0, 5) : '';
+  const today = isoDay(new Date());
+  const waiver = camp === 'SMART' && day0 && day0 <= FEE.waiverSmartTill;
+  const canConcession = !waiver && day0 && day0 >= FEE.concessionFrom[camp] && day0 <= FEE.concessionTill;
+  const advPaid = s.advanceFee ? s.advanceFee.amount : 0;
+  const advOnTime = s.advanceFee && isoDay(s.advanceFee.at) <= resEnd;
+  const enrol = waiver ? 0 : canConcession && advOnTime ? FEE.enrol - FEE.concession : FEE.enrol;
+  const paidAfter = (s.payments || []).reduce((t, p) => t + (Number(p.amount) || 0), 0);
+  const balance = Math.max(0, enrol - advPaid - paidAfter);
+  const offerDay = s.offeredAt ? isoDay(s.offeredAt) : '';
+  const due = offerDay ? [FEE.balanceBy, addWorkingDays(offerDay, 3)].sort().pop() : FEE.balanceBy;
+  return { day0, resEnd, today, waiver, canConcession, inReservation: !!day0 && today <= resEnd, advOnTime, advPaid, enrol, balance, due,
+    showAdvance: !!canConcession && !s.advanceFee && !!day0 && today <= resEnd };
+}
+const STEP_KEYS = [
+  ['Application submitted', () => 'Application, documents and ₹500 paid'],
+  ['Documents verified', () => 'Documents verified'],
+  ['Slot booked', () => N('slot')],
+  ['Interaction done', () => N('assessment')],
+  ['Parents Meeting done', () => N('parentsMeeting')],
+  ['Admission Offered', () => N('offered')],
+  ['Enrolment Confirmed', () => `Balance fees · ${N('confirmed')}`]
+];
+function stepsHtml(s) {
+  const idx = STATUS.indexOf(s.status || 'Enquiry'); // 0 = Enquiry
+  return `<div class="steps">${STEP_KEYS.map(([k, l], i) => {
+    const si = STATUS.indexOf(k), done = idx >= si, now = !done && idx === si - 1;
+    return `<div><span class="dot ${done ? 'done' : now ? 'now' : ''}">${done ? '✓' : ''}</span><span class="${done || now ? '' : 'muted'}">${esc(l())}</span></div>`;
+  }).join('')}</div>`;
+}
+
+// ---------- one payment screen for every fee (UPI + reference number; Cashfree later) ----------
+function viewPay(k, { amount, title, campus, onDone, back }) {
+  const upi = upiFor(campus || k.campus);
+  const note = `${title} ${k.name}`.slice(0, 40);
+  const link = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(S.app.upiName || 'Elite Global School')}&am=${amount}.00&cu=INR&tn=${encodeURIComponent(note)}`;
+  const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
+  document.body.dataset.view = 'parent';
+  render(`<div class="wrap">${topBar(`Pay ₹${amount.toLocaleString('en-IN')}`, `${k.name} · ${campusShort(campus || k.campus)}`)}<div class="body">
+  <section class="card paybox"><div class="small muted">${esc(title)}</div><div class="amt">₹${amount.toLocaleString('en-IN')}</div>
+    <a class="btn block" href="${esc(link)}">Pay with GPay, PhonePe, Paytm or any UPI app</a>
+    <p class="small muted" style="text-align:center;margin:12px 0 6px">Filling this on a computer? Scan this with your phone's UPI app:</p>
+    <div class="qr">${qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}</div>
+    <p class="small" style="text-align:center;margin:6px 0 0">UPI ID: <b>${esc(upi)}</b></p></section>
+  <section class="card"><h2><span class="n">✓</span>After paying</h2>
+    <label for="utr" style="margin-top:0">12-digit UPI reference number (UTR)</label>
+    <input id="utr" inputmode="numeric" maxlength="12" placeholder="e.g. 434512345678">
+    <p class="small muted" style="margin:6px 0 0">You'll find it in your UPI app under the payment details ("UPI Ref. No." or "UTR"). The office checks it and sends you the receipt.</p>
+    <div class="err" id="err"></div>
+    <div class="navrow"><button class="btn ghost" id="back">Back</button><button class="btn grow" id="done">Done – I have paid</button></div></section>
+  </div></div>`);
+  bindOut();
+  $('#back').onclick = back || (() => viewParent());
+  $('#done').onclick = () => busy($('#done'), async () => {
+    const utr = $('#utr').value.replace(/\D/g, '');
+    if (utr.length !== 12) return ($('#err').textContent = 'Please enter the 12-digit UPI reference number from your payment.');
+    try { await onDone({ mode: 'UPI', utr, amount, upi, at: new Date().toISOString() }); } catch (e) { $('#err').textContent = niceError(e); }
+  });
+}
+function viewAppPay(k, app) {
+  viewPay(k, { amount: FEE.app, title: N('appFee'), campus: app.campus, back: () => viewApplication({ ...k, application: { ...(k.application || {}), ...app } }),
+    onDone: async (p) => { await updateDoc(doc(db, 'students', k.id), { 'application.payment': p, appSubmitted: true, appSubmittedAt: serverTimestamp(), appUpdated: serverTimestamp() }); toast('Application submitted. Thank you!'); viewParent(); } });
+}
+const claimPay = (k, key, p) => updateDoc(doc(db, 'students', k.id), { [`parentPay.${key}`]: p, appUpdated: serverTimestamp() });
+
+// ---------- parent: what to do next for this child ----------
+function parentNext(k) {
+  const st = k.status || 'Enquiry', f = feeInfo(k), pp = k.parentPay || {};
+  if (['Withdrawn', 'Admission could not be offered'].includes(st)) return '';
+  if (st === 'Enquiry') return parentAppBox(k);
+  const box = (html, cls = 'note') => `<div class="${cls}" style="margin-top:12px">${html}</div>`;
+  let out = '';
+  // Reservation Period: ₹10,000 Advance Enrolment Fee
+  if (f.waiver) out += box(`<b>${esc(N('waiver'))}:</b> the ${esc(N('enrolFee'))} for this child is <b>₹0</b>.`, 'carried');
+  else if (f.showAdvance && !pp.advance) out += box(`<b>${esc(N('reservation'))} – ${esc(N('concession'))}</b><br>Pay the ${esc(N('advanceFee'))} of <b>₹10,000</b> by <b>${esc(niceDay(f.resEnd))}, 11:59 pm</b> and the ${esc(N('enrolFee'))} becomes <b>₹20,000</b> instead of ₹25,000. <span class="cd" data-end="${f.resEnd}"></span>
+    ${payOn(k.campus) ? `<button class="btn block gold" data-adv="${k.id}" style="margin-top:10px">Pay ₹10,000 now</button>` : '<div class="small" style="margin-top:6px">Please pay at the campus office.</div>'}`, 'note adv');
+  else if (pp.advance && !k.advanceFee) out += box(`Your ₹10,000 payment (ref. ${esc(pp.advance.utr)}) is being checked by the office.`);
+  else if (k.advanceFee) out += box(`✓ ${esc(N('advanceFee'))} ₹${esc(k.advanceFee.amount)} received.${f.advOnTime && f.canConcession ? ` ${esc(N('concession'))} applied.` : ''}`, 'carried');
+  // next step
+  if (st === 'Application submitted') out += box('The office is checking your documents. If anything is unclear, we will ask you to upload it again.');
+  if (st === 'Documents verified') out += box(`<b>Next: choose your ${esc(N('slot'))}</b> for the ${esc(N('assessment'))} and the ${esc(N('parentsMeeting'))}.<button class="btn block" data-slot="${k.id}" style="margin-top:10px">Choose a date and time</button>`);
+  if (['Slot booked', 'Interaction done'].includes(st) && k.slot) out += box(`<b>${esc(N('slot'))}:</b> ${esc(niceDay(k.slot.date))}, ${esc(k.slot.time)} at ${esc(campusShort(k.campus))}. Please bring the original documents with one photocopy each.${st === 'Slot booked' && !(k.slotChanges > 0) ? `<button class="btn ghost small" data-slot="${k.id}" style="margin-top:8px">Change the slot (once)</button>` : ''}`);
+  if (st === 'Parents Meeting done') out += box('Thank you for meeting us. The school will send you the admission decision on WhatsApp.');
+  if (st === 'Admission Offered') {
+    out += box(`<b>${esc(N('offered'))}.</b> Admission No. <b>${esc(k.admissionNo || '')}</b>.<br>${esc(N('enrolFee'))}: ₹${f.enrol.toLocaleString('en-IN')}${f.advPaid ? ` · paid ₹${f.advPaid.toLocaleString('en-IN')}` : ''} · <b>balance ₹${f.balance.toLocaleString('en-IN')}</b>, due by <b>${esc(niceDay(f.due))}</b>. Tuition, kit (optional) and transport fees as per the fee schedule.
+      ${pp.balance && !(k.payments || []).some((p) => p.ref === pp.balance.utr) ? `<div class="small" style="margin-top:6px">Your payment (ref. ${esc(pp.balance.utr)}) is being checked.</div>` : f.balance && payOn(k.campus) ? `<button class="btn block" data-bal="${k.id}" style="margin-top:10px">Pay balance ₹${f.balance.toLocaleString('en-IN')}</button>` : ''}`, 'carried');
+  }
+  if (st === 'Enrolment Confirmed') out += box(`<b>${esc(N('confirmed'))}.</b> Welcome to Elite Global School! Books and kits are given by 5 April 2027. School reopens on 7 April 2027.`, 'carried');
+  return out;
+}
+// pop-up once a day during the Reservation Period
+function advancePopup(kids) {
+  const k = kids.find((x) => feeInfo(x).showAdvance && !(x.parentPay || {}).advance);
+  if (!k) return;
+  const key = `egs_adv_${k.id}_${isoDay(new Date())}`;
+  try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) { /* ignore */ }
+  const f = feeInfo(k);
+  const m = document.createElement('div');
+  m.className = 'modal';
+  m.innerHTML = `<div class="mbox"><div class="kicker" style="margin:0;color:#B7791F">${esc(N('reservation'))}</div><h2 style="margin:6px 0">Save ₹5,000 on ${esc(k.name)}'s ${esc(N('enrolFee'))}</h2>
+    <p style="margin:0 0 6px">Pay the ${esc(N('advanceFee'))} of <b>₹10,000</b> by <b>${esc(niceDay(f.resEnd))}, 11:59 pm</b>. The ${esc(N('enrolFee'))} then becomes <b>₹20,000</b> instead of ₹25,000.</p>
+    <p class="small muted" style="margin:0 0 12px">The ₹10,000 is part of the ${esc(N('enrolFee'))}, not an extra charge, and is refunded in full if admission could not be offered. <span class="cd" data-end="${f.resEnd}"></span></p>
+    ${payOn(k.campus) ? `<button class="btn block gold" id="mpay">Pay ₹10,000 now</button>` : ''}<button class="btn block ghost" id="mlater" style="margin-top:8px">Later</button></div>`;
+  document.body.appendChild(m);
+  tickCountdowns();
+  m.querySelector('#mlater').onclick = () => m.remove();
+  const mp = m.querySelector('#mpay'); if (mp) mp.onclick = () => { m.remove(); payAdvance(k); };
+}
+function tickCountdowns() {
+  const run = () => $$('.cd').forEach((el) => {
+    const end = new Date(el.dataset.end + 'T23:59:59+05:30').getTime(), ms = end - Date.now();
+    if (ms <= 0) { el.textContent = ''; return; }
+    const d = Math.floor(ms / 864e5), h = Math.floor((ms % 864e5) / 36e5), mi = Math.floor((ms % 36e5) / 6e4);
+    el.innerHTML = `<b class="cdt">${d ? d + ' day' + (d > 1 ? 's ' : ' ') : ''}${h} hr ${mi} min left</b>`;
+  });
+  run(); clearInterval(window.__cd); window.__cd = setInterval(run, 30000);
+}
+const payAdvance = (k) => viewPay(k, { amount: FEE.advance, title: N('advanceFee'), onDone: async (p) => { await claimPay(k, 'advance', p); toast('Thank you. The office will check and send the receipt.'); viewParent(); } });
+const payBalance = (k) => { const f = feeInfo(k); viewPay(k, { amount: f.balance, title: `${N('enrolFee')} – balance`, onDone: async (p) => { await claimPay(k, 'balance', p); toast('Thank you. The office will check and send the receipt.'); viewParent(); } }); };
+
+// ---------- Interaction Slot: parent picks a date and time ----------
+async function viewSlots(k) {
+  let slots = [], counts = {};
+  try { const d = await getDoc(doc(db, 'settings', 'slots')); slots = (d.exists() ? d.data()[k.campus] : []) || []; } catch (e) { /* none */ }
+  try { (await getDocs(collection(db, 'slotCounts'))).docs.forEach((d) => (counts[d.id] = d.data().n || 0)); } catch (e) { /* ignore */ }
+  const today = isoDay(new Date());
+  const open = slots.filter((x) => x.date > today);
+  document.body.dataset.view = 'parent';
+  render(`<div class="wrap">${topBar(N('slot'), `${k.name} · ${campusShort(k.campus)}`)}<div class="body">
+    <section class="card"><h2><span class="n">1</span>Choose a date and time</h2>
+    <p class="small muted" style="margin:0 0 10px">The ${esc(N('assessment'))} takes about 2 hours. The ${esc(N('parentsMeeting'))} with the Principal and Vice Principal is the same day or the next working day. You can change the slot once.</p>
+    ${open.length ? `<div class="slots">${open.map((x) => { const full = (counts[x.id] || 0) >= x.cap; return `<label class="${full ? 'full' : ''}"><input type="radio" name="sl" value="${x.id}" ${full ? 'disabled' : ''} ${k.slot?.id === x.id ? 'checked' : ''}><b>${esc(niceDay(x.date))}</b><span>${esc(x.time)}${full ? ' · Full' : ` · ${Math.max(0, x.cap - (counts[x.id] || 0))} places left`}</span></label>`; }).join('')}</div>`
+      : '<p class="muted">The school has not opened slots yet. You will get a WhatsApp message when they open.</p>'}
+    <p class="small" style="margin:12px 0 0">Please bring the originals of the documents you uploaded, with one photocopy each.</p>
+    <div class="err" id="err"></div>
+    <div class="navrow"><button class="btn ghost" id="back">Back</button>${open.length ? '<button class="btn grow" id="book">Book this slot</button>' : ''}</div></section></div></div>`);
+  bindOut();
+  $('#back').onclick = () => viewParent();
+  if (!$('#book')) return;
+  $('#book').onclick = () => busy($('#book'), async () => {
+    const id = radio('sl'); const x = open.find((s) => s.id === id);
+    if (!x) return ($('#err').textContent = 'Please choose a slot.');
+    if (k.slot?.id === id) return viewParent();
+    try {
+      await runTransaction(db, async (tx) => {
+        const cRef = doc(db, 'slotCounts', id), c = await tx.get(cRef), n = c.exists() ? c.data().n || 0 : 0;
+        if (n >= x.cap) throw new Error('Sorry, this slot just got full. Please choose another.');
+        const oldRef = k.slot?.id ? doc(db, 'slotCounts', k.slot.id) : null, old = oldRef ? await tx.get(oldRef) : null;
+        tx.set(cRef, { n: n + 1 }, { merge: true });
+        if (old && old.exists()) tx.set(oldRef, { n: Math.max(0, (old.data().n || 1) - 1) }, { merge: true });
+        tx.update(doc(db, 'students', k.id), { slot: { id, date: x.date, time: x.time }, slotChanges: k.slot ? (k.slotChanges || 0) + 1 : 0, status: 'Slot booked', appUpdated: serverTimestamp() });
+      });
+      toast('Slot booked.'); viewParent();
+    } catch (e) { $('#err').textContent = e.message || niceError(e); }
+  });
+}
+
+// ---------- office: the steps for one child ----------
+function officeSteps(s) {
+  const st = s.status || 'Enquiry', f = feeInfo(s), pp = s.parentPay || {};
+  const rec = (key, label, amt, claim) => `<div class="kid"><b class="kidh">${esc(label)} – ₹${amt.toLocaleString('en-IN')}</b>
+    ${claim ? `<div class="small">Parent says paid by UPI: <b>${esc(claim.utr)}</b> on ${esc(fmtDate(claim.at))}. Check the bank statement first.</div>` : ''}
+    <div class="grid2"><div><label>Paid by</label><select id="m_${key}">${['UPI', 'Cash', 'Cheque', 'Card', 'Bank transfer'].map((m) => `<option ${claim && m === 'UPI' ? 'selected' : ''}>${m}</option>`).join('')}</select></div>${fld(`r_${key}`, 'Receipt / UTR / cheque no.', claim?.utr || '')}
+    ${key === 'bal' ? fld('a_bal', 'Amount (₹)', String(f.balance), 'inputmode="numeric"') : ''}</div>
+    <button class="btn small" data-pay="${key}" style="margin-top:8px">Record ₹${amt.toLocaleString('en-IN')} received</button></div>`;
+  let h = '';
+  if (s.appFee && !s.advanceFee && !f.waiver && st !== 'Admission could not be offered') {
+    h += `<p class="small" style="margin:0 0 6px">${esc(N('reservation'))}: Day 0 = ${esc(niceDay(f.day0))} · ends <b>${esc(niceDay(f.resEnd))}</b>${f.inReservation ? ' (running)' : ' (over)'}${f.canConcession ? '' : ' · no concession for this date'}</p>`;
+    h += rec('adv', N('advanceFee'), FEE.advance, pp.advance);
+  }
+  if (f.waiver && s.appFee) h += `<p class="small" style="margin:0 0 6px"><b>${esc(N('waiver'))}</b>: ${esc(N('enrolFee'))} ₹0 (₹500 paid ${esc(niceDay(f.day0))}).</p>`;
+  if (st === 'Application submitted') {
+    const d = (s.application || {}).docs || {};
+    h += `<div class="kid"><b class="kidh">Document verification</b><div class="small muted">Open each document, compare with the form, then tick.</div>${DOC_LIST.filter((x) => d[x.k]).map((x) => `<label class="chk"><input type="checkbox" data-dv="${x.k}" ${(s.docCheck || {})[x.k] ? 'checked' : ''}> ${esc(x.l)} <a href="${esc(d[x.k].url)}" target="_blank" rel="noopener">View</a></label>`).join('') || '<div class="small">No documents uploaded.</div>'}
+      <div class="row" style="margin-top:8px"><button class="btn small" data-a="docsok">Documents verified</button><button class="btn ghost small" data-a="docsredo">Ask parent to re-upload</button></div></div>`;
+  }
+  if (st === 'Documents verified') h += '<p class="small muted">Waiting for the parent to choose an Interaction Slot.</p>';
+  if (st === 'Slot booked') h += `<p style="margin:0 0 8px">${esc(N('slot'))}: <b>${esc(niceDay(s.slot?.date))}, ${esc(s.slot?.time || '')}</b></p><button class="btn small" data-a="interdone">${esc(N('assessment'))} done</button>`;
+  if (st === 'Interaction done') h += `<button class="btn small" data-a="meetdone">${esc(N('parentsMeeting'))} done</button>`;
+  if (st === 'Parents Meeting done') h += `<div class="row"><button class="btn small" data-a="offer">${esc(N('offered'))} + give number</button><button class="btn ghost small" data-a="notoffered">${esc(N('notOffered'))}</button></div><p class="small muted">Admission is decided only on age, documents and seat availability.</p>`;
+  if (st === 'Admission Offered') {
+    h += `<p style="margin:0 0 6px">${esc(N('enrolFee'))} ₹${f.enrol.toLocaleString('en-IN')} · paid ₹${(f.enrol - f.balance).toLocaleString('en-IN')} · <b>balance ₹${f.balance.toLocaleString('en-IN')}</b> due ${esc(niceDay(f.due))}</p>`;
+    if (f.balance) h += rec('bal', 'Balance', f.balance, pp.balance);
+    h += `<button class="btn small" data-a="confirm" ${f.balance ? 'disabled title="Balance not paid yet"' : ''}>${esc(N('confirmed'))}</button>`;
+  }
+  return h ? `<div class="card"><h2>Next step</h2>${h}</div>` : '';
+}
+async function bindOfficeSteps(s, reload) {
+  const go = (b, fn) => (b.onclick = () => busy(b, async () => { try { await fn(); await reload(); } catch (e) { toast(e.message || niceError(e)); } }));
+  $$('[data-pay]').forEach((b) => go(b, async () => {
+    const key = b.dataset.pay, ref = $(`#r_${key}`).value.trim(), mode = $(`#m_${key}`).value;
+    if (!ref && mode !== 'Cash') throw new Error('Enter the receipt / UTR / cheque number.');
+    const by = S.profile.name || S.profile.mobile, at = new Date().toISOString();
+    if (key === 'adv') await updateDoc(doc(db, 'students', s.id), { advanceFee: { amount: FEE.advance, mode, ref, at, by }, history: arrayUnion(historyEntry(`${N('advanceFee')} ₹10,000 received (${mode}${ref ? ', ' + ref : ''})`)) });
+    else { const amt = Number($('#a_bal').value.replace(/\D/g, '')); if (!amt) throw new Error('Enter the amount.'); await updateDoc(doc(db, 'students', s.id), { payments: arrayUnion({ amount: amt, mode, ref, at, by, for: N('enrolFee') }), history: arrayUnion(historyEntry(`${N('enrolFee')} ₹${amt} received (${mode}${ref ? ', ' + ref : ''})`)) }); }
+    toast('Payment recorded.');
+  }));
+  $$('[data-dv]').forEach((c) => (c.onchange = () => updateDoc(doc(db, 'students', s.id), { [`docCheck.${c.dataset.dv}`]: c.checked }).catch((e) => toast(niceError(e)))));
+  $$('[data-a]').forEach((b) => go(b, async () => {
+    const a = b.dataset.a;
+    if (a === 'docsok') await setStatus(s, 'Documents verified');
+    if (a === 'docsredo') { const why = prompt('Which document should the parent upload again, and why?'); if (!why) return; await updateDoc(doc(db, 'students', s.id), { reuploadNote: why, history: arrayUnion(historyEntry(`Asked to re-upload: ${why}`)) }); }
+    if (a === 'interdone') await setStatus(s, 'Interaction done');
+    if (a === 'meetdone') await setStatus(s, 'Parents Meeting done');
+    if (a === 'offer') { const no = await giveAdmissionNumber(s); await updateDoc(doc(db, 'students', s.id), { offeredAt: new Date().toISOString() }); toast(`Admission number ${no} given.`); }
+    if (a === 'notoffered') { if (!confirm(`Mark as "${N('notOffered')}"? ${s.advanceFee ? 'The ₹10,000 must be refunded within 7 working days.' : ''}`)) return; await setStatus(s, 'Admission could not be offered'); }
+    if (a === 'confirm') await setStatus(s, 'Enrolment Confirmed');
+  }));
 }
 
 // Printable application, laid out like the paper form, for signing and filing
