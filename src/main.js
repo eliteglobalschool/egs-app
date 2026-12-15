@@ -97,7 +97,7 @@ async function busy(btn, fn) {
 }
 
 // ---------- state ----------
-const S = { profile: null, names: { ...DEFAULT_NAMES }, admission: { ...DEFAULT_ADMISSION }, tab: 'enq' };
+const S = { app: {}, profile: null, names: { ...DEFAULT_NAMES }, admission: { ...DEFAULT_ADMISSION }, tab: 'enq' };
 const N = (k) => S.names[k] || DEFAULT_NAMES[k] || k;
 
 async function loadSettings() {
@@ -106,6 +106,8 @@ async function loadSettings() {
     if (n.exists()) S.names = { ...DEFAULT_NAMES, ...n.data() };
     const a = await getDoc(doc(db, 'settings', 'admission'));
     if (a.exists()) S.admission = { ...DEFAULT_ADMISSION, ...a.data() };
+    const ap = await getDoc(doc(db, 'settings', 'app'));
+    if (ap.exists()) S.app = ap.data();
   } catch (e) { /* defaults are fine */ }
 }
 
@@ -297,7 +299,7 @@ async function viewParent() {
       ${['Withdrawn', 'Admission could not be offered'].includes(k.status) ? '' : stepsHtml(k)}
       ${parentAppBox(k)}</div>`).join('') +
       `<div class="note">Coming soon in this app: online payment, attendance, homework, timetable and circulars.</div>`;
-    $$('[data-app]').forEach((b) => (b.onclick = () => viewApplication(kids.find((x) => x.id === b.dataset.app))));
+    $$('[data-app]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.app); return k.appSubmitted ? viewApplication(k) : viewAppIntro(k); }));
   } catch (e) { $('#kids').innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; }
 }
 
@@ -537,11 +539,19 @@ function paneSettings() {
     <button class="btn" id="sa">Save format</button></div>
     <div class="card"><h2>Names &amp; Terms</h2><p class="muted small" style="margin:0">Change a name here and it changes everywhere in the app.</p>
     <div class="scroll"><table><tr><th>Used for</th><th>Name shown</th></tr>${Object.keys(DEFAULT_NAMES).map((k) => `<tr><td class="muted">${esc(NAME_LABELS[k])}</td><td><input data-n="${k}" value="${esc(N(k))}"></td></tr>`).join('')}</table></div>
-    <button class="btn" id="sn" style="margin-top:12px">Save names</button></div>`;
+    <button class="btn" id="sn" style="margin-top:12px">Save names</button></div>
+    <div class="card"><h2>Document upload</h2><p class="muted small" style="margin:0">Paste the web app address of the Apps Script (it ends with <b>/exec</b>). Parents' documents are saved in your Google Drive folder "EGS Admission Documents".</p>
+    <label for="uu">Upload address</label><input id="uu" value="${esc(S.app.uploadUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec">
+    <button class="btn" id="su" style="margin-top:12px">Save upload address</button></div>`;
   $('#sa').onclick = () => busy($('#sa'), async () => {
     const v = { year: $('#ay').value.trim(), SMART: { prefix: $('#sp').value.trim().toUpperCase(), digits: Number($('#sd').value) }, STAR: { prefix: $('#tp').value.trim().toUpperCase(), digits: Number($('#td').value) } };
     if (!/^\d{2,4}$/.test(v.year) || !v.SMART.prefix || !v.STAR.prefix || v.SMART.prefix === v.STAR.prefix) return toast('Check the year and the two short forms (they must be different).');
     try { await setDoc(doc(db, 'settings', 'admission'), v); S.admission = v; toast('Format saved.'); paneSettings(); } catch (e) { toast(niceError(e)); }
+  });
+  $('#su').onclick = () => busy($('#su'), async () => {
+    const u = $('#uu').value.trim();
+    if (u && !/^https:\/\/script\.google\.com\/(a\/[\w.-]+\/)?macros\/s\/[\w-]+\/exec$/.test(u)) return toast('This does not look like an Apps Script web app address ending in /exec.');
+    try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, uploadUrl: u }); S.app.uploadUrl = u; toast('Saved.'); } catch (e) { toast(niceError(e)); }
   });
   $('#sn').onclick = () => busy($('#sn'), async () => {
     const v = Object.fromEntries($$('[data-n]').map((i) => [i.dataset.n, i.value.trim() || DEFAULT_NAMES[i.dataset.n]]));
@@ -687,11 +697,109 @@ const RELIGIONS = ['Hindu', 'Muslim', 'Christian', 'Jain', 'Sikh', 'Buddhist', '
 const TONGUES = ['Tamil', 'Telugu', 'Malayalam', 'Kannada', 'Urdu', 'Hindi', 'English', 'Other'];
 const INCOME = ['Below ₹25,000', '₹25,000 – ₹50,000', '₹50,000 – ₹1 lakh', 'Above ₹1 lakh', 'Prefer not to say'];
 const LANGS = ['Tamil', 'Hindi', 'French', 'Arabic'];
-const APP_STEPS = ['Child', 'Parents', 'Home & school', 'Other details', 'Submit'];
+const APP_STEPS = ['Child', 'Parents', 'Home & school', 'Other details', 'Documents', 'Submit'];
+// Documents: req = must be uploaded before submitting (when upload is switched on)
+const DOC_LIST = [
+  { k: 'photo', l: 'Passport-size photo of the child', n: 'Recent (last 6 months), plain light background, face clearly visible', req: true, photo: true },
+  { k: 'birth', l: "Child's birth certificate", req: true },
+  { k: 'aadhaar', l: "Child's Aadhaar card", n: 'Front side', req: true },
+  { k: 'fatherAadhaar', l: "Father's Aadhaar card", n: "Father's or mother's is needed" },
+  { k: 'motherAadhaar', l: "Mother's Aadhaar card", n: "Father's or mother's is needed" },
+  { k: 'address', l: 'Address proof', n: 'EB bill, rental agreement or gas bill', req: true },
+  { k: 'tc', l: 'Transfer Certificate (TC)', n: 'Grade 1 and above. If not issued yet, upload it later' },
+  { k: 'report', l: 'Last report card', n: 'If the child went to school' },
+  { k: 'community', l: 'Community certificate', n: 'If applicable' }
+];
+const campusShort = (c) => (c === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram');
+const uploadOn = () => !!S.app.uploadUrl;
+
+// ---------- front page: read this before starting ----------
+function viewAppIntro(k) {
+  const a = k.application || {};
+  const camp = a.campus || k.campus, grade = a.grade || k.grade;
+  const started = !!k.application;
+  const steps = [
+    ['Fill this application form', 'About 10–15 minutes on your phone. You can save it and finish later.'],
+    [`Upload documents`, uploadOn() ? 'Take clear photos of the documents listed below and upload them in the form.' : 'Keep the documents listed below ready.'],
+    [`Pay the ${N('appFee')} – ₹500`, `At the campus office (online payment is coming soon). From that day we hold a seat for your child for 5 working days, Sundays not counted (${N('reservation')}).`],
+    [N('offered'), "We check the child's age, documents and seat availability, and send you the Admission Offer with your child's admission number on WhatsApp."],
+    [`${N('enrolFee')} and ${N('assessment')}`, `Pay the ${N('enrolFee')} as given in your offer, then choose an ${N('slot')} for your child and attend the ${N('parentsMeeting')}. These help us know your child – they are not an entrance test.`],
+    [N('confirmed'), 'Books are given by 5 April 2027. School reopens on 7 April 2027.']
+  ];
+  document.body.dataset.view = 'parent';
+  render(`<div class="wrap">${topBar('Before you start', 'Application form · 2027–28')}<div class="body">
+  <section class="card applying"><div class="small muted">You are applying for</div>
+    <div class="aname">${esc(k.name)}</div>
+    <div class="arow"><span class="pill">${esc(grade)}</span><span class="pill gold">${esc(campusShort(camp))}</span></div>
+    <p class="small muted" style="margin:8px 0 0">Wrong campus or class? You can change it in step 1 of the form.</p></section>
+
+  <section class="card"><h2><span class="n">1</span>How admission works</h2>
+    <ol class="tl">${steps.map(([t, d], i) => `<li class="${i === 0 ? 'now' : ''}"><b>${esc(t)}</b><span>${esc(d)}</span></li>`).join('')}</ol></section>
+
+  <section class="card"><h2><span class="n">2</span>Documents you need</h2>
+    <p class="small muted" style="margin:0 0 10px">${uploadOn() ? '<b>Upload</b> a clear photo or PDF of each in the form, <b>and</b> bring the originals with one photocopy each to the campus. We check the originals and give them back the same day.' : 'Bring the originals with one photocopy each to the campus. We check the originals and give them back the same day.'}</p>
+    <ul class="docs">${DOC_LIST.map((d) => `<li><b>${esc(d.l)}</b>${d.req ? ' <span class="req">Required</span>' : ''}${d.n ? `<span>${esc(d.n)}</span>` : ''}</li>`).join('')}</ul></section>
+
+  ${uploadOn() ? `<section class="card"><h2><span class="n">3</span>Photo and file rules</h2>
+    <ul class="rules">
+      <li><b>Files accepted:</b> photo (JPG or PNG) or PDF. One file per document, up to 5 MB.</li>
+      <li><b>Take the photo in daylight,</b> with the document flat on a table, all four corners showing and the writing sharp and easy to read.</li>
+      <li><b>Size:</b> at least 1000 pixels on the shorter side. Any phone camera from the last few years is fine. Don't use screenshots or photos forwarded on WhatsApp – they are too blurred.</li>
+      <li><b>Child's photo:</b> passport style, at least 600 × 600 pixels, plain light background, face clearly visible.</li>
+      <li>We shrink big photos automatically, so you don't need to resize anything.</li>
+    </ul></section>` : ''}
+
+  <div class="note">Admission is given only on the basis of the child's age, documents and seat availability. Please read the <a href="https://www.eliteglobalschools.com/terms-and-conditions.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</div>
+  <div style="height:110px"></div></div>
+  <div class="wnav"><div class="in"><button class="btn ghost" id="back">Back</button><button class="btn grow" id="go">${started ? 'Continue application' : 'Start application'}</button></div></div></div>`);
+  bindOut();
+  $('#back').onclick = () => viewParent();
+  $('#go').onclick = () => viewApplication(k);
+}
+
+// ---------- files: check, shrink, upload to Google Drive (via Apps Script) ----------
+function readAsBase64(blob) {
+  return new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => bad(new Error('Could not read the file.')); r.readAsDataURL(blob); });
+}
+async function prepareFile(file, isPhoto) {
+  const MB = 1024 * 1024;
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+    if (isPhoto) throw new Error("Please upload the child's photo as a picture (JPG or PNG), not a PDF.");
+    if (file.size > 5 * MB) throw new Error('This PDF is bigger than 5 MB. Please take a photo of the document instead.');
+    return { blob: file, mime: 'application/pdf' };
+  }
+  if (!/^image\//.test(file.type)) throw new Error('Please choose a photo (JPG or PNG) or a PDF.');
+  if (file.size > 25 * MB) throw new Error('This file is too big. Please choose a smaller photo.');
+  let bmp;
+  try { bmp = await createImageBitmap(file); } catch (e) { throw new Error('This photo could not be opened. Please take it again with the camera, or choose a JPG or PNG.'); }
+  const short = Math.min(bmp.width, bmp.height), min = isPhoto ? 600 : 1000;
+  if (short < min) throw new Error(`This photo is too small (${bmp.width} × ${bmp.height} pixels) and may not be readable. Please take a fresh photo with your camera – at least ${min} pixels on the shorter side.`);
+  const max = isPhoto ? 1200 : 2200, sc = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+  const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
+  return { blob, mime: 'image/jpeg' };
+}
+async function uploadDoc(k, d, file) {
+  const { blob, mime } = await prepareFile(file, !!d.photo);
+  const data = await readAsBase64(blob);
+  const idToken = await auth.currentUser.getIdToken();
+  const res = await fetch(S.app.uploadUrl, { method: 'POST', body: JSON.stringify({ action: 'upload', idToken, studentId: k.id, docKey: d.k, mime, data }) });
+  let out = {};
+  try { out = await res.json(); } catch (e) { throw new Error('Upload failed. Please check your internet and try again.'); }
+  if (!out.ok) throw new Error(out.error || 'Upload failed. Please try again.');
+  const meta = { fileId: out.fileId, url: out.url, size: blob.size, type: mime === 'application/pdf' ? 'PDF' : 'Photo', at: new Date().toISOString() };
+  await updateDoc(doc(db, 'students', k.id), { [`application.docs.${d.k}`]: meta, appUpdated: serverTimestamp() });
+  return meta;
+}
+
+// ---------- the application form (6 short steps) ----------
 async function viewApplication(k) {
   const a = k.application || {};
   let fam = {};
   try { const f = await getDoc(doc(db, 'families', k.familyId || S.profile.familyId)); if (f.exists()) fam = f.data(); } catch (e) { /* prefill is optional */ }
+  const docs = { ...(a.docs || {}) };
   const rel = fam.relation || '';
   const fa = a.father || (rel === 'Father' ? { name: fam.parentName, mobile: fam.parentMobile } : {});
   const mo = a.mother || (rel === 'Mother' ? { name: fam.parentName, mobile: fam.parentMobile } : {});
@@ -703,11 +811,17 @@ async function viewApplication(k) {
     ${sel(`${w}_inc`, 'Monthly income', INCOME, o.income)}${fld(`${w}_off`, `Workplace ${opt2('(optional)')}`, o.office, 'placeholder="Company and area"')}</div></div>`; };
   const prevOn = a.prevAttending || (a.prevSchool ? 'Yes' : '');
   const healthOn = a.healthIssue || ((a.disability && a.disability !== 'None') || (a.illness && a.illness !== 'None') ? 'Yes' : '');
+  const camp0 = a.campus || k.campus || 'SMART', grade0 = a.grade || k.grade;
+  const docRow = (d) => `<div class="doc" data-d="${d.k}"><div class="grow"><b>${esc(d.l)}</b>${d.req ? ' <span class="req">Required</span>' : ''}${d.n ? `<div class="small muted">${esc(d.n)}</div>` : ''}<div class="dstat small"></div></div>
+    <label class="btn small ghost up">Upload<input type="file" accept="image/jpeg,image/png,application/pdf${d.photo ? '' : ''}" hidden></label></div>`;
   document.body.dataset.view = 'parent';
-  render(`<div class="wrap">${topBar('Application form', `${k.name} · ${k.grade}`)}
+  render(`<div class="wrap">${topBar('Application form', `${k.name} · 2027–28`)}
   <div class="wiz"><div class="in"><div class="wbar">${APP_STEPS.map((_, i) => `<i data-i="${i}"></i>`).join('')}</div><div class="wlab" id="wlab"></div></div></div>
   <div class="body app">
-  <section class="card step" data-s="0">${sec(1, 'About the child')}
+  <section class="card step" data-s="0">${sec(1, 'Applying to')}
+    <div class="pick">${['SMART', 'STAR'].map((c) => `<label><input type="radio" name="a_camp" value="${c}" ${c === camp0 ? 'checked' : ''}><b>${c === 'STAR' ? 'Star Campus' : 'Smart Campus'}</b><span>${c === 'STAR' ? 'Villivakkam · Pre-KG to Grade 5' : 'Madhavaram · Pre-KG to Grade 9'}</span></label>`).join('')}</div>
+    <div><label for="a_grade">Class applying for (2027–28)</label><select id="a_grade"></select></div>
+    <h2 style="margin-top:22px"><span class="n">2</span>About the child</h2>
     ${fld('c_name', 'Full name as in Aadhaar', a.childName || k.name)}
     ${fld('c_dob', 'Date of birth', a.dob || k.dob || '', 'type="date"')}<label>Boy or girl</label>${seg('c_gender', ['Boy', 'Girl'], a.gender === 'Male' ? 'Boy' : a.gender === 'Female' ? 'Girl' : a.gender)}
     <div class="grid2 keep">${sel('c_rel', 'Religion', RELIGIONS, a.religion)}${sel('c_mt', 'Mother tongue', TONGUES, a.motherTongue)}</div>
@@ -716,15 +830,15 @@ async function viewApplication(k) {
     <div class="grid2 keep">${sel('c_blood', 'Blood group', BLOOD, a.blood)}${fld('c_aad', 'Aadhaar last 4 digits', a.aadhaar4, 'inputmode="numeric" maxlength="4" placeholder="e.g. 4821"')}</div>
     ${fld('c_emis', `EMIS number ${opt2('(if the child studied in Tamil Nadu)')}`, a.emis)}
   </section>
-  <section class="card step" data-s="1">${sec(2, 'Parents')}
+  <section class="card step" data-s="1">${sec(3, 'Parents')}
     <p class="small muted" style="margin:0 0 4px">We've filled in what you gave us in the enquiry. Please check and complete.</p>
     ${parent('father', fa)}${parent('mother', mo)}
   </section>
-  <section class="card step" data-s="2">${sec(3, 'Home')}
+  <section class="card step" data-s="2">${sec(4, 'Home')}
     <label for="h_addr" style="margin-top:0">Residential address</label><textarea id="h_addr" rows="3" placeholder="Door no., street, area, city, PIN code">${esc(a.address || fam.address || '')}</textarea>
     ${fld('h_mail', `Email ${opt2('(optional)')}`, a.email || fam.email, 'type="email"')}
     <label>The child lives with</label>${seg('h_live', ['Both parents', 'Mother', 'Father', 'Guardian'], a.livesWith)}
-    <h2 style="margin-top:22px"><span class="n">4</span>Previous school</h2>
+    <h2 style="margin-top:22px"><span class="n">5</span>Previous school</h2>
     <label style="margin-top:0">Is the child going to a school or play school now?</label>${seg('p_on', ['Yes', 'No'], prevOn)}
     <div id="prevBox" class="kid" style="display:none">
       ${fld('p_name', 'School name', a.prevSchool || k.currentSchool)}
@@ -732,18 +846,28 @@ async function viewApplication(k) {
       <div class="grid2 keep">${sel('p_cls', 'Class now', GRADES, a.prevClass)}${fld('p_left', `Leaving date ${opt2('(if known)')}`, a.prevLeft, 'type="date"')}</div>
     </div>
   </section>
-  <section class="card step" data-s="3">${sec(5, 'Languages')}
+  <section class="card step" data-s="3">${sec(6, 'Languages')}
     <div class="grid2 keep">${sel('a_l2', 'Second language', LANGS, a.lang2)}${sel('a_l3', `Third language ${opt2('(Grade 6+)')}`, LANGS, a.lang3)}</div>
-    <h2 style="margin-top:22px"><span class="n">6</span>Family and health</h2>
+    <h2 style="margin-top:22px"><span class="n">7</span>Family and health</h2>
     <label style="margin-top:0">Is this your only child?</label>${seg('a_only', ['Yes', 'No'], a.onlyChild)}
     <div id="sibWrap" style="display:none">${fld('a_sib', 'Brothers / sisters: name, age, school', a.siblings)}</div>
     <label>Any disability, illness or allergy we should know about?</label>${seg('a_health', ['No', 'Yes'], healthOn || 'No')}
     <div id="healthBox" class="kid" style="display:none">${fld('a_dis', 'Disability or special need', a.disability !== 'None' ? a.disability : '')}${fld('a_ill', 'Illness, allergy or medicine', a.illness !== 'None' ? a.illness : '')}</div>
     <label for="a_reason">Why did you choose our school? ${opt2('(optional)')}</label><textarea id="a_reason" rows="2">${esc(a.reason || '')}</textarea>
   </section>
-  <section class="card step" data-s="4">${sec(7, 'Check and submit')}
-    <p class="small muted" style="margin:0 0 10px">Please bring the originals of these to the campus. You don't need to upload anything now.</p>
-    <ul class="docs">${DOCS.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>
+  <section class="card step" data-s="4">${sec(8, 'Documents')}
+    ${uploadOn() ? `<div class="note" style="margin:0 0 12px"><b>Tip:</b> tap Upload, then <b>Take photo</b>. Keep the document flat in daylight with all four corners showing. JPG, PNG or PDF, up to 5 MB.</div>
+    <div class="doclist">${DOC_LIST.map(docRow).join('')}</div>`
+    : `<p class="muted" style="margin:0 0 10px">Online upload opens soon. For now, please bring the originals with one photocopy each to the campus:</p><ul class="docs">${DOC_LIST.map((d) => `<li><b>${esc(d.l)}</b>${d.n ? `<span>${esc(d.n)}</span>` : ''}</li>`).join('')}</ul>`}
+  </section>
+  <section class="card step" data-s="5">${sec(9, 'Check and submit')}
+    <div id="summary"></div>
+    <h3 class="h3">What happens next</h3>
+    <ol class="tl small-tl">
+      <li class="now"><b>Pay the ${esc(N('appFee'))} – ₹500</b><span>At the campus office. Bring the original documents with one photocopy each.</span></li>
+      <li><b>${esc(N('offered'))}</b><span>You get the offer and admission number on WhatsApp.</span></li>
+      <li><b>${esc(N('enrolFee'))}, ${esc(N('slot'))} and ${esc(N('parentsMeeting'))}</b><span>Then ${esc(N('confirmed'))}.</span></li>
+    </ol>
     <label class="decl"><input id="decl" type="checkbox" ${a.declared ? 'checked' : ''}><span>I declare that the information given is true, and I agree to the school's <a href="https://www.eliteglobalschools.com/terms-and-conditions.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</span></label>
   </section>
   <div class="err" id="err"></div>
@@ -752,12 +876,30 @@ async function viewApplication(k) {
   </div>`);
   bindOut();
   const v = (id) => ($('#' + id)?.value || '').trim();
-  const show = (el, on) => (el.style.display = on ? '' : 'none');
+  const show = (el, on) => el && (el.style.display = on ? '' : 'none');
+  const fillGrades = () => { const c = radio('a_camp') || 'SMART', cur = $('#a_grade').value || grade0; $('#a_grade').innerHTML = `<option value="">Select</option>${gradeOpts(c, cur)}`; };
   const togg = () => { show($('#prevBox'), radio('p_on') === 'Yes'); show($('#sibWrap'), radio('a_only') === 'No'); show($('#healthBox'), radio('a_health') === 'Yes'); };
   $$('input[type=radio]').forEach((r) => r.addEventListener('change', togg)); togg();
+  $$('input[name=a_camp]').forEach((r) => r.addEventListener('change', fillGrades)); fillGrades();
+  const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+  const drawDoc = (key) => { const row = $(`.doc[data-d="${key}"]`); if (!row) return; const m = docs[key];
+    row.classList.toggle('done', !!m);
+    row.querySelector('.dstat').innerHTML = m ? `<span class="ok">✓ Uploaded</span> · ${esc(m.type || '')} ${m.size ? '· ' + kb(m.size) : ''}${m.url ? ` · <a href="${esc(m.url)}" target="_blank" rel="noopener">View</a>` : ''}` : '';
+    row.querySelector('.up').firstChild.textContent = m ? 'Change' : 'Upload'; };
+  DOC_LIST.forEach((d) => drawDoc(d.k));
+  $$('.doc input[type=file]').forEach((inp) => inp.addEventListener('change', async () => {
+    const row = inp.closest('.doc'), d = DOC_LIST.find((x) => x.k === row.dataset.d), f = inp.files[0]; inp.value = '';
+    if (!f) return;
+    const st = row.querySelector('.dstat'), lab = row.querySelector('.up');
+    lab.classList.add('busy'); st.innerHTML = '<span class="muted">Uploading… please keep this page open</span>';
+    try { docs[d.k] = await uploadDoc(k, d, f); drawDoc(d.k); toast('Uploaded.'); }
+    catch (e) { drawDoc(d.k); st.innerHTML = `<span class="err">${esc(e.message || niceError(e))}</span>`; }
+    finally { lab.classList.remove('busy'); }
+  }));
   const collect = () => {
     const prev = radio('p_on') === 'Yes', health = radio('a_health') === 'Yes', g = radio('c_gender');
     return {
+      campus: radio('a_camp'), grade: v('a_grade'),
       childName: v('c_name'), dob: v('c_dob'), gender: g === 'Boy' ? 'Male' : g === 'Girl' ? 'Female' : g, nationality: v('c_nat'), state: v('c_state'), religion: v('c_rel'), community: v('c_comm'), caste: v('c_caste'), motherTongue: v('c_mt'), blood: v('c_blood'), aadhaar4: v('c_aad').replace(/\D/g, '').slice(-4), emis: v('c_emis'),
       father: { name: v('father_name'), mobile: mobile10(v('father_mob')), qualification: v('father_qual'), occupation: v('father_occ'), income: v('father_inc'), office: v('father_off') },
       mother: { name: v('mother_name'), mobile: mobile10(v('mother_mob')), qualification: v('mother_qual'), occupation: v('mother_occ'), income: v('mother_inc'), office: v('mother_off') },
@@ -769,15 +911,25 @@ async function viewApplication(k) {
   };
   const missing = (i, app) => {
     const need = [];
-    if (i === 0) { if (!app.childName) need.push("child's name"); if (!app.dob) need.push('date of birth'); if (!app.gender) need.push('boy or girl'); }
+    if (i === 0) { if (!app.campus) need.push('campus'); if (!app.grade) need.push('class applying for'); if (!app.childName) need.push("child's name"); if (!app.dob) need.push('date of birth'); if (!app.gender) need.push('boy or girl'); }
     if (i === 1 && !app.father.name && !app.mother.name) need.push("at least one parent's name");
     if (i === 2) { if (!app.address) need.push('residential address'); if (app.prevAttending === 'Yes' && !app.prevSchool) need.push('school name'); }
+    if (i === 4 && uploadOn()) {
+      DOC_LIST.filter((d) => d.req && !docs[d.k]).forEach((d) => need.push(d.l));
+      if (!docs.fatherAadhaar && !docs.motherAadhaar) need.push("father's or mother's Aadhaar card");
+    }
     return need;
   };
+  // write the form fields without touching the uploaded documents (they are saved separately)
   const write = (app, submit) => {
-    const ch = { application: app, appUpdated: serverTimestamp() };
+    const ch = { appUpdated: serverTimestamp() };
+    Object.entries(app).forEach(([key, val]) => (ch[`application.${key}`] = val));
     if (submit) { ch.appSubmitted = true; ch.appSubmittedAt = serverTimestamp(); }
     return updateDoc(doc(db, 'students', k.id), ch);
+  };
+  const summary = () => {
+    const app = collect(), up = DOC_LIST.filter((d) => docs[d.k]).length;
+    $('#summary').innerHTML = `<div class="sum"><div><span>Child</span><b>${esc(app.childName)}</b></div><div><span>Campus</span><b>${esc(campusShort(app.campus))}</b></div><div><span>Class</span><b>${esc(app.grade)}</b></div><div><span>Date of birth</span><b>${esc(app.dob)}</b></div><div><span>Parent</span><b>${esc(app.father.name || app.mother.name)}</b></div>${uploadOn() ? `<div><span>Documents</span><b>${up} uploaded</b></div>` : ''}</div>`;
   };
   let step = 0;
   const go = (i) => {
@@ -785,17 +937,17 @@ async function viewApplication(k) {
     $$('.step').forEach((el) => show(el, +el.dataset.s === i));
     $$('.wbar i').forEach((el) => el.classList.toggle('on', +el.dataset.i <= i));
     $('#wlab').innerHTML = `Step ${i + 1} of ${APP_STEPS.length} · <b>${APP_STEPS[i]}</b>`;
-    $('#prev').textContent = i ? 'Back' : 'Cancel';
     $('#next').textContent = i === APP_STEPS.length - 1 ? 'Submit application' : 'Next';
+    if (i === APP_STEPS.length - 1) summary();
     window.scrollTo(0, 0);
   };
-  $('#prev').onclick = () => (step ? go(step - 1) : viewParent());
+  $('#prev').onclick = () => (step ? go(step - 1) : viewAppIntro(k));
   $('#next').onclick = () => busy($('#next'), async () => {
     const app = collect(), need = missing(step, app);
     if (need.length) return ($('#err').textContent = 'Please fill in: ' + need.join(', ') + '.');
     try {
       if (step < APP_STEPS.length - 1) { write(app, false).catch(() => {}); return go(step + 1); }
-      for (let i = 0; i < 3; i++) { const n = missing(i, app); if (n.length) { go(i); return ($('#err').textContent = 'Please fill in: ' + n.join(', ') + '.'); } }
+      for (let i = 0; i < APP_STEPS.length - 1; i++) { const n = missing(i, app); if (n.length) { go(i); return ($('#err').textContent = 'Please fill in: ' + n.join(', ') + '.'); } }
       if (!app.declared) return ($('#err').textContent = 'Please tick the declaration to submit.');
       await write(app, true); toast('Application submitted. Thank you!'); viewParent();
     } catch (e) { $('#err').textContent = niceError(e); }
@@ -810,10 +962,11 @@ function adminAppCard(s) {
   const fee = s.appFee;
   const line = (l, v) => (v ? `<tr><td class="muted">${l}</td><td>${esc(v)}</td></tr>` : '');
   const appHtml = a ? `<div class="scroll"><table>
+    ${a.campus && (a.campus !== s.campus || (a.grade && a.grade !== s.grade)) ? `<tr><td class="muted">Applying to</td><td><b class="err" style="margin:0">${esc(campusShort(a.campus))} · ${esc(a.grade || '')}</b> (changed by parent)</td></tr>` : ''}
     ${line('Name as per Aadhaar', a.childName)}${line('Date of birth', a.dob)}${line('Gender', a.gender)}${line('Community', a.community)}${line('Mother tongue', a.motherTongue)}${line('Blood group', a.blood)}${line('Aadhaar (last 4)', a.aadhaar4)}${line('EMIS', a.emis)}
     ${line('Father', [a.father?.name, a.father?.mobile, a.father?.occupation].filter(Boolean).join(' · '))}${line('Mother', [a.mother?.name, a.mother?.mobile, a.mother?.occupation].filter(Boolean).join(' · '))}
     ${line('Address', a.address)}${line('Previous school', [a.prevSchool, a.prevBoard, a.prevClass].filter(Boolean).join(' · '))}${line('Languages', [a.lang2, a.lang3].filter(Boolean).join(' / '))}${line('Siblings', a.siblings)}${line('Health', [a.disability, a.illness].filter(Boolean).join(' · '))}
-  </table></div>` : '<p class="muted" style="margin:0">Parent has not filled the application form yet.</p>';
+  </table></div>${a.docs ? `<h3 class="h3">Documents</h3><div class="list">${DOC_LIST.map((d) => { const m = a.docs[d.k]; return `<div class="item"><div class="grow">${esc(d.l)}</div>${m ? `<a class="btn small ghost" href="${esc(m.url)}" target="_blank" rel="noopener">View ${esc(m.type || '')}</a>` : `<span class="pill ${d.req ? 'r' : ''}">Not uploaded</span>`}</div>`; }).join('')}</div>` : ''}` : '<p class="muted" style="margin:0">Parent has not filled the application form yet.</p>';
   const feeHtml = fee ? `<p style="margin:8px 0 0"><span class="pill g">₹${esc(fee.amount)} paid</span> ${esc(fee.mode)} · Receipt ${esc(fee.ref || '-')} · ${esc(fmtDate(fee.at))} · by ${esc(fee.by || '')}</p>`
     : `<div class="grid2" style="margin-top:6px"><div><label for="fm">${esc(N('appFee'))} – paid by</label><select id="fm"><option>Cash</option><option>Cheque</option><option>UPI</option><option>Card</option><option>Bank transfer</option></select></div>${fld('fr', 'Receipt / cheque / UTR no.')}</div><button class="btn small" id="fpay" style="margin-top:10px">Record ₹500 received</button>`;
   return `<div class="card"><h2>Application ${a && s.appSubmitted ? '<span class="pill g">Submitted</span>' : a ? '<span class="pill y">Draft</span>' : ''}</h2>${appHtml}<h2 style="margin-top:14px">${esc(N('appFee'))}</h2>${feeHtml}</div>`;
