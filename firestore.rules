@@ -15,6 +15,10 @@ service cloud.firestore {
         && request.resource.data.get('familyId', '') == inv.get('familyId', '');
     }
 
+    // The daily backup (Apps Script) has its own login that can only READ, never change anything
+    function isBackup() { return hasProfile() && me().role == 'backup'; }
+    match /{path=**} { allow read: if isBackup(); }
+
     // One-time setup: the first administrator
     match /config/setup {
       allow get: if true;

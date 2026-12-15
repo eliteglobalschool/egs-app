@@ -136,3 +136,5 @@ th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04
 .bitem{display:flex;gap:10px;align-items:center;margin-top:10px}.bitem img,.bitem .pdf{width:52px;height:52px;object-fit:cover;border-radius:8px;flex:0 0 52px;background:#FDECEB;color:#B3261E;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center}
 .bitem select{min-height:40px}.bst .ok{color:var(--good);font-weight:700}
 #saved{color:var(--good);font-weight:600}
+.paybox{text-align:center}.paybox .amt{font-size:40px;font-weight:800;color:var(--navy);margin:2px 0 14px}
+.qr{width:190px;margin:0 auto;padding:8px;border:1px solid var(--line);border-radius:12px;background:#fff}.qr svg{display:block;width:100%;height:auto}

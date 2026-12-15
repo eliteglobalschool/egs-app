@@ -10,6 +10,7 @@ import {
   writeBatch, runTransaction, serverTimestamp, arrayUnion, limit
 } from 'firebase/firestore';
 import { firebaseConfig } from './config.js';
+import qrcode from 'qrcode-generator';
 
 const fb = initializeApp(firebaseConfig);
 const auth = getAuth(fb);
@@ -542,7 +543,13 @@ function paneSettings() {
     <button class="btn" id="sn" style="margin-top:12px">Save names</button></div>
     <div class="card"><h2>Document upload</h2><p class="muted small" style="margin:0">Paste the web app address of the Apps Script (it ends with <b>/exec</b>). Parents' documents are saved in your Google Drive folder "EGS Admission Documents".</p>
     <label for="uu">Upload address</label><input id="uu" value="${esc(S.app.uploadUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec">
-    <button class="btn" id="su" style="margin-top:12px">Save upload address</button></div>`;
+    <button class="btn" id="su" style="margin-top:12px">Save upload address</button></div>
+    <div class="card"><h2>₹500 payment by UPI</h2><p class="muted small" style="margin:0">Until Cashfree is approved, parents pay the ${esc(N('appFee'))} by UPI at the end of the form and type the 12-digit reference (UTR). Leave empty to show "pay at the campus office".</p>
+    <div class="grid2"><div><label for="us">Smart Campus UPI ID</label><input id="us" value="${esc(S.app.upiSmart || '')}" placeholder="e.g. egsmadhavaram@sbi"></div><div><label for="ut">Star Campus UPI ID</label><input id="ut" value="${esc(S.app.upiStar || '')}" placeholder="e.g. egsvillivakkam@sbi"></div>
+    <div><label for="un">Name shown to the parent</label><input id="un" value="${esc(S.app.upiName || 'Elite Global School')}"></div></div>
+    <button class="btn" id="sup" style="margin-top:12px">Save UPI details</button></div>
+    <div class="card"><h2>Daily backup</h2><p class="muted small" style="margin:0">A copy of everything is saved in your Google Drive (folder "EGS Backups") every day by 4 pm. To switch it on, create a code, then follow the steps on the "EGS app code" page.</p>
+    <button class="btn ghost" id="bk" style="margin-top:12px">Create backup code</button><div id="bkout"></div></div>`;
   $('#sa').onclick = () => busy($('#sa'), async () => {
     const v = { year: $('#ay').value.trim(), SMART: { prefix: $('#sp').value.trim().toUpperCase(), digits: Number($('#sd').value) }, STAR: { prefix: $('#tp').value.trim().toUpperCase(), digits: Number($('#td').value) } };
     if (!/^\d{2,4}$/.test(v.year) || !v.SMART.prefix || !v.STAR.prefix || v.SMART.prefix === v.STAR.prefix) return toast('Check the year and the two short forms (they must be different).');
@@ -552,6 +559,20 @@ function paneSettings() {
     const u = $('#uu').value.trim();
     if (u && !/^https:\/\/script\.google\.com\/(a\/[\w.-]+\/)?macros\/s\/[\w-]+\/exec$/.test(u)) return toast('This does not look like an Apps Script web app address ending in /exec.');
     try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, uploadUrl: u }); S.app.uploadUrl = u; toast('Saved.'); } catch (e) { toast(niceError(e)); }
+  });
+  $('#sup').onclick = () => busy($('#sup'), async () => {
+    const ok = (u) => !u || /^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(u);
+    const v = { upiSmart: $('#us').value.trim(), upiStar: $('#ut').value.trim(), upiName: $('#un').value.trim() || 'Elite Global School' };
+    if (!ok(v.upiSmart) || !ok(v.upiStar)) return toast('A UPI ID looks like name@bank.');
+    try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, ...v }); Object.assign(S.app, v); toast('Saved.'); } catch (e) { toast(niceError(e)); }
+  });
+  $('#bk').onclick = () => busy($('#bk'), async () => {
+    try {
+      const tok = randomToken();
+      await setDoc(doc(db, 'invites', tok), { role: 'backup', mobile: 'backup', name: 'Daily backup', used: false, created: serverTimestamp(), by: S.profile.id });
+      $('#bkout').innerHTML = `<div class="note" style="margin-top:10px"><b>Backup code</b> (use once, then it stops working):<div class="row" style="margin-top:6px"><input readonly value="${tok}" id="bkc" class="grow"><button class="btn small" id="bkcp">Copy</button></div>In Apps Script: Project Settings → Script Properties → add <b>BACKUP_CODE</b> with this code → Save → run <b>setupBackup</b>.</div>`;
+      $('#bkcp').onclick = () => { navigator.clipboard.writeText(tok); toast('Copied.'); };
+    } catch (e) { toast(niceError(e)); }
   });
   $('#sn').onclick = () => busy($('#sn'), async () => {
     const v = Object.fromEntries($$('[data-n]').map((i) => [i.dataset.n, i.value.trim() || DEFAULT_NAMES[i.dataset.n]]));
@@ -689,7 +710,7 @@ async function paneEnquiries() {
 // ---------- parent: application form ----------
 function parentAppBox(k) {
   if (k.status !== 'Enquiry' && !k.appSubmitted) return '';
-  if (k.appSubmitted && !k.appFee) return `<div class="note" style="margin-top:12px"><b>Application received.</b> Please pay the ${esc(N('appFee'))} of ₹500 at the campus office (online payment coming soon). <button class="btn ghost small" data-app="${k.id}" style="margin-left:6px">View / edit</button></div>`;
+  if (k.appSubmitted && !k.appFee) return `<div class="note" style="margin-top:12px"><b>Application received.</b> ${k.application?.payment?.utr ? `Your ₹500 UPI payment (ref. ${esc(k.application.payment.utr)}) is being checked by the office. You'll get the receipt on WhatsApp.` : `Please pay the ${esc(N('appFee'))} of ₹500 at the campus office.`} <button class="btn ghost small" data-app="${k.id}" style="margin-left:6px">View / edit</button></div>`;
   if (k.appSubmitted) return '';
   return `<div style="margin-top:12px"><button class="btn block" data-app="${k.id}">Fill application form</button></div>`;
 }
@@ -697,7 +718,7 @@ const RELIGIONS = ['Hindu', 'Muslim', 'Christian', 'Jain', 'Sikh', 'Buddhist', '
 const TONGUES = ['Tamil', 'Telugu', 'Malayalam', 'Kannada', 'Urdu', 'Hindi', 'English', 'Other'];
 const INCOME = ['Below ₹25,000', '₹25,000 – ₹50,000', '₹50,000 – ₹1 lakh', 'Above ₹1 lakh', 'Prefer not to say'];
 const LANGS = ['Tamil', 'Hindi', 'French', 'Arabic'];
-const APP_STEPS = ['Child', 'Parents', 'Home & school', 'Other details', 'Documents', 'Submit'];
+const APP_STEPS = ['Child', 'Parents', 'Home & school', 'Other details', 'Documents & payment'];
 // Documents: req = must be uploaded before submitting (when upload is switched on)
 const DOC_LIST = [
   { k: 'photo', l: 'Passport-size photo of the child', n: 'Recent (last 6 months), plain light background, face clearly visible', req: true, photo: true },
@@ -713,6 +734,40 @@ const DOC_LIST = [
 const FAMILY_KEYS = ['father', 'mother', 'address', 'email', 'livesWith', 'religion', 'community', 'caste', 'motherTongue', 'nationality', 'state', 'reason'];
 const campusShort = (c) => (c === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram');
 const uploadOn = () => !!S.app.uploadUrl;
+// UPI payment of the ₹500 (until Cashfree is approved). One UPI ID per campus, set in Admin > Settings.
+const upiFor = (c) => (c === 'STAR' ? S.app.upiStar : S.app.upiSmart) || '';
+const payOn = (c) => !!upiFor(c || 'SMART');
+
+function viewAppPay(k, app) {
+  const camp = app.campus || k.campus, upi = upiFor(camp);
+  const note = `Application ${app.childName || k.name}`.slice(0, 40);
+  const link = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(S.app.upiName || 'Elite Global School')}&am=500.00&cu=INR&tn=${encodeURIComponent(note)}`;
+  const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
+  document.body.dataset.view = 'parent';
+  render(`<div class="wrap">${topBar('Pay ₹500', `${app.childName || k.name} · ${campusShort(camp)}`)}<div class="body">
+  <section class="card paybox"><div class="small muted">${esc(N('appFee'))}</div><div class="amt">₹500</div>
+    <a class="btn block" href="${esc(link)}">Pay with GPay, PhonePe, Paytm or any UPI app</a>
+    <p class="small muted" style="text-align:center;margin:12px 0 6px">Filling this on a computer? Scan this with your phone's UPI app:</p>
+    <div class="qr">${qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true })}</div>
+    <p class="small" style="text-align:center;margin:6px 0 0">UPI ID: <b>${esc(upi)}</b></p></section>
+  <section class="card"><h2><span class="n">✓</span>After paying</h2>
+    <label for="utr" style="margin-top:0">12-digit UPI reference number (UTR)</label>
+    <input id="utr" inputmode="numeric" maxlength="12" placeholder="e.g. 434512345678">
+    <p class="small muted" style="margin:6px 0 0">You'll find it in your UPI app under the payment details ("UPI Ref. No." or "UTR"). The office checks it and sends you the receipt.</p>
+    <div class="err" id="err"></div>
+    <div class="navrow"><button class="btn ghost" id="back">Back</button><button class="btn grow" id="done">Submit application</button></div></section>
+  </div></div>`);
+  bindOut();
+  $('#back').onclick = () => viewApplication({ ...k, application: { ...(k.application || {}), ...app } });
+  $('#done').onclick = () => busy($('#done'), async () => {
+    const utr = $('#utr').value.replace(/\D/g, '');
+    if (utr.length !== 12) return ($('#err').textContent = 'Please enter the 12-digit UPI reference number from your payment.');
+    try {
+      await updateDoc(doc(db, 'students', k.id), { 'application.payment': { mode: 'UPI', utr, amount: 500, upi, at: new Date().toISOString() }, appSubmitted: true, appSubmittedAt: serverTimestamp(), appUpdated: serverTimestamp() });
+      toast('Application submitted. Thank you!'); viewParent();
+    } catch (e) { $('#err').textContent = niceError(e); }
+  });
+}
 
 // ---------- front page: read this before starting ----------
 function viewAppIntro(k) {
@@ -720,11 +775,11 @@ function viewAppIntro(k) {
   const camp = a.campus || k.campus, grade = a.grade || k.grade;
   const started = !!k.application;
   const steps = [
-    ['Fill this application form', 'About 10–15 minutes on your phone. You can save it and finish later.'],
+    ['Fill this application form', 'About 10–15 minutes on your phone. It saves as you type, so you can stop and finish later.'],
     [`Upload documents`, uploadOn() ? 'Take clear photos of the documents listed below and upload them in the form.' : 'Keep the documents listed below ready.'],
-    [`Pay the ${N('appFee')} – ₹500`, `At the campus office (online payment is coming soon). From that day we hold a seat for your child for 5 working days, Sundays not counted (${N('reservation')}).`],
+    [`Pay the ${N('appFee')} – ₹500 and submit`, `${payOn(camp) ? 'Online by UPI, at the end of the form.' : 'At the campus office.'} From that day we hold a seat for your child for 5 working days, Sundays not counted (${N('reservation')}).`],
     [N('offered'), "We check the child's age, documents and seat availability, and send you the Admission Offer with your child's admission number on WhatsApp."],
-    [`${N('enrolFee')} and ${N('assessment')}`, `Pay the ${N('enrolFee')} as given in your offer, then choose an ${N('slot')} for your child and attend the ${N('parentsMeeting')}. These help us know your child – they are not an entrance test.`],
+    [`${N('enrolFee')} and ${N('assessment')}`, `Pay the ${N('enrolFee')} as given in your offer, then choose an ${N('slot')} for your child and attend the ${N('parentsMeeting')}. These help us know your child – they are not an entrance test. Please bring the originals of the uploaded documents, with one photocopy each, to the meeting.`],
     [N('confirmed'), 'Books are given by 5 April 2027. School reopens on 7 April 2027.']
   ];
   document.body.dataset.view = 'parent';
@@ -738,7 +793,7 @@ function viewAppIntro(k) {
     <ol class="tl">${steps.map(([t, d], i) => `<li class="${i === 0 ? 'now' : ''}"><b>${esc(t)}</b><span>${esc(d)}</span></li>`).join('')}</ol></section>
 
   <section class="card"><h2><span class="n">2</span>Documents you need</h2>
-    <p class="small muted" style="margin:0 0 10px">${uploadOn() ? '<b>Upload</b> a clear photo or PDF of each in the form, <b>and</b> bring the originals with one photocopy each to the campus. We check the originals and give them back the same day.' : 'Bring the originals with one photocopy each to the campus. We check the originals and give them back the same day.'}</p>
+    <p class="small muted" style="margin:0 0 10px">${uploadOn() ? '<b>Upload</b> a clear photo or PDF of each at the end of the form. <b>Also bring</b> the originals with one photocopy each when you come for the Parents Meeting. We check the originals and give them back the same day.' : 'Bring the originals with one photocopy each to the campus. We check the originals and give them back the same day.'}</p>
     <ul class="docs dots">${DOC_LIST.map((d) => `<li><b>${esc(d.l)}</b>${d.req ? ' <span class="req">Required</span>' : ''}${d.n ? `<span>${esc(d.n)}</span>` : ''}</li>`).join('')}</ul></section>
 
   ${uploadOn() ? `<section class="card"><h2><span class="n">3</span>Photo and file rules</h2>
@@ -810,8 +865,8 @@ async function viewApplication(k) {
   const sibText = k.siblingInSchool || sibs.map((x) => `${x.name} (${x.grade})`).join(', ');
   const docs = { ...(a.docs || {}) };
   const rel = fam.relation || '';
-  const fa = a.father || (rel === 'Father' ? { name: fam.parentName, mobile: fam.parentMobile } : {});
-  const mo = a.mother || (rel === 'Mother' ? { name: fam.parentName, mobile: fam.parentMobile } : {});
+  const fa = a.father || (rel === 'Father' ? { name: fam.parentName, mobile: fam.parentMobile } : rel === 'Mother' ? { mobile: fam.phone2 } : {});
+  const mo = a.mother || (rel === 'Mother' ? { name: fam.parentName, mobile: fam.parentMobile } : rel === 'Father' ? { mobile: fam.phone2 } : {});
   const opt2 = (t) => `<span class="muted" style="font-weight:400">${t}</span>`;
   const sec = (n, t) => `<h2><span class="n">${n}</span>${t}</h2>`;
   const parent = (w, o) => { const W = w === 'father' ? 'Father' : 'Mother'; return `<div class="kid"><b class="kidh">${W}</b>
@@ -873,16 +928,17 @@ async function viewApplication(k) {
     <div id="batch"></div>
     <p class="small muted" style="text-align:center;margin:12px 0">or one by one:</p>
     <div class="doclist">${DOC_LIST.map(docRow).join('')}</div>`
-    : `<p class="muted" style="margin:0 0 10px">Online upload opens soon. For now, please bring the originals with one photocopy each to the campus:</p><ul class="docs">${DOC_LIST.map((d) => `<li><b>${esc(d.l)}</b>${d.n ? `<span>${esc(d.n)}</span>` : ''}</li>`).join('')}</ul>`}
+    : `<p class="muted" style="margin:0 0 10px">Online upload opens soon. For now, please bring the originals with one photocopy each when you come for the Parents Meeting:</p><ul class="docs dots">${DOC_LIST.map((d) => `<li><b>${esc(d.l)}</b>${d.n ? `<span>${esc(d.n)}</span>` : ''}</li>`).join('')}</ul>`}
   </section>
-  <section class="card step" data-s="5">${sec(9, 'Check and submit')}
+  <section class="card step" data-s="4">${sec(9, 'Check and submit')}
     <div id="summary"></div>
     <h3 class="h3">What happens next</h3>
     <ol class="tl small-tl">
-      <li class="now"><b>Pay the ${esc(N('appFee'))} – ₹500</b><span>At the campus office. Bring the original documents with one photocopy each.</span></li>
+      <li class="now"><b>Pay the ${esc(N('appFee'))} – ₹500</b><span>${payOn(radio('a_camp') || camp0) ? 'Online, on the next screen, by UPI.' : 'At the campus office.'} The application is complete once the ₹500 is paid.</span></li>
       <li><b>${esc(N('offered'))}</b><span>You get the offer and admission number on WhatsApp.</span></li>
       <li><b>${esc(N('enrolFee'))}, ${esc(N('slot'))} and ${esc(N('parentsMeeting'))}</b><span>Then ${esc(N('confirmed'))}.</span></li>
     </ol>
+    <div class="note"><b>Please bring</b> the originals of the documents you uploaded, with one photocopy each, when you come for the ${esc(N('parentsMeeting'))}.</div>
     <label class="decl"><input id="decl" type="checkbox" ${a.declared ? 'checked' : ''}><span>I declare that the information given is true, and I agree to the school's <a href="https://www.eliteglobalschools.com/terms-and-conditions.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</span></label>
   </section>
   <div class="err" id="err"></div>
@@ -979,7 +1035,7 @@ async function viewApplication(k) {
     $$('.step').forEach((el) => show(el, +el.dataset.s === i));
     $$('.wbar i').forEach((el) => el.classList.toggle('on', +el.dataset.i <= i));
     $('#wlab').innerHTML = `Step ${i + 1} of ${APP_STEPS.length} · <b>${APP_STEPS[i]}</b><span id="saved"></span>`;
-    $('#next').textContent = i === APP_STEPS.length - 1 ? 'Submit application' : 'Next';
+    $('#next').textContent = i === APP_STEPS.length - 1 ? (payOn(radio('a_camp')) ? 'Pay ₹500 and submit' : 'Submit application') : 'Next';
     if (i === APP_STEPS.length - 1) summary();
     window.scrollTo(0, 0);
   };
@@ -991,11 +1047,41 @@ async function viewApplication(k) {
       if (step < APP_STEPS.length - 1) { clearTimeout(timer); write(app, false).then(() => mark(' · Saved ✓')).catch(() => {}); return go(step + 1); }
       for (let i = 0; i < APP_STEPS.length - 1; i++) { const n = missing(i, app); if (n.length) { go(i); return ($('#err').textContent = 'Please fill in: ' + n.join(', ') + '.'); } }
       if (!app.declared) return ($('#err').textContent = 'Please tick the declaration to submit.');
-      clearTimeout(timer); await write(app, true); toast('Application submitted. Thank you!'); viewParent();
+      clearTimeout(timer);
+      if (payOn(app.campus)) { await write(app, false); return viewAppPay(k, app); }
+      await write(app, true); toast('Application submitted. Thank you!'); viewParent();
     } catch (e) { $('#err').textContent = niceError(e); }
   });
   $('#later').onclick = async () => { clearTimeout(timer); try { await write(collect(), false); toast('Saved. You can finish it any time.'); viewParent(); } catch (e) { $('#err').textContent = niceError(e); } };
   go(0);
+}
+
+// Printable application, laid out like the paper form, for signing and filing
+function printApplication(s) {
+  const a = s.application || {}, f = a.father || {}, m = a.mother || {};
+  const r = (l, v) => `<tr><th>${l}</th><td>${esc(v || '')}</td></tr>`;
+  const docsUp = DOC_LIST.map((d) => `<tr><th>${esc(d.l)}</th><td>${a.docs && a.docs[d.k] ? 'Uploaded' : ''}</td><td class="tick"></td></tr>`).join('');
+  const w = window.open('', '_blank');
+  if (!w) return toast('Please allow pop-ups for this site to print.');
+  w.document.write(`<!doctype html><html><head><title>Application – ${esc(a.childName || s.name)}</title><style>
+    body{font:12.5px/1.45 Arial,sans-serif;color:#111;margin:24px}h1{font-size:18px;margin:0}h2{font-size:13px;background:#24336A;color:#fff;padding:4px 8px;margin:14px 0 0}
+    .hd{display:flex;gap:16px;align-items:center;border-bottom:2px solid #24336A;padding-bottom:10px}.hd img{height:54px}.photo{margin-left:auto;width:90px;height:110px;border:1px solid #999;display:flex;align-items:center;justify-content:center;color:#888;font-size:11px;text-align:center}
+    table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:4px 7px;text-align:left;vertical-align:top}th{width:34%;background:#f3f5fa;font-weight:600}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .tick{width:70px}.sig{display:flex;justify-content:space-between;margin-top:40px}.sig div{border-top:1px solid #333;width:30%;text-align:center;padding-top:4px}small{color:#555}@media print{body{margin:10mm}}</style></head><body>
+    <div class="hd"><img src="${location.origin}${location.pathname.replace(/[^/]*$/, '')}logo-full.png"><div><h1>Application for Admission 2027–28</h1><div>${esc(campusShort(a.campus || s.campus))} · Class: <b>${esc(a.grade || s.grade)}</b></div>
+    <small>${s.admissionNo ? 'Admission No. <b>' + esc(s.admissionNo) + '</b> · ' : ''}Submitted ${esc(fmtDate(s.appSubmittedAt))}</small></div><div class="photo">Affix<br>passport<br>photo</div></div>
+    <h2>Child</h2><table>${r('Name (as in Aadhaar)', a.childName)}${r('Date of birth', a.dob)}${r('Gender', a.gender)}${r('Nationality / State', [a.nationality, a.state].filter(Boolean).join(' / '))}${r('Religion / Community / Caste', [a.religion, a.community, a.caste].filter(Boolean).join(' / '))}${r('Mother tongue', a.motherTongue)}${r('Blood group', a.blood)}${r('Aadhaar (last 4 digits)', a.aadhaar4)}${r('EMIS number', a.emis)}</table>
+    <div class="two"><div><h2>Father</h2><table>${r('Name', f.name)}${r('Mobile', f.mobile)}${r('Education', f.qualification)}${r('Occupation', f.occupation)}${r('Monthly income', f.income)}${r('Workplace', f.office)}</table></div>
+    <div><h2>Mother</h2><table>${r('Name', m.name)}${r('Mobile', m.mobile)}${r('Education', m.qualification)}${r('Occupation', m.occupation)}${r('Monthly income', m.income)}${r('Workplace', m.office)}</table></div></div>
+    <h2>Home</h2><table>${r('Residential address', a.address)}${r('Email', a.email)}${r('Child lives with', a.livesWith)}</table>
+    <h2>Previous school</h2><table>${r('School', a.prevSchool || (a.prevAttending === 'No' ? 'Not going to school yet' : ''))}${r('Board / Class', [a.prevBoard, a.prevClass].filter(Boolean).join(' / '))}${r('Date of leaving', a.prevLeft)}</table>
+    <h2>Other details</h2><table>${r('Second / Third language', [a.lang2, a.lang3].filter(Boolean).join(' / '))}${r('Only child', a.onlyChild)}${r('Brothers / sisters', a.siblings)}${r('Disability / special need', a.disability)}${r('Illness / allergy', a.illness)}${r('Reason for choosing the school', a.reason)}</table>
+    <h2>${esc(N('appFee'))}</h2><table>${r('Paid', s.appFee ? `₹${s.appFee.amount} · ${s.appFee.mode} · ${s.appFee.ref || ''} · ${fmtDate(s.appFee.at)}` : a.payment?.utr ? 'UPI ref. ' + a.payment.utr + ' (to be verified)' : 'Not paid')}</table>
+    <h2>Documents (office use: tick when the original is seen)</h2><table>${docsUp}</table>
+    <p style="margin-top:12px">I declare that the information given is true, and I agree to the school's Terms &amp; Conditions.</p>
+    <div class="sig"><div>Parent's signature</div><div>Date</div><div>Admissions office</div></div>
+    <script>window.onload=function(){setTimeout(function(){window.print()},300)}<\/script></body></html>`);
+  w.document.close();
 }
 
 // ---------- office: application + ₹500 on a student ----------
@@ -1010,10 +1096,11 @@ function adminAppCard(s) {
     ${line('Address', a.address)}${line('Previous school', [a.prevSchool, a.prevBoard, a.prevClass].filter(Boolean).join(' · '))}${line('Languages', [a.lang2, a.lang3].filter(Boolean).join(' / '))}${line('Siblings', a.siblings)}${line('Health', [a.disability, a.illness].filter(Boolean).join(' · '))}
   </table></div>${a.docs ? `<h3 class="h3">Documents</h3><div class="list">${DOC_LIST.map((d) => { const m = a.docs[d.k]; return `<div class="item"><div class="grow">${esc(d.l)}</div>${m ? `<a class="btn small ghost" href="${esc(m.url)}" target="_blank" rel="noopener">View ${esc(m.type || '')}</a>` : `<span class="pill ${d.req ? 'r' : ''}">Not uploaded</span>`}</div>`; }).join('')}</div>` : ''}` : '<p class="muted" style="margin:0">Parent has not filled the application form yet.</p>';
   const feeHtml = fee ? `<p style="margin:8px 0 0"><span class="pill g">₹${esc(fee.amount)} paid</span> ${esc(fee.mode)} · Receipt ${esc(fee.ref || '-')} · ${esc(fmtDate(fee.at))} · by ${esc(fee.by || '')}</p>`
-    : `<div class="grid2" style="margin-top:6px"><div><label for="fm">${esc(N('appFee'))} – paid by</label><select id="fm"><option>Cash</option><option>Cheque</option><option>UPI</option><option>Card</option><option>Bank transfer</option></select></div>${fld('fr', 'Receipt / cheque / UTR no.')}</div><button class="btn small" id="fpay" style="margin-top:10px">Record ₹500 received</button>`;
-  return `<div class="card"><h2>Application ${a && s.appSubmitted ? '<span class="pill g">Submitted</span>' : a ? '<span class="pill y">Draft</span>' : ''}</h2>${appHtml}<h2 style="margin-top:14px">${esc(N('appFee'))}</h2>${feeHtml}</div>`;
+    : `${a?.payment?.utr ? `<div class="note" style="margin:6px 0"><b>Parent says paid by UPI:</b> UTR ${esc(a.payment.utr)} to ${esc(a.payment.upi || '')} on ${esc(fmtDate(a.payment.at))}. Check it in the bank / UPI statement, then record it below.</div>` : ''}<div class="grid2" style="margin-top:6px"><div><label for="fm">${esc(N('appFee'))} – paid by</label><select id="fm">${['Cash', 'Cheque', 'UPI', 'Card', 'Bank transfer'].map((m) => `<option ${a?.payment?.utr && m === 'UPI' ? 'selected' : ''}>${m}</option>`).join('')}</select></div>${fld('fr', 'Receipt / cheque / UTR no.', a?.payment?.utr || '')}</div><button class="btn small" id="fpay" style="margin-top:10px">${a?.payment?.utr ? 'UTR checked – record ₹500 received' : 'Record ₹500 received'}</button>`;
+  return `<div class="card"><h2>Application ${a && s.appSubmitted ? '<span class="pill g">Submitted</span>' : a ? '<span class="pill y">Draft</span>' : ''}${a ? ' <button class="btn ghost small" id="pprint" style="float:right">Print application</button>' : ''}</h2>${appHtml}<h2 style="margin-top:14px">${esc(N('appFee'))}</h2>${feeHtml}</div>`;
 }
 function bindAdminApp(s) {
+  if ($('#pprint')) $('#pprint').onclick = () => printApplication(s);
   const b = $('#fpay');
   if (!b) return;
   b.onclick = () => busy(b, async () => {
