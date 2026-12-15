@@ -144,7 +144,7 @@ function route() {
 function switchTo(mode) { sessionStorage.setItem('egs_mode', mode); route(); }
 
 // ---------- sign in ----------
-const CAMPUS_CHIPS = `<div class="campuses"><div class="campus"><b>Smart Campus</b><span>Madhavaram</span><em>Pre-KG to Grade 9</em></div><div class="campus"><b>Star Campus</b><span>Villivakkam</span><em>Pre-KG to Grade 5</em></div></div>`;
+const CAMPUS_CHIPS = `<div class="campuses"><a class="campus" href="https://www.google.com/maps/search/?api=1&query=Elite+Global+School+Kosappur+Madhavaram+Chennai+600060" target="_blank" rel="noopener"><b>Smart Campus</b><span>Madhavaram</span><em>Pre-KG to Grade 9</em><i>📍 See location on map</i></a><a class="campus" href="https://www.google.com/maps/search/?api=1&query=Elite+Global+Nursery+and+Primary+School+Kumaraswamy+Nagar+Villivakkam+Chennai+600049" target="_blank" rel="noopener"><b>Star Campus</b><span>Villivakkam</span><em>Pre-KG to Grade 5</em><i>📍 See location on map</i></a></div>`;
 function heroHtml(title, sub, kicker = '', extra = '') {
   return `<div class="hero"><div class="in"><span class="logo"><img src="logo-full.png" alt="Elite Global School"></span>${kicker ? `<span class="kicker">${kicker}</span>` : '<div style="height:16px"></div>'}<h1>${title}</h1><p>${sub}</p>${extra}</div></div>`;
 }
