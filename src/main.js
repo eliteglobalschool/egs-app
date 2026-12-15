@@ -20,7 +20,9 @@ export const CAMPUSES = {
   SMART: 'Smart Campus, Madhavaram',
   STAR: 'Star Campus, Villivakkam'
 };
-const GRADES = ['Pre-KG', 'LKG', 'UKG', 'Std I', 'Std II', 'Std III', 'Std IV', 'Std V', 'Std VI', 'Std VII', 'Std VIII', 'Std IX'];
+const GRADES = ['Pre-KG', 'LKG', 'UKG', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9'];
+const GRADES_FOR = { SMART: GRADES, STAR: GRADES.slice(0, 8) }; // Star Campus: Pre-KG to Grade 5
+const SOURCES = ['Facebook / Instagram ad', 'YouTube', 'Google search', 'School website', 'Friend or parent referral', 'Poster / hoarding', 'Newspaper', 'Walked past the school', 'Other'];
 const STATUS = ['Enquiry', 'Application submitted', 'Admission Offered', 'Enrolment Confirmed'];
 const DEFAULT_NAMES = {
   appFee: 'Application & Registration Fee',
@@ -142,8 +144,12 @@ function route() {
 function switchTo(mode) { sessionStorage.setItem('egs_mode', mode); route(); }
 
 // ---------- sign in ----------
-function loginShell(title, sub, inner) {
-  return `<div class="wrap"><div class="brand"><img src="logo-full.png" alt="Elite Global School"></div><div class="hero"><h1>${title}</h1><p>${sub}</p></div><div class="form">${inner}</div>
+const CAMPUS_CHIPS = `<div class="campuses"><div class="campus"><b>Smart Campus</b><span>Madhavaram</span><em>Pre-KG to Grade 9</em></div><div class="campus"><b>Star Campus</b><span>Villivakkam</span><em>Pre-KG to Grade 5</em></div></div>`;
+function heroHtml(title, sub, kicker = '', extra = '') {
+  return `<div class="hero"><div class="in"><span class="logo"><img src="logo-full.png" alt="Elite Global School"></span>${kicker ? `<span class="kicker">${kicker}</span>` : '<div style="height:16px"></div>'}<h1>${title}</h1><p>${sub}</p>${extra}</div></div>`;
+}
+function loginShell(title, sub, inner, kicker = '') {
+  return `<div class="wrap">${heroHtml(title, sub, kicker)}<div class="form"><div class="card">${inner}</div></div>
   <div class="foot">Elite Global School is run by V.M. Yoosuf Educational &amp; Charitable Trust.</div></div>`;
 }
 const pinField = (id, label) => `<label for="${id}">${label}</label>
@@ -151,7 +157,7 @@ const pinField = (id, label) => `<label for="${id}">${label}</label>
 
 function viewLogin() {
   const saved = localStorage.getItem('egs_mobile') || '';
-  render(loginShell('Welcome to <span>Elite Global</span>', 'Parents and staff: sign in with your mobile number and PIN.', `
+  render(loginShell('Welcome back', 'Parents and staff: sign in with your mobile number and PIN.', `
     <label for="m">Mobile number</label>
     <input id="m" type="tel" inputmode="numeric" maxlength="14" placeholder="98765 43210" value="${esc(saved)}" autocomplete="username">
     ${pinField('p', '4-digit PIN')}
@@ -250,7 +256,7 @@ async function viewSetup() {
 // ---------- shared pieces ----------
 function topBar(title, sub, switchLabel = '') {
   const sw = canSwitch() && switchLabel ? `<button id="sw">${esc(switchLabel)}</button>` : '';
-  return `<div class="top"><img class="mark" src="logo-mark.png" alt=""><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}<button id="out">Sign out</button></div>`;
+  return `<div class="top"><div class="in"><img class="mark" src="logo-mark.png" alt=""><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}<button id="out">Sign out</button></div></div>`;
 }
 function bindOut() {
   $('#out').onclick = () => { sessionStorage.removeItem('egs_mode'); signOut(auth); };
@@ -308,7 +314,7 @@ const ADMIN_TABS = [['enq', 'New enquiries'], ['students', 'Students'], ['add', 
 function viewAdmin() {
   document.body.dataset.view = 'staff';
   render(`<div class="wrap">${topBar('Admin', `Elite Global School · ${S.profile.staffRole || 'Administrator'}`, 'My children')}
-    <div class="tabs">${ADMIN_TABS.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="tabs"><div class="in">${ADMIN_TABS.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <div class="body" id="pane"></div></div>`, true);
   bindOut();
   $$('.tabs button').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); }));
@@ -548,41 +554,73 @@ function paneSettings() {
 // =====================================================================
 const COMMUNITIES = ['General', 'OBC', 'BC', 'MBC', 'SC', 'ST', 'Other'];
 const BLOOD = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Not known'];
-const DOCS = ["Child's birth certificate", "Child's Aadhaar card", "Father's and mother's Aadhaar card", 'Recent passport-size photo of the child', 'Transfer Certificate from the previous school (Std I and above)', 'Last report card or progress report', 'Community certificate (if applicable)', 'Address proof (EB bill or rental agreement)'];
+const DOCS = ["Child's birth certificate", "Child's Aadhaar card", "Father's and mother's Aadhaar card", 'Recent passport-size photo of the child', 'Transfer Certificate from the previous school (Grade 1 and above)', 'Last report card or progress report', 'Community certificate (if applicable)', 'Address proof (EB bill or rental agreement)'];
 const opt = (list, v) => list.map((o) => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('');
 const fld = (id, label, v = '', extra = '') => `<div><label for="${id}">${label}</label><input id="${id}" value="${esc(v)}" ${extra}></div>`;
 const sel = (id, label, list, v = '') => `<div><label for="${id}">${label}</label><select id="${id}"><option value="">Select</option>${opt(list, v)}</select></div>`;
 
 // ---------- public enquiry form (no login) ----------
+const seg = (name, opts, v = '') => `<div class="seg">${opts.map((o) => `<label><input type="radio" name="${name}" value="${esc(o)}" ${o === v ? 'checked' : ''}>${esc(o)}</label>`).join('')}</div>`;
+const radio = (name) => (document.querySelector(`input[name="${name}"]:checked`) || {}).value || '';
+const gradeOpts = (campus, v) => opt(GRADES_FOR[campus] || GRADES, v);
 function enqChild(i) {
-  return `<div class="kid" data-k="${i}"><b>Child ${i + 1}</b><div class="grid2">
+  return `<div class="kid" data-k="${i}"><b style="color:var(--navy)">Child ${i + 1}</b><div class="grid2">
     <div><label>Child's name</label><input data-f="name"></div>
+    <div><label>Gender</label><select data-f="gender"><option value="">Select</option><option>Male</option><option>Female</option></select></div>
     <div><label>Date of birth</label><input data-f="dob" type="date"></div>
-    <div><label>Class applying for (2027–28)</label><select data-f="grade">${opt(GRADES)}</select></div>
-    <div><label>Campus</label><select data-f="campus">${Object.entries(CAMPUSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+    <div><label>Campus</label><select data-f="campus" data-campus>${Object.entries(CAMPUSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
+    <div><label>Class for admission (2027–28)</label><select data-f="grade">${gradeOpts('SMART')}</select></div>
     <div><label>Current school (if any)</label><input data-f="currentSchool"></div>
   </div></div>`;
 }
+function bindCampusGrade(root = document) {
+  $$('[data-campus]', root).forEach((c) => (c.onchange = () => { const g = c.closest('.kid').querySelector('[data-f="grade"]'); g.innerHTML = gradeOpts(c.value, g.value); }));
+}
 function viewEnquiryForm() {
-  const done = (msg) => render(loginShell('Thank <span>you</span>', 'We have received your enquiry.', `<p>${msg}</p><p class="small muted">For questions: Smart Campus 96777 92342 · Star Campus 94980 70404</p>`));
-  render(loginShell('Admission <span>enquiry</span>', 'Admissions 2027–28 · Takes 2 minutes', `
-    <div class="grid2">${fld('pn', "Parent's name")}${fld('pm', 'WhatsApp number', '', 'type="tel" inputmode="numeric" maxlength="14"')}
-    ${fld('pe', 'Email (optional)', '', 'type="email"')}${fld('pa', 'Area / locality')}</div>
-    <div id="kids">${enqChild(0)}</div>
-    <button class="btn ghost small" id="more" style="margin-top:10px;align-self:flex-start">+ Add another child</button>
-    <label style="display:flex;gap:10px;align-items:flex-start;font-weight:500;margin-top:14px"><input id="ok" type="checkbox" style="width:20px;min-height:20px;margin-top:2px"> I agree to receive admission updates from Elite Global School on WhatsApp, SMS and email.</label>
-    <button class="btn block" id="go" style="margin-top:12px">Send enquiry</button><div class="err" id="err"></div>`));
+  const done = (msg) => render(loginShell('Thank <span>you</span>', 'We have received your enquiry.', `<p>${msg}</p><p class="small muted">Admissions: +91 94980 70404 · info@eliteglobalschools.com</p>`));
+  const sec = (n, t) => `<h2><span class="n">${n}</span>${t}</h2>`;
+  render(`<div class="wrap">${heroHtml('Admission enquiry', 'Tell us about your child and our admissions team will call you within one working day.', 'Admissions open · 2027–28', CAMPUS_CHIPS)}<div class="body">
+    <section class="card">${sec(1, 'About you')}
+      <label style="margin-top:0">You are the child's</label>${seg('relation', ['Father', 'Mother', 'Guardian'])}
+      <div class="grid2">${fld('pn', 'Your name')}${fld('pm', 'WhatsApp number', '', 'type="tel" inputmode="numeric" maxlength="14"')}
+      ${fld('p2', 'Other mobile number <span class="muted" style="font-weight:400">(optional)</span>', '', 'type="tel" inputmode="numeric" maxlength="14"')}${fld('pe', 'Email <span class="muted" style="font-weight:400">(optional)</span>', '', 'type="email"')}</div></section>
+    <section class="card">${sec(2, 'About your child')}
+      <div id="kids">${enqChild(0)}</div>
+      <button class="btn ghost small" id="more" style="margin-top:12px">+ Add another child applying</button>
+      <label>Brother or sister already studying with us?</label>${seg('sibling', ['Yes', 'No'], 'No')}</section>
+    <section class="card">${sec(3, 'School transport')}
+      <label style="margin-top:0">Do you need the school van or bus?</label>${seg('transport', ['Yes', 'No', 'Not sure'], 'Not sure')}
+      <div class="grid2">${fld('pa', 'Your area')}${sel('tt', 'Needed for', ['Morning and evening', 'Morning only', 'Evening only'])}</div>
+      <label for="ad">Home address <span class="muted" style="font-weight:400">(optional)</span></label><textarea id="ad"></textarea>
+      ${fld('lm', 'Nearby landmark <span class="muted" style="font-weight:400">(optional)</span>')}</section>
+    <section class="card">${sec(4, 'Your visit')}
+      <div class="grid2">${sel('src', 'How did you hear about us?', SOURCES)}${sel('vp', 'Best time to visit', ['Any day', 'Weekday morning', 'Weekday afternoon', 'Saturday'])}</div>
+      <div id="refBox" style="display:none">${fld('rb', 'Name of the parent who referred you <span class="muted" style="font-weight:400">(optional)</span>')}</div>
+      <label for="msg">Message or question <span class="muted" style="font-weight:400">(optional)</span></label><textarea id="msg"></textarea></section>
+    <section class="card"><label style="display:flex;gap:10px;align-items:flex-start;font-weight:500;margin:0"><input id="ok" type="checkbox" style="width:20px;height:20px;min-height:20px;margin-top:2px;flex-shrink:0"> I agree to receive admission updates from Elite Global School on WhatsApp, SMS and email.</label>
+      <button class="btn block" id="go" style="margin-top:14px">Send enquiry</button><div class="err" id="err"></div>
+      <p class="small muted" style="text-align:center;margin:6px 0 0">Admissions: +91 94980 70404 · info@eliteglobalschools.com</p></section>
+  </div><div class="foot">Elite Global School is run by V.M. Yoosuf Educational &amp; Charitable Trust.</div></div>`);
+  bindCampusGrade();
   let n = 1;
-  $('#more').onclick = () => { if (n < 5) $('#kids').insertAdjacentHTML('beforeend', enqChild(n++)); };
+  $('#more').onclick = () => { if (n < 5) { $('#kids').insertAdjacentHTML('beforeend', enqChild(n++)); bindCampusGrade(); } };
+  $('#src').onchange = () => { $('#refBox').style.display = /referral/i.test($('#src').value) ? 'block' : 'none'; };
   $('#go').onclick = () => busy($('#go'), async () => {
     const m = mobile10($('#pm').value), pn = $('#pn').value.trim();
-    const kids = $$('#kids .kid').map((k) => Object.fromEntries($$('[data-f]', k).map((i) => [i.dataset.f, i.value.trim()]))).filter((k) => k.name);
+    const kids = $$('#kids .kid').map((k) => Object.fromEntries($$('[data-f]', k).map((i) => [i.dataset.f, i.value.trim().slice(0, 80)]))).filter((k) => k.name);
     if (!pn || m.length !== 10) return ($('#err').textContent = 'Please enter your name and 10-digit WhatsApp number.');
     if (!kids.length) return ($('#err').textContent = "Please enter at least one child's name.");
+    if (radio('transport') === 'Yes' && !$('#pa').value.trim() && !$('#ad').value.trim()) return ($('#err').textContent = 'For transport, please give your area or address.');
     if (!$('#ok').checked) return ($('#err').textContent = 'Please tick the box to receive updates.');
+    const t = (id, max = 200) => ($('#' + id).value || '').trim().slice(0, max);
     try {
-      await setDoc(doc(collection(db, 'enquiries')), { parentName: pn.slice(0, 80), mobile: m, email: $('#pe').value.trim().slice(0, 100), area: $('#pa').value.trim().slice(0, 100), children: kids.slice(0, 5), source: params.get('src') || 'Online form', status: 'new', created: serverTimestamp() });
-      done(`Dear ${esc(pn)}, thank you. Our admissions team will contact you on WhatsApp shortly with a link to your parent account, where you can fill in the full application.`);
+      await setDoc(doc(collection(db, 'enquiries')), {
+        parentName: pn.slice(0, 80), relation: radio('relation'), mobile: m, phone2: mobile10($('#p2').value), email: t('pe', 100), children: kids.slice(0, 5),
+        sibling: radio('sibling'), transport: radio('transport'), transportType: t('tt', 40), area: t('pa', 100), address: t('ad', 300), landmark: t('lm', 100),
+        heardFrom: t('src', 60), referredBy: t('rb', 80), visitPref: t('vp', 40), message: t('msg', 500),
+        source: params.get('src') || 'Online form', status: 'new', created: serverTimestamp()
+      });
+      done(`Dear ${esc(pn)}, thank you. Our admissions team will call you within one working day, and send you a link on WhatsApp to your parent account where you can fill in the full application.`);
     } catch (e) { $('#err').textContent = niceError(e); }
   });
 }
@@ -602,7 +640,7 @@ async function paneEnquiries() {
   } catch (e) { $('#list').innerHTML = `<div class="err">${esc(niceError(e))}</div>`; return; }
   if (!rows.length) { $('#list').innerHTML = '<div class="muted">No new enquiries. Share the form link above.</div>'; return; }
   $('#list').innerHTML = rows.map((r) => `<div class="item" style="cursor:default"><div class="grow"><b>${esc(r.parentName)}</b> · ${esc(r.mobile)}${r.area ? ` · ${esc(r.area)}` : ''}
-    <div class="small muted">${(r.children || []).map((c) => `${esc(c.name)} (${esc(c.grade)}, ${c.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')} · ${esc(fmtDate(r.created))} · ${esc(r.source || '')}</div></div>
+    <div class="small muted">${(r.children || []).map((c) => `${esc(c.name)} (${esc(c.grade)}, ${c.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')} · ${esc(fmtDate(r.created))} · ${esc(r.heardFrom || r.source || '')}${r.transport === 'Yes' ? ' · Transport needed' : ''}${r.sibling === 'Yes' ? ' · Sibling in school' : ''}${r.message ? ` · “${esc(r.message)}”` : ''}</div></div>
     <button class="btn small" data-acc="${r.id}">Accept + login link</button><button class="btn ghost small" data-junk="${r.id}">Not genuine</button></div><div id="out-${r.id}"></div>`).join('');
   $$('[data-junk]').forEach((b) => (b.onclick = () => busy(b, async () => { await updateDoc(doc(db, 'enquiries', b.dataset.junk), { status: 'junk', handledBy: S.profile.name || '' }); paneEnquiries(); })));
   $$('[data-acc]').forEach((b) => (b.onclick = () => busy(b, async () => {
@@ -612,11 +650,11 @@ async function paneEnquiries() {
       const fam = await getDoc(famRef);
       const existing = (await getDocs(query(collection(db, 'students'), where('familyId', '==', r.mobile)))).docs.map((d) => (d.data().name || '').toLowerCase());
       const batch = writeBatch(db);
-      batch.set(famRef, { parentName: r.parentName, parentMobile: r.mobile, email: r.email || '', area: r.area || '', updated: serverTimestamp(), ...(fam.exists() ? {} : { created: serverTimestamp() }) }, { merge: true });
+      batch.set(famRef, { parentName: r.parentName, parentMobile: r.mobile, relation: r.relation || '', phone2: r.phone2 || '', email: r.email || '', area: r.area || '', address: r.address || '', landmark: r.landmark || '', transport: r.transport || '', transportType: r.transportType || '', updated: serverTimestamp(), ...(fam.exists() ? {} : { created: serverTimestamp() }) }, { merge: true });
       let added = 0;
       for (const c of r.children || []) {
         if (existing.includes((c.name || '').toLowerCase())) continue;
-        batch.set(doc(collection(db, 'students')), { ...c, familyId: r.mobile, parentName: r.parentName, parentMobile: r.mobile, status: 'Enquiry', source: r.source || 'Online form', enquiryId: r.id, created: serverTimestamp(), history: [historyEntry(`Enquiry received (${r.source || 'Online form'})`)] });
+        batch.set(doc(collection(db, 'students')), { ...c, familyId: r.mobile, parentName: r.parentName, parentMobile: r.mobile, status: 'Enquiry', source: r.heardFrom || r.source || 'Online form', referredBy: r.referredBy || '', visitPref: r.visitPref || '', enquiryNote: r.message || '', enquiryId: r.id, created: serverTimestamp(), history: [historyEntry(`Enquiry received (${r.source || 'Online form'})`)] });
         added++;
       }
       batch.update(doc(db, 'enquiries', r.id), { status: 'accepted', handledBy: S.profile.name || '', handledAt: serverTimestamp() });

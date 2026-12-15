@@ -70,7 +70,7 @@ service cloud.firestore {
 
     // Public online enquiry form: anyone can send one; only admins can read it
     match /enquiries/{id} {
-      allow create: if request.resource.data.keys().hasOnly(['parentName', 'mobile', 'email', 'area', 'children', 'source', 'status', 'created'])
+      allow create: if request.resource.data.keys().hasOnly(['parentName', 'relation', 'mobile', 'phone2', 'email', 'children', 'sibling', 'transport', 'transportType', 'area', 'address', 'landmark', 'heardFrom', 'referredBy', 'visitPref', 'message', 'source', 'status', 'created'])
         && request.resource.data.status == 'new'
         && request.resource.data.mobile is string && request.resource.data.mobile.size() == 10
         && request.resource.data.parentName is string && request.resource.data.parentName.size() > 0 && request.resource.data.parentName.size() <= 80
