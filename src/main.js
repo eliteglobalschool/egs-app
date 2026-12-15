@@ -123,14 +123,22 @@ onAuthStateChanged(auth, async (user) => {
     }
     S.profile = { id: user.uid, ...p.data() };
     await loadSettings();
-    if (S.profile.role === 'admin') return viewAdmin();
-    if (S.profile.role === 'teacher') return viewTeacher();
-    return viewParent();
+    return route();
   } catch (e) {
     render(`<div class="wrap"><div class="center"><p class="err">${esc(niceError(e))}</p><button class="btn ghost" id="out">Sign out</button></div></div>`);
     $('#out').onclick = () => signOut(auth);
   }
 });
+
+// Staff who are also parents use one login and switch between views.
+const isStaffRole = () => ['admin', 'teacher'].includes(S.profile?.role);
+const canSwitch = () => isStaffRole() && !!S.profile?.familyId;
+function route() {
+  const mode = sessionStorage.getItem('egs_mode');
+  if (isStaffRole() && !(canSwitch() && mode === 'parent')) return S.profile.role === 'admin' ? viewAdmin() : viewTeacher();
+  return viewParent();
+}
+function switchTo(mode) { sessionStorage.setItem('egs_mode', mode); route(); }
 
 // ---------- sign in ----------
 function loginShell(title, sub, inner) {
@@ -142,7 +150,7 @@ const pinField = (id, label) => `<label for="${id}">${label}</label>
 
 function viewLogin() {
   const saved = localStorage.getItem('egs_mobile') || '';
-  render(loginShell('Welcome, <span>parents</span>', 'Sign in to see your child’s school updates.', `
+  render(loginShell('Welcome to <span>Elite Global</span>', 'Parents and staff: sign in with your mobile number and PIN.', `
     <label for="m">Mobile number</label>
     <input id="m" type="tel" inputmode="numeric" maxlength="14" placeholder="98765 43210" value="${esc(saved)}" autocomplete="username">
     ${pinField('p', '4-digit PIN')}
@@ -239,10 +247,15 @@ async function viewSetup() {
 }
 
 // ---------- shared pieces ----------
-function topBar(title, sub) {
-  return `<div class="top"><img class="mark" src="logo-mark.png" alt=""><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div><button id="out">Sign out</button></div>`;
+function topBar(title, sub, switchLabel = '') {
+  const sw = canSwitch() && switchLabel ? `<button id="sw">${esc(switchLabel)}</button>` : '';
+  return `<div class="top"><img class="mark" src="logo-mark.png" alt=""><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}<button id="out">Sign out</button></div>`;
 }
-function bindOut() { $('#out').onclick = () => signOut(auth); }
+function bindOut() {
+  $('#out').onclick = () => { sessionStorage.removeItem('egs_mode'); signOut(auth); };
+  const sw = $('#sw');
+  if (sw) sw.onclick = () => switchTo(document.body.dataset.view === 'parent' ? 'staff' : 'parent');
+}
 function statusPill(s) {
   const st = s.status || 'Enquiry';
   if (st === 'Enrolment Confirmed') return `<span class="pill g">${esc(N('confirmed'))}</span>`;
@@ -263,7 +276,8 @@ function stepsHtml(s) {
 // ---------- parent ----------
 async function viewParent() {
   const p = S.profile;
-  render(`<div class="wrap">${topBar(`Hello, ${(p.name || '').split(' ')[0] || 'Parent'}`, 'Elite Global School')}<div class="body" id="kids"><div class="muted">Loading…</div></div></div>`);
+  document.body.dataset.view = 'parent';
+  render(`<div class="wrap">${topBar(`Hello, ${(p.name || '').split(' ')[0] || 'Parent'}`, 'Elite Global School', 'Staff view')}<div class="body" id="kids"><div class="muted">Loading…</div></div></div>`);
   bindOut();
   if (!p.familyId) { $('#kids').innerHTML = '<div class="card">Your children will appear here once the school links them to your account.</div>'; return; }
   try {
@@ -280,7 +294,8 @@ async function viewParent() {
 
 // ---------- teacher ----------
 function viewTeacher() {
-  render(`<div class="wrap">${topBar(`Hello, ${(S.profile.name || '').split(' ')[0]}`, 'Elite Global School · Teacher')}<div class="body">
+  document.body.dataset.view = 'staff';
+  render(`<div class="wrap">${topBar(`Hello, ${(S.profile.name || '').split(' ')[0]}`, 'Elite Global School · Teacher', 'My children')}<div class="body">
     <div class="card"><h2>Coming next</h2><p class="muted">Marking attendance, posting homework and your timetable will appear here in the next version.</p></div></div></div>`);
   bindOut();
 }
@@ -288,7 +303,8 @@ function viewTeacher() {
 // ---------- admin ----------
 const ADMIN_TABS = [['students', 'Students'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
 function viewAdmin() {
-  render(`<div class="wrap">${topBar('Admin', `Elite Global School · ${S.profile.staffRole || 'Administrator'}`)}
+  document.body.dataset.view = 'staff';
+  render(`<div class="wrap">${topBar('Admin', `Elite Global School · ${S.profile.staffRole || 'Administrator'}`, 'My children')}
     <div class="tabs">${ADMIN_TABS.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="body" id="pane"></div></div>`, true);
   bindOut();
@@ -386,6 +402,22 @@ async function giveAdmissionNumber(s) {
 async function makeInvite(inv, out) {
   const m = mobile10(inv.mobile);
   if (m.length !== 10) { out.innerHTML = '<p class="err">No valid mobile number for this person.</p>'; return; }
+  // Same person already has a login (for example a teacher who is also a parent): add to that login, no new link.
+  const existing = await getDocs(query(collection(db, 'users'), where('mobile', '==', m), limit(1)));
+  if (!existing.empty) {
+    const u = existing.docs[0], cur = u.data(), change = {};
+    if (inv.role === 'parent') change.familyId = inv.familyId;
+    else {
+      if (cur.role === 'parent' || (cur.role === 'teacher' && inv.role === 'admin')) change.role = inv.role;
+      if (inv.staffRole) change.staffRole = inv.staffRole;
+      if (inv.name && !cur.name) change.name = inv.name;
+    }
+    await updateDoc(doc(db, 'users', u.id), change);
+    const both = (inv.role === 'parent' && ['admin', 'teacher'].includes(cur.role)) || (inv.role !== 'parent' && !!cur.familyId);
+    const what = inv.role === 'parent' ? 'Their children are now linked to their existing login.' : 'Staff access added to their existing login.';
+    out.innerHTML = `<div class="note" style="margin-top:10px"><b>${esc(cur.name || m)} already has a login.</b> ${what} They use the same mobile number and PIN${both ? ', and switch between Staff view and My children at the top' : ''}.</div>`;
+    return;
+  }
   const tok = randomToken();
   await setDoc(doc(db, 'invites', tok), { ...inv, mobile: m, used: false, created: serverTimestamp(), by: S.profile.id });
   const link = appLink(`invite=${tok}`);
