@@ -587,12 +587,17 @@ function viewEnquiryForm() {
     <section class="card">${sec(2, 'About your child')}
       <div id="kids">${enqChild(0)}</div>
       <button class="btn ghost small" id="more" style="margin-top:12px">+ Add another child applying</button>
-      <label>Brother or sister already studying with us?</label>${seg('sibling', ['Yes', 'No'], 'No')}</section>
+      <label>Brother or sister already studying with us?</label>${seg('sibling', ['Yes', 'No'], 'No')}
+      <div id="sibBox" class="kid" style="display:none"><b style="color:var(--navy)">Brother or sister in our school</b>
+        <p class="small muted" style="margin:4px 0 0">Own brother or sister only (same parents), not cousins.</p>
+        <div class="grid2">${fld('sn', 'Their name')}${sel('sg', 'Class now', GRADES)}
+        <div><label for="sc">Campus</label><select id="sc">${Object.entries(CAMPUSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>${fld('sa', 'Admission number <span class="muted" style="font-weight:400">(if known)</span>')}</div>
+        <label style="display:flex;gap:10px;align-items:flex-start;font-weight:500"><input id="sown" type="checkbox" style="width:20px;height:20px;min-height:20px;margin-top:2px;flex-shrink:0"> I confirm this is the child's own brother or sister.</label></div></section>
     <section class="card">${sec(3, 'School transport')}
       <label style="margin-top:0">Do you need the school van or bus?</label>${seg('transport', ['Yes', 'No', 'Not sure'], 'Not sure')}
-      <div class="grid2">${fld('pa', 'Your area')}${sel('tt', 'Needed for', ['Morning and evening', 'Morning only', 'Evening only'])}</div>
-      <label for="ad">Home address <span class="muted" style="font-weight:400">(optional)</span></label><textarea id="ad"></textarea>
-      ${fld('lm', 'Nearby landmark <span class="muted" style="font-weight:400">(optional)</span>')}</section>
+      <div id="busBox" style="display:none"><div class="grid2">${fld('pa', 'Your area')}${sel('tt', 'Needed for', ['Morning and evening', 'Morning only', 'Evening only'])}</div>
+      ${fld('lm', 'Nearby landmark <span class="muted" style="font-weight:400">(optional)</span>')}
+      <p class="small muted" style="margin:8px 0 0">The full home address is asked in the application form later.</p></div></section>
     <section class="card">${sec(4, 'Your visit')}
       <div class="grid2">${sel('src', 'How did you hear about us?', SOURCES)}${sel('vp', 'Best time to visit', ['Any day', 'Weekday morning', 'Weekday afternoon', 'Saturday'])}</div>
       <div id="refBox" style="display:none">${fld('rb', 'Name of the parent who referred you <span class="muted" style="font-weight:400">(optional)</span>')}</div>
@@ -604,19 +609,24 @@ function viewEnquiryForm() {
   bindCampusGrade();
   let n = 1;
   $('#more').onclick = () => { if (n < 5) { $('#kids').insertAdjacentHTML('beforeend', enqChild(n++)); bindCampusGrade(); } };
+  $$('input[name="sibling"]').forEach((r) => (r.onchange = () => { $('#sibBox').style.display = radio('sibling') === 'Yes' ? 'block' : 'none'; }));
+  $$('input[name="transport"]').forEach((r) => (r.onchange = () => { $('#busBox').style.display = radio('transport') === 'Yes' ? 'block' : 'none'; }));
   $('#src').onchange = () => { $('#refBox').style.display = /referral/i.test($('#src').value) ? 'block' : 'none'; };
   $('#go').onclick = () => busy($('#go'), async () => {
     const m = mobile10($('#pm').value), pn = $('#pn').value.trim();
     const kids = $$('#kids .kid').map((k) => Object.fromEntries($$('[data-f]', k).map((i) => [i.dataset.f, i.value.trim().slice(0, 80)]))).filter((k) => k.name);
     if (!pn || m.length !== 10) return ($('#err').textContent = 'Please enter your name and 10-digit WhatsApp number.');
     if (!kids.length) return ($('#err').textContent = "Please enter at least one child's name.");
-    if (radio('transport') === 'Yes' && !$('#pa').value.trim() && !$('#ad').value.trim()) return ($('#err').textContent = 'For transport, please give your area or address.');
+    if (radio('transport') === 'Yes' && !$('#pa').value.trim()) return ($('#err').textContent = 'For school transport, please give your area.');
+    if (radio('sibling') === 'Yes' && (!$('#sn').value.trim() || !$('#sg').value)) return ($('#err').textContent = "Please give the brother or sister's name and class.");
+    if (radio('sibling') === 'Yes' && !$('#sown').checked) return ($('#err').textContent = 'Please confirm it is their own brother or sister.');
     if (!$('#ok').checked) return ($('#err').textContent = 'Please tick the box to receive updates.');
     const t = (id, max = 200) => ($('#' + id).value || '').trim().slice(0, max);
     try {
       await setDoc(doc(collection(db, 'enquiries')), {
         parentName: pn.slice(0, 80), relation: radio('relation'), mobile: m, phone2: mobile10($('#p2').value), email: t('pe', 100), children: kids.slice(0, 5),
-        sibling: radio('sibling'), transport: radio('transport'), transportType: t('tt', 40), area: t('pa', 100), address: t('ad', 300), landmark: t('lm', 100),
+        sibling: radio('sibling'), ...(radio('sibling') === 'Yes' ? { siblingName: t('sn', 80), siblingClass: t('sg', 20), siblingCampus: t('sc', 10), siblingAdmNo: t('sa', 20) } : {}),
+        transport: radio('transport'), ...(radio('transport') === 'Yes' ? { transportType: t('tt', 40), area: t('pa', 100), landmark: t('lm', 100) } : {}),
         heardFrom: t('src', 60), referredBy: t('rb', 80), visitPref: t('vp', 40), message: t('msg', 500),
         source: params.get('src') || 'Online form', status: 'new', created: serverTimestamp()
       });
@@ -640,7 +650,7 @@ async function paneEnquiries() {
   } catch (e) { $('#list').innerHTML = `<div class="err">${esc(niceError(e))}</div>`; return; }
   if (!rows.length) { $('#list').innerHTML = '<div class="muted">No new enquiries. Share the form link above.</div>'; return; }
   $('#list').innerHTML = rows.map((r) => `<div class="item" style="cursor:default"><div class="grow"><b>${esc(r.parentName)}</b> · ${esc(r.mobile)}${r.area ? ` · ${esc(r.area)}` : ''}
-    <div class="small muted">${(r.children || []).map((c) => `${esc(c.name)} (${esc(c.grade)}, ${c.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')} · ${esc(fmtDate(r.created))} · ${esc(r.heardFrom || r.source || '')}${r.transport === 'Yes' ? ' · Transport needed' : ''}${r.sibling === 'Yes' ? ' · Sibling in school' : ''}${r.message ? ` · “${esc(r.message)}”` : ''}</div></div>
+    <div class="small muted">${(r.children || []).map((c) => `${esc(c.name)} (${esc(c.grade)}, ${c.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')} · ${esc(fmtDate(r.created))} · ${esc(r.heardFrom || r.source || '')}${r.transport === 'Yes' ? ' · Transport needed' : ''}${r.sibling === 'Yes' ? ` · Sibling: ${esc(r.siblingName || '')} (${esc(r.siblingClass || '')}, ${r.siblingCampus === 'STAR' ? 'Star' : 'Smart'}${r.siblingAdmNo ? ', ' + esc(r.siblingAdmNo) : ''})` : ''}${r.message ? ` · “${esc(r.message)}”` : ''}</div></div>
     <button class="btn small" data-acc="${r.id}">Accept + login link</button><button class="btn ghost small" data-junk="${r.id}">Not genuine</button></div><div id="out-${r.id}"></div>`).join('');
   $$('[data-junk]').forEach((b) => (b.onclick = () => busy(b, async () => { await updateDoc(doc(db, 'enquiries', b.dataset.junk), { status: 'junk', handledBy: S.profile.name || '' }); paneEnquiries(); })));
   $$('[data-acc]').forEach((b) => (b.onclick = () => busy(b, async () => {
@@ -654,7 +664,7 @@ async function paneEnquiries() {
       let added = 0;
       for (const c of r.children || []) {
         if (existing.includes((c.name || '').toLowerCase())) continue;
-        batch.set(doc(collection(db, 'students')), { ...c, familyId: r.mobile, parentName: r.parentName, parentMobile: r.mobile, status: 'Enquiry', source: r.heardFrom || r.source || 'Online form', referredBy: r.referredBy || '', visitPref: r.visitPref || '', enquiryNote: r.message || '', enquiryId: r.id, created: serverTimestamp(), history: [historyEntry(`Enquiry received (${r.source || 'Online form'})`)] });
+        batch.set(doc(collection(db, 'students')), { ...c, familyId: r.mobile, parentName: r.parentName, parentMobile: r.mobile, status: 'Enquiry', source: r.heardFrom || r.source || 'Online form', referredBy: r.referredBy || '', siblingInSchool: r.sibling === 'Yes' ? `${r.siblingName || ''} (${r.siblingClass || ''}, ${r.siblingCampus === 'STAR' ? 'Star' : 'Smart'}${r.siblingAdmNo ? ', ' + r.siblingAdmNo : ''})` : '', visitPref: r.visitPref || '', enquiryNote: r.message || '', enquiryId: r.id, created: serverTimestamp(), history: [historyEntry(`Enquiry received (${r.source || 'Online form'})`)] });
         added++;
       }
       batch.update(doc(db, 'enquiries', r.id), { status: 'accepted', handledBy: S.profile.name || '', handledAt: serverTimestamp() });
