@@ -57,3 +57,6 @@ th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:12px 18px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;z-index:9}
 #toast.on{opacity:1}
 @media(max-width:520px){.grid2{grid-template-columns:1fr}}
+.brand{background:#fff;padding:18px 24px;display:flex;justify-content:center;border-bottom:1px solid var(--line)}
+.brand img{height:72px;width:auto;max-width:100%}
+.top .mark{width:44px;height:44px;object-fit:contain;background:#fff;border-radius:12px;padding:5px;flex-shrink:0}

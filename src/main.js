@@ -134,7 +134,7 @@ onAuthStateChanged(auth, async (user) => {
 
 // ---------- sign in ----------
 function loginShell(title, sub, inner) {
-  return `<div class="wrap"><div class="hero"><h1>${title}</h1><p>${sub}</p></div><div class="form">${inner}</div>
+  return `<div class="wrap"><div class="brand"><img src="logo-full.png" alt="Elite Global School"></div><div class="hero"><h1>${title}</h1><p>${sub}</p></div><div class="form">${inner}</div>
   <div class="foot">Elite Global School is run by V.M. Yoosuf Educational &amp; Charitable Trust.</div></div>`;
 }
 const pinField = (id, label) => `<label for="${id}">${label}</label>
@@ -240,7 +240,7 @@ async function viewSetup() {
 
 // ---------- shared pieces ----------
 function topBar(title, sub) {
-  return `<div class="top"><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div><button id="out">Sign out</button></div>`;
+  return `<div class="top"><img class="mark" src="logo-mark.png" alt=""><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div><button id="out">Sign out</button></div>`;
 }
 function bindOut() { $('#out').onclick = () => signOut(auth); }
 function statusPill(s) {
