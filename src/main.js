@@ -205,6 +205,7 @@ function heroHtml(title, sub, kicker = '', extra = '') {
 }
 function loginShell(title, sub, inner, kicker = '') {
   return `<div class="wrap">${heroHtml(title, sub, kicker)}<div class="form"><div class="card">${inner}</div></div>
+  ${isStandalone() ? '' : `<div class="foot"><button id="inst" class="linkbtn" style="${window.__inst || isIOS() ? '' : 'display:none'}">📲 Install the Elite Global app on this phone</button></div>`}
   <div class="foot">Elite Global School is run by V.M. Yoosuf Educational &amp; Charitable Trust.</div></div>`;
 }
 const pinField = (id, label) => `<label for="${id}">${label}</label>
@@ -311,9 +312,28 @@ async function viewSetup() {
 }
 
 // ---------- shared pieces ----------
+// "Install app": Android / Chrome / Edge get the real install prompt; iPhone gets the Add to Home Screen steps
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function installBtn() {
+  if (isStandalone()) return '';
+  return `<button id="inst" title="Install the app" style="${window.__inst || isIOS() ? '' : 'display:none'}">Install app</button>`;
+}
+function bindInstall() { /* handled by one click listener for every page */ }
+document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('#inst'); if (b) { ev.preventDefault(); doInstall(b); } });
+async function doInstall(b) {
+  {
+    if (window.__inst) { window.__inst.prompt(); const r = await window.__inst.userChoice.catch(() => ({})); if (r.outcome === 'accepted') b.remove(); window.__inst = null; return; }
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = `<div class="mbox"><h2 style="margin:0 0 8px">Install on your iPhone</h2><ol style="margin:0 0 12px;padding-left:20px;line-height:1.7">
+      <li>Open this page in <b>Safari</b>.</li><li>Tap the <b>Share</b> button at the bottom (the square with an arrow pointing up).</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>
+      <p class="small muted" style="margin:0 0 12px">The Elite Global icon appears on your home screen and opens like an app.</p><button class="btn block" id="mclose">OK</button></div>`;
+    document.body.appendChild(m); m.querySelector('#mclose').onclick = () => m.remove();
+  }
+}
 function topBar(title, sub, switchLabel = '') {
   const sw = canSwitch() && switchLabel ? `<button id="sw">${esc(switchLabel)}</button>` : '';
-  return `<div class="top"><div class="in"><a href="#" id="home" class="homelink" title="Home"><img class="mark" src="logo-mark.png" alt="Home"></a><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}<button id="rf" title="Refresh" aria-label="Refresh">↻</button><button id="out">Sign out</button></div></div>`;
+  return `<div class="top"><div class="in"><a href="#" id="home" class="homelink" title="Home"><img class="mark" src="logo-mark.png" alt="Home"></a><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}${installBtn()}<button id="rf" title="Refresh" aria-label="Refresh">↻</button><button id="out">Sign out</button></div></div>`;
 }
 function bindOut() {
   $('#out').onclick = () => { sessionStorage.removeItem('egs_mode'); signOut(auth); };
@@ -322,6 +342,7 @@ function bindOut() {
   // keep the step bar of the form just under the fixed header
   const top = $('.top'); if (top) document.documentElement.style.setProperty('--toph', top.offsetHeight + 'px');
   const tb = $('.tabs'); document.documentElement.style.setProperty('--tabsh', (tb ? tb.offsetHeight : 0) + 'px');
+  bindInstall();
   const sw = $('#sw');
   if (sw) sw.onclick = () => switchTo(document.body.dataset.view === 'parent' ? 'staff' : 'parent');
 }
@@ -2256,3 +2277,6 @@ function bindAdminApp(s) {
 }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__inst = e; $$('#inst').forEach((b) => (b.style.display = '')); });
+window.addEventListener('appinstalled', () => { window.__inst = null; $$('#inst').forEach((b) => b.remove()); toast('Installed. Open "Elite Global" from your home screen.'); });
+window.addEventListener('offline', () => toast('You are offline. Changes need the internet.'));
