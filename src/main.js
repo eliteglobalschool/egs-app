@@ -7,7 +7,8 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore, doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where, orderBy,
-  writeBatch, runTransaction, serverTimestamp, arrayUnion, limit
+  writeBatch, runTransaction, serverTimestamp, arrayUnion, limit,
+  deleteDoc,
 } from 'firebase/firestore';
 import { firebaseConfig } from './config.js';
 import qrcode from 'qrcode-generator';
@@ -355,9 +356,10 @@ async function studentDetail(s) {
   const st = s.status || 'Enquiry';
   pane.innerHTML = `<div><button class="btn ghost small" id="back">← All students</button></div>
   <div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(s.name)}</h2><div class="muted">${esc(s.grade)} · ${esc(CAMPUSES[s.campus])}${s.dob ? ` · Born ${esc(s.dob)}` : ''}</div></div>${statusPill(s)}</div>
-  <p style="margin:10px 0 0">Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
+  <p style="margin:10px 0 0">Application SL. No.: <b>${esc(s.appSlNo || (s.appFee ? '–' : 'After ₹500 is paid'))}</b> · Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
   <div class="row" style="margin-top:12px" id="acts">
     ${['Admission Offered', 'Enrolment Confirmed'].includes(st) ? '<button class="btn ghost small" data-w="withdraw">Mark withdrawn</button>' : ''}
+    ${S.profile.role === 'admin' && !s.admissionNo ? '<button class="btn ghost small" id="delstu" style="color:#B3261E;border-color:#B3261E">Delete (test / duplicate)</button>' : ''}
   </div></div>
   <div class="card"><h2>Family</h2><p style="margin:0"><b>${esc(fam.parentName || s.parentName || '')}</b> · ${esc(fam.parentMobile || s.parentMobile || '')}${fam.area ? ` · ${esc(fam.area)}` : ''}</p>
   ${sibs.length ? `<p class="muted small">Brothers and sisters: ${sibs.map((x) => `${esc(x.name)} (${esc(x.grade)}, ${x.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')}</p>` : ''}
@@ -370,6 +372,10 @@ async function studentDetail(s) {
   $('#inv').onclick = () => busy($('#inv'), () => makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: fam.parentMobile || s.parentMobile, familyId: s.familyId }, $('#invout'), [s.name, ...sibs.map((x) => x.name)].join(' & ')));
   const reload = async () => { const fresh = await getDoc(doc(db, 'students', s.id)); studentDetail({ id: s.id, ...fresh.data() }); };
   bindOfficeSteps(s, reload);
+  if ($('#delstu')) $('#delstu').onclick = () => busy($('#delstu'), async () => {
+    if (!confirm(`Delete ${s.name} permanently? Use this only for test or duplicate records. It cannot be undone.`)) return;
+    try { await deleteDoc(doc(db, 'students', s.id)); toast('Deleted.'); paneStudents(); } catch (e) { toast(niceError(e)); }
+  });
   $$('#acts [data-w]').forEach((b) => (b.onclick = () => busy(b, async () => {
     try { if (!confirm('Mark this child as withdrawn? The admission number will not be reused.')) return; await setStatus(s, 'Withdrawn'); await reload(); } catch (e) { toast(niceError(e)); }
   })));
@@ -384,6 +390,21 @@ async function setStatus(s, status) {
 }
 
 // Unique admission number: per campus, per year; checked against every number ever saved (old and new).
+// Application serial number (SL. No.): per campus, per year, e.g. SMT/27/0001 – given when the ₹500 is received
+async function giveAppSlNo(s) {
+  if (s.appSlNo) return s.appSlNo;
+  const camp = (s.application || {}).campus || s.campus || 'SMART', year = String(S.admission.year), fmt = S.admission[camp] || { prefix: camp === 'STAR' ? 'STR' : 'SMT' };
+  const ref = doc(db, 'counters', `app-${camp}-${year}`);
+  return runTransaction(db, async (tx) => {
+    const st = await tx.get(doc(db, 'students', s.id));
+    if (st.data().appSlNo) return st.data().appSlNo;
+    const c = await tx.get(ref), n = c.exists() ? c.data().n || 0 : 0;
+    const no = `${fmt.prefix}/${year}/${String(n + 1).padStart(4, '0')}`;
+    tx.set(ref, { n: n + 1 }, { merge: true });
+    tx.update(doc(db, 'students', s.id), { appSlNo: no });
+    return no;
+  });
+}
 async function giveAdmissionNumber(s) {
   if (s.admissionNo) return s.admissionNo;
   const fmt = S.admission[s.campus];
@@ -1483,7 +1504,7 @@ function applicationHtml(s, a, opts = {}) {
     <div class="head"><img src="${location.origin}${location.pathname.replace(/[^/]*$/, '')}logo-full.png" alt="Elite Global School">
       <div><div class="sn">${H.name}</div><div>${esc(H.sub())}</div><div>(Managed by V.M. YOOSUF EDUCATIONAL &amp; CHARITABLE TRUST)</div>
       <div>${esc(H.addr)}</div><div>Ph. : ${H.ph}, Email ID : info@eliteglobalschools.com, www.eliteglobalschools.com</div></div></div>
-    <div class="tline"><span>SL. No. ${esc(opts.slNo || '')}</span><span class="tt">APPLICATION FORM 2027–28</span><span>Admission No. <b>${esc(s.admissionNo || '')}</b></span></div>
+    <div class="tline"><span>SL. No. <b>${esc(s.appSlNo || opts.slNo || '')}</b></span><span class="tt">APPLICATION FORM 2027–28</span><span>Admission No. <b>${esc(s.admissionNo || '')}</b></span></div>
     <div class="photo">${photoBox}</div>
     <table class="ft">
       ${row('1.', 'Name of the Student (Block Letters)<br><small>(as per Aadhaar)</small>', `<b>${v((a.childName || s.name || '').toUpperCase())}</b>`)}
@@ -1612,6 +1633,7 @@ function bindAdminApp(s) {
       const ch = { appFee: fee, updated: serverTimestamp(), history: arrayUnion(historyEntry(`${N('appFee')} ₹500 received (${fee.mode}${fee.ref ? ', ' + fee.ref : ''})`)) };
       if (s.status === 'Enquiry') ch.status = 'Application submitted';
       await updateDoc(doc(db, 'students', s.id), ch);
+      try { await giveAppSlNo(s); } catch (e) { console.warn('SL. No.: ' + e.message); }
       toast('Payment recorded.'); notifyWA('paid', { studentId: s.id, kind: 'app' });
       const fresh = await getDoc(doc(db, 'students', s.id));
       studentDetail({ id: s.id, ...fresh.data() });

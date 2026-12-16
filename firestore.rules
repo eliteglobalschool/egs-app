@@ -50,7 +50,11 @@ service cloud.firestore {
     match /settings/{id} { allow read: if signedIn(); allow write: if isAdmin()
       || (id in ['names', 'admission'] && !exists(/databases/$(db)/documents/config/setup)
           && existsAfter(/databases/$(db)/documents/config/setup)); }
-    match /counters/{id} { allow read, write: if isAdmin(); }
+    match /counters/{id} {
+      allow read, write: if isAdmin();
+      // application serial numbers can also be given by the Apps Script server login after an online payment
+      allow read, write: if isBackup() && id.matches('app-.*');
+    }
     // How many families booked each Interaction Slot (parents can only add or remove one)
     match /slotCounts/{id} {
       allow read: if signedIn();
@@ -76,7 +80,7 @@ service cloud.firestore {
       // Parents may: fill in the application (until documents are verified), report a UPI payment, and book their Interaction Slot
       // The Apps Script server login records online (Cashfree) payments, after checking them with Cashfree
       allow update: if isBackup() && request.resource.data.diff(resource.data).affectedKeys()
-        .hasOnly(['appFee', 'advanceFee', 'payments', 'status', 'history', 'appSubmitted', 'appSubmittedAt'])
+        .hasOnly(['appFee', 'advanceFee', 'payments', 'status', 'history', 'appSubmitted', 'appSubmittedAt', 'appSlNo'])
         && request.resource.data.status in ['Enquiry', 'Application submitted', 'Documents verified', 'Slot booked', 'Interaction done', 'Parents Meeting done', 'Admission Offered'];
       allow update: if isAdmin() || (signedIn() && myFamily() == resource.data.familyId && (
         // the form: editable until submitted; after that locked (only documents can be re-uploaded) unless the office unlocks it
