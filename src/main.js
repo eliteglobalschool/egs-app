@@ -153,7 +153,7 @@ function switchTo(mode) { sessionStorage.setItem('egs_mode', mode); route(); }
 // ---------- sign in ----------
 const CAMPUS_CHIPS = `<div class="campuses"><a class="campus" href="https://www.google.com/maps/search/?api=1&query=Elite+Global+School+Kosappur+Madhavaram+Chennai+600060" target="_blank" rel="noopener"><b>Smart Campus</b><span>Madhavaram</span><em>Pre-KG to Grade 9</em><i>📍 See location on map</i></a><a class="campus" href="https://www.google.com/maps/search/?api=1&query=Elite+Global+Nursery+and+Primary+School+Kumaraswamy+Nagar+Villivakkam+Chennai+600049" target="_blank" rel="noopener"><b>Star Campus</b><span>Villivakkam</span><em>Pre-KG to Grade 5</em><i>📍 See location on map</i></a></div>`;
 function heroHtml(title, sub, kicker = '', extra = '') {
-  return `<div class="hero"><div class="in"><span class="logo"><img src="logo-full.png" alt="Elite Global School"></span>${kicker ? `<span class="kicker">${kicker}</span>` : '<div style="height:16px"></div>'}<h1>${title}</h1><p>${sub}</p>${extra}</div></div>`;
+  return `<div class="hero"><div class="in"><span class="logo"><img src="logo-full.png" alt="Elite Global School" width="110" height="64"></span>${kicker ? `<span class="kicker">${kicker}</span>` : '<div style="height:16px"></div>'}<h1>${title}</h1><p>${sub}</p>${extra}</div></div>`;
 }
 function loginShell(title, sub, inner, kicker = '') {
   return `<div class="wrap">${heroHtml(title, sub, kicker)}<div class="form"><div class="card">${inner}</div></div>
@@ -1524,16 +1524,16 @@ const APPDOC_CSS = `
 .appdoc .off{border:1px solid #111;margin-top:12px;font-family:Arial,sans-serif;font-size:12px}.appdoc .oh{text-align:center;font-weight:700;border-bottom:1px solid #111;padding:3px}
 .appdoc .og{display:grid;grid-template-columns:1fr 1fr}.appdoc .og>div{padding:8px 10px;line-height:1.9}.appdoc .og>div+div{border-left:1px solid #111}.appdoc .sig{text-align:right;margin-top:14px}
 .appdoc .paid{margin-top:10px;font-family:Arial,sans-serif;font-size:11.5px;color:#444}
-@media(max-width:640px){.appdoc .sheet{padding:16px 14px}.appdoc .photo{position:static;margin:0 0 8px auto}.appdoc .ft tr:nth-child(-n+3) .vl{padding-right:3px}.appdoc .lb{width:42%}.appdoc .dg,.appdoc .og{grid-template-columns:1fr}.appdoc .og>div+div{border-left:0;border-top:1px solid #111}.appdoc .sn{font-size:17px}}
-@media print{body{background:#fff}.appdoc .sheet{border:0;margin:0;padding:10mm 12mm;page-break-after:always;max-width:none}}
+@media screen and (max-width:640px){.appdoc .sheet{padding:16px 14px}.appdoc .photo{position:static;margin:0 0 8px auto}.appdoc .ft tr:nth-child(-n+3) .vl{padding-right:3px}.appdoc .lb{width:42%}.appdoc .dg,.appdoc .og{grid-template-columns:1fr}.appdoc .og>div+div{border-left:0;border-top:1px solid #111}.appdoc .sn{font-size:17px}}
+@media print{body{background:#fff}.appdoc{font-size:12px}.appdoc .sheet{border:0;margin:0;padding:0;width:auto;max-width:none;break-after:page;page-break-after:always}.appdoc .sheet:last-child{break-after:auto;page-break-after:auto}.appdoc .photo{right:0;top:150px}.appdoc .ft td{padding:3px 3px}.appdoc .head img{width:110px!important;height:auto!important;max-height:64px!important}}
 `;
 // Opens the filled form in a new window, ready to print or "Save as PDF"
 function downloadApplication(s, a) {
   const w = window.open('', '_blank');
   if (!w) return toast('Please allow pop-ups for this site to download.');
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Application – ${esc((a || {}).childName || s.name)}</title>
-    <style>body{margin:0;background:#eef1f7;padding:16px}@page{size:A4;margin:0}${APPDOC_CSS}.bar{max-width:794px;margin:0 auto 12px;font-family:Arial,sans-serif;display:flex;gap:10px;align-items:center}.bar button{background:#24336A;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:14px;cursor:pointer}@media print{.bar{display:none}body{padding:0}}</style></head>
-    <body><div class="bar"><button onclick="window.print()">Download / Print (choose "Save as PDF")</button></div>${applicationHtml(s, a)}<script>setTimeout(function(){window.print()},500)<\/script></body></html>`);
+    <style>body{margin:0;background:#eef1f7;padding:16px}@page{size:A4;margin:12mm 14mm}${APPDOC_CSS}.bar{max-width:794px;margin:0 auto 12px;font-family:Arial,sans-serif;display:flex;gap:10px;align-items:center}.bar button{background:#24336A;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:14px;cursor:pointer}@media print{.bar{display:none}body{padding:0}}</style></head>
+    <body><div class="bar"><button onclick="window.print()">Download / Print (choose "Save as PDF")</button></div>${applicationHtml(s, a)}<script>window.addEventListener('load',function(){setTimeout(function(){window.print()},300)})<\/script></body></html>`);
   w.document.close();
 }
 
