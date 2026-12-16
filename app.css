@@ -258,3 +258,6 @@ table.stu tr[data-id]:hover td{background:#F6F7FB}
 }
 .ref{display:inline-block;font-size:11.5px;font-weight:700;color:#24336A;background:#EEF0F6;border-radius:6px;padding:1px 6px;margin-right:4px;letter-spacing:.2px}
 .nowrap{white-space:nowrap}
+.pushbar{max-width:1060px;margin:10px auto 0;width:calc(100% - 24px);box-sizing:border-box;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#FFF7EA;border:1px solid #EBAD65;border-radius:12px;padding:8px 12px;font-size:14px}
+.pushbar span{flex:1 1 260px}
+.linkbtn{background:none;border:0;color:var(--navy,#24336A);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline}

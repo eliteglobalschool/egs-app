@@ -11,6 +11,7 @@ import {
   deleteDoc,
 } from 'firebase/firestore';
 import { firebaseConfig } from './config.js';
+import { getMessaging, getToken, isSupported as fcmSupported, onMessage } from 'firebase/messaging';
 import qrcode from 'qrcode-generator';
 
 const fb = initializeApp(firebaseConfig);
@@ -312,6 +313,39 @@ async function viewSetup() {
 }
 
 // ---------- shared pieces ----------
+// ---------- App notifications (Firebase Cloud Messaging) ----------
+const VAPID = 'BCGw6g9Qx0kNCtq2qdCpWms_jtCdRGuMTpB2W82aV2gSGu2u0PSSscmQKS551wtGQ_XQCMUSVxWlaTCPgP4EHj8';
+async function pushState() {
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) return isIOS() && !isStandalone() ? 'ios-install' : 'no';
+  if (!(await fcmSupported().catch(() => false))) return isIOS() && !isStandalone() ? 'ios-install' : 'no';
+  return Notification.permission; // 'granted' | 'denied' | 'default'
+}
+async function enablePush(silent) {
+  try {
+    if (Notification.permission !== 'granted') { const p = await Notification.requestPermission(); if (p !== 'granted') { if (!silent) toast('Notifications were not allowed. You can allow them in your browser settings.'); return false; } }
+    const reg = await navigator.serviceWorker.ready;
+    const token = await getToken(getMessaging(fb), { vapidKey: VAPID, serviceWorkerRegistration: reg });
+    if (!token) return false;
+    if ((S.profile.fcm || []).includes(token)) return true;
+    const list = [...(S.profile.fcm || []).filter((t) => t !== token).slice(-4), token];   // up to 5 phones / computers per person
+    await updateDoc(doc(db, 'users', auth.currentUser.uid), { fcm: list, fcmAt: serverTimestamp() });
+    S.profile.fcm = list;
+    if (!silent) toast('Notifications are on for this phone.');
+    return true;
+  } catch (e) { if (!silent) toast('Could not turn on notifications: ' + (e.message || e)); return false; }
+}
+// Small bar under the header: "Turn on notifications"
+async function pushBar() {
+  const box = $('#pushbar'); if (!box || !auth.currentUser || !S.profile) return;
+  const st = await pushState();
+  if (st === 'granted') { enablePush(true); box.innerHTML = ''; return; }   // keep this phone's token fresh
+  if (st === 'no' || st === 'denied' || localStorage.getItem('egs_pushno') === '1') { box.innerHTML = ''; return; }
+  const ios = st === 'ios-install';
+  box.innerHTML = `<div class="pushbar"><span>🔔 ${ios ? 'To get school notifications on your iPhone, first <b>install the app</b> (Share → Add to Home Screen), then open it from the home screen.' : 'Get a notification on this phone for payments, slots, admission news' + (myRole() === 'parent' ? '' : ' and new enquiries') + '.'}</span>
+    ${ios ? '<button class="btn small" id="inst">How to install</button>' : '<button class="btn small" id="pushon">Turn on notifications</button>'}<button class="linkbtn small" id="pushno">Not now</button></div>`;
+  const on = $('#pushon'); if (on) on.onclick = () => busy(on, async () => { if (await enablePush(false)) box.innerHTML = ''; });
+  $('#pushno').onclick = () => { localStorage.setItem('egs_pushno', '1'); box.innerHTML = ''; };
+}
 // "Install app": Android / Chrome / Edge get the real install prompt; iPhone gets the Add to Home Screen steps
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -333,7 +367,7 @@ async function doInstall(b) {
 }
 function topBar(title, sub, switchLabel = '') {
   const sw = canSwitch() && switchLabel ? `<button id="sw">${esc(switchLabel)}</button>` : '';
-  return `<div class="top"><div class="in"><a href="#" id="home" class="homelink" title="Home"><img class="mark" src="logo-mark.png" alt="Home"></a><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}${installBtn()}<button id="rf" title="Refresh" aria-label="Refresh">↻</button><button id="out">Sign out</button></div></div>`;
+  return `<div class="top"><div class="in"><a href="#" id="home" class="homelink" title="Home"><img class="mark" src="logo-mark.png" alt="Home"></a><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}${installBtn()}<button id="rf" title="Refresh" aria-label="Refresh">↻</button><button id="out">Sign out</button></div></div><div id="pushbar"></div>`;
 }
 function bindOut() {
   $('#out').onclick = () => { sessionStorage.removeItem('egs_mode'); signOut(auth); };
@@ -343,6 +377,8 @@ function bindOut() {
   const top = $('.top'); if (top) document.documentElement.style.setProperty('--toph', top.offsetHeight + 'px');
   const tb = $('.tabs'); document.documentElement.style.setProperty('--tabsh', (tb ? tb.offsetHeight : 0) + 'px');
   bindInstall();
+  pushBar();
+  try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch (e) {}
   const sw = $('#sw');
   if (sw) sw.onclick = () => switchTo(document.body.dataset.view === 'parent' ? 'staff' : 'parent');
 }
@@ -2325,4 +2361,5 @@ function bindAdminApp(s) {
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__inst = e; $$('#inst').forEach((b) => (b.style.display = '')); });
 window.addEventListener('appinstalled', () => { window.__inst = null; $$('#inst').forEach((b) => b.remove()); toast('Installed. Open "Elite Global" from your home screen.'); });
+try { fcmSupported().then((ok) => ok && onMessage(getMessaging(fb), (m) => { const d = m.data || {}; toast(`${d.title || 'Elite Global School'}: ${d.body || ''}`); })).catch(() => {}); } catch (e) {}
 window.addEventListener('offline', () => toast('You are offline. Changes need the internet.'));
