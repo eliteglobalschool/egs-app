@@ -362,7 +362,7 @@ async function studentDetail(s) {
   <div class="card"><h2>History</h2><div class="scroll"><table><tr><th>Date</th><th>What happened</th><th>By</th></tr>${hist || '<tr><td colspan="3" class="muted">No history yet.</td></tr>'}</table></div></div>`;
   $('#back').onclick = () => paneStudents();
   bindAdminApp(s);
-  $('#inv').onclick = () => busy($('#inv'), () => makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: fam.parentMobile || s.parentMobile, familyId: s.familyId }, $('#invout')));
+  $('#inv').onclick = () => busy($('#inv'), () => makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: fam.parentMobile || s.parentMobile, familyId: s.familyId }, $('#invout'), [s.name, ...sibs.map((x) => x.name)].join(' & ')));
   const reload = async () => { const fresh = await getDoc(doc(db, 'students', s.id)); studentDetail({ id: s.id, ...fresh.data() }); };
   bindOfficeSteps(s, reload);
   $$('#acts [data-w]').forEach((b) => (b.onclick = () => busy(b, async () => {
@@ -404,7 +404,7 @@ async function giveAdmissionNumber(s) {
   });
 }
 
-async function makeInvite(inv, out) {
+async function makeInvite(inv, out, children = '') {
   const m = mobile10(inv.mobile);
   if (m.length !== 10) { out.innerHTML = '<p class="err">No valid mobile number for this person.</p>'; return; }
   // Same person already has a login (for example a teacher who is also a parent): add to that login, no new link.
@@ -426,6 +426,7 @@ async function makeInvite(inv, out) {
   const tok = randomToken();
   await setDoc(doc(db, 'invites', tok), { ...inv, mobile: m, used: false, created: serverTimestamp(), by: S.profile.id });
   const link = appLink(`invite=${tok}`);
+  if (inv.role === 'parent') notifyWA('invite', { invite: tok, children });
   const msg = `Dear ${inv.name || 'Parent'},\n\nWelcome to the Elite Global School app. Please tap the link below to set your 4-digit PIN. Your mobile number is your login ID.\n\n${link}\n\nPlease do not share this link.\n\n— Elite Global School`;
   out.innerHTML = `<div class="note" style="margin-top:10px"><b>Login link ready.</b> Send it to ${esc(m)} only.<div class="row" style="margin-top:8px">
     <a class="btn small" target="_blank" rel="noopener" href="https://wa.me/91${m}?text=${encodeURIComponent(msg)}">Send on WhatsApp</a>
@@ -537,6 +538,7 @@ function paneSettings() {
     <button class="btn" id="su" style="margin-top:12px">Save upload address</button></div>
     <div class="card"><h2>Online payment (Cashfree)</h2><p class="muted small" style="margin:0">When on, parents pay by UPI, card or net banking on Cashfree's secure page, and the payment is recorded automatically. Needs the Apps Script address above and the Cashfree keys in Script Properties.</p>
     <label class="chk" style="margin-top:10px"><input type="checkbox" id="cfon" ${S.app.cashfree ? 'checked' : ''}> Use Cashfree for parent payments</label>
+    <label class="chk"><input type="checkbox" id="waon" ${S.app.waAuto !== false ? 'checked' : ''}> Send WhatsApp messages automatically (login link, payment receipt, slot, admission offer)</label>
     <div class="grid2"><div><label for="mp">Minimum part payment (₹)</label><input id="mp" inputmode="numeric" value="${esc(String(S.app.minPart || 20000))}"></div></div>
     <button class="btn" id="scf" style="margin-top:12px">Save</button></div>
     <div class="card"><h2>₹500 payment by UPI (backup)</h2><p class="muted small" style="margin:0">Until Cashfree is approved, parents pay the ${esc(N('appFee'))} by UPI at the end of the form and type the 12-digit reference (UTR). Leave empty to show "pay at the campus office".</p>
@@ -560,7 +562,7 @@ function paneSettings() {
     try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, uploadUrl: u }); S.app.uploadUrl = u; toast('Saved.'); } catch (e) { toast(niceError(e)); }
   });
   $('#scf').onclick = () => busy($('#scf'), async () => {
-    const v = { cashfree: $('#cfon').checked, minPart: Number($('#mp').value.replace(/\D/g, '')) || 20000 };
+    const v = { waAuto: $('#waon').checked, cashfree: $('#cfon').checked, minPart: Number($('#mp').value.replace(/\D/g, '')) || 20000 };
     if (v.cashfree && !S.app.uploadUrl) return toast('First save the Apps Script address.');
     try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, ...v }); Object.assign(S.app, v); toast('Saved.'); } catch (e) { toast(niceError(e)); }
   });
@@ -713,7 +715,7 @@ async function paneEnquiries() {
       batch.update(doc(db, 'enquiries', r.id), { status: 'accepted', handledBy: S.profile.name || '', handledAt: serverTimestamp() });
       await batch.commit();
       toast(`${added} child${added === 1 ? '' : 'ren'} added.`);
-      await makeInvite({ role: 'parent', name: r.parentName, mobile: r.mobile, familyId: r.mobile }, $(`#out-${r.id}`));
+      await makeInvite({ role: 'parent', name: r.parentName, mobile: r.mobile, familyId: r.mobile }, $(`#out-${r.id}`), (r.children || []).map((c) => c.name).filter(Boolean).join(' & '));
       b.closest('.item').style.opacity = '.5';
     } catch (e) { toast(niceError(e)); }
   })));
@@ -840,6 +842,11 @@ async function callScript(body) {
   try { out = await res.json(); } catch (e) { throw new Error('The school server did not answer. Please try again.'); }
   if (!out.ok) throw new Error(out.error || 'Something went wrong. Please try again.');
   return out;
+}
+// Automatic WhatsApp (Gallabox, via Apps Script). Never blocks the screen; quietly does nothing if not set up.
+function notifyWA(event, extra = {}) {
+  if (!S.app.uploadUrl || S.app.waAuto === false) return;
+  callScript({ action: 'wa', event, ...extra }).then((r) => { if (r.sent) toast('WhatsApp message sent to the parent.'); else if (r.reason && /approved|Gallabox/.test(r.reason)) console.warn('WhatsApp not sent: ' + r.reason); }).catch((e) => console.warn('WhatsApp: ' + e.message));
 }
 const cfOn = () => !!(S.app.cashfree && S.app.uploadUrl);
 function loadCashfree() {
@@ -1327,7 +1334,7 @@ async function viewSlots(k) {
         if (old && old.exists()) tx.set(oldRef, { n: Math.max(0, (old.data().n || 1) - 1) }, { merge: true });
         tx.update(doc(db, 'students', k.id), { slot: { id, date: x.date, time: x.time }, slotChanges: k.slot ? (k.slotChanges || 0) + 1 : 0, status: 'Slot booked', appUpdated: serverTimestamp() });
       });
-      toast('Slot booked.'); viewParent();
+      toast('Slot booked.'); notifyWA('slot', { studentId: k.id }); viewParent();
     } catch (e) { $('#err').textContent = e.message || niceError(e); }
   });
 }
@@ -1370,6 +1377,7 @@ async function bindOfficeSteps(s, reload) {
     const by = S.profile.name || S.profile.mobile, at = new Date().toISOString();
     if (key === 'adv') await updateDoc(doc(db, 'students', s.id), { advanceFee: { amount: FEE.advance, mode, ref, at, by }, history: arrayUnion(historyEntry(`${N('advanceFee')} ₹10,000 received (${mode}${ref ? ', ' + ref : ''})`)) });
     else { const amt = Number($('#a_bal').value.replace(/\D/g, '')); if (!amt) throw new Error('Enter the amount.'); await updateDoc(doc(db, 'students', s.id), { payments: arrayUnion({ amount: amt, mode, ref, at, by, for: N('enrolFee') }), history: arrayUnion(historyEntry(`${N('enrolFee')} ₹${amt} received (${mode}${ref ? ', ' + ref : ''})`)) }); }
+    notifyWA('paid', { studentId: s.id, kind: key === 'adv' ? 'advance' : 'balance' });
     toast('Payment recorded.');
   }));
   $$('[data-dv]').forEach((c) => (c.onchange = () => updateDoc(doc(db, 'students', s.id), { [`docCheck.${c.dataset.dv}`]: c.checked }).catch((e) => toast(niceError(e)))));
@@ -1379,7 +1387,7 @@ async function bindOfficeSteps(s, reload) {
     if (a === 'docsredo') { const why = prompt('Which document should the parent upload again, and why?'); if (!why) return; await updateDoc(doc(db, 'students', s.id), { reuploadNote: why, history: arrayUnion(historyEntry(`Asked to re-upload: ${why}`)) }); }
     if (a === 'interdone') await setStatus(s, 'Interaction done');
     if (a === 'meetdone') await setStatus(s, 'Parents Meeting done');
-    if (a === 'offer') { const no = await giveAdmissionNumber(s); await updateDoc(doc(db, 'students', s.id), { offeredAt: new Date().toISOString() }); toast(`Admission number ${no} given.`); }
+    if (a === 'offer') { const no = await giveAdmissionNumber(s); await updateDoc(doc(db, 'students', s.id), { offeredAt: new Date().toISOString() }); toast(`Admission number ${no} given.`); notifyWA('offer', { studentId: s.id }); }
     if (a === 'notoffered') { if (!confirm(`Mark as "${N('notOffered')}"? ${s.advanceFee ? 'The ₹10,000 must be refunded within 7 working days.' : ''}`)) return; await setStatus(s, 'Admission could not be offered'); }
     if (a === 'confirm') await setStatus(s, 'Enrolment Confirmed');
   }));
@@ -1442,7 +1450,7 @@ function bindAdminApp(s) {
       const ch = { appFee: fee, updated: serverTimestamp(), history: arrayUnion(historyEntry(`${N('appFee')} ₹500 received (${fee.mode}${fee.ref ? ', ' + fee.ref : ''})`)) };
       if (s.status === 'Enquiry') ch.status = 'Application submitted';
       await updateDoc(doc(db, 'students', s.id), ch);
-      toast('Payment recorded.');
+      toast('Payment recorded.'); notifyWA('paid', { studentId: s.id, kind: 'app' });
       const fresh = await getDoc(doc(db, 'students', s.id));
       studentDetail({ id: s.id, ...fresh.data() });
     } catch (e) { toast(niceError(e)); }
