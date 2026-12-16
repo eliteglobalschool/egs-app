@@ -192,7 +192,7 @@ Please do not share this link.
       <li><b>Documents:</b> flat on a table, in daylight, all four corners showing, at least 1000 pixels on the shorter side. No WhatsApp-forwarded photos.</li>
       <li><b>Child's photo:</b> passport style, plain light background, face clearly visible, at least 600 \xD7 600 pixels.</li>
     </ul>`:""}
-    <div class="hl">Admission is given only on the basis of the child's age, documents and seat availability. The ${S(oe("appFee"))} of \u20B9500 is not refundable. Please read the <a href="https://www.eliteglobalschools.com/terms-and-conditions.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</div>
+    <div class="hl">Admission is given only on the basis of the child's age, documents and seat availability. The ${S(oe("appFee"))} of \u20B9500 is not refundable. Please read the <a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</div>
     <div class="pbody">
       <label class="decl big"><input id="ack" type="checkbox" ${s?"checked":""}><span>I have read and accept the above admission process, documents and Terms &amp; Conditions.</span></label>
       <div class="navrow"><button class="btn ghost" id="back">Back</button><button class="btn grow" id="go" ${s?"":"disabled"}>${s?"Continue application":"Start application"}</button></div>
@@ -281,7 +281,7 @@ Please do not share this link.
       <li><b>${S(oe("assessment"))} and ${S(oe("parentsMeeting"))}</b><span>Then ${S(oe("offered"))}, balance fees and ${S(oe("confirmed"))}.</span></li>
     </ol>
     <div class="note"><b>Please bring</b> the originals of the documents you uploaded, with one photocopy each, when you come for the ${S(oe("parentsMeeting"))}.</div>
-    <label class="decl"><input id="decl" type="checkbox" ${e.declared?"checked":""}><span>I declare that the information given is true, and I agree to the school's <a href="https://www.eliteglobalschools.com/terms-and-conditions.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</span></label>
+    <label class="decl"><input id="decl" type="checkbox" ${e.declared?"checked":""}><span>I declare that the information given is true, and I agree to the school's <a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</span></label>
   </section>
   <div class="err" id="err"></div>
   <div class="navrow"><button class="btn ghost" id="prev">Back</button><button class="btn grow" id="next">Next</button></div>
