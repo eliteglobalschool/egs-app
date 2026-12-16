@@ -73,7 +73,7 @@ service cloud.firestore {
     match /counters/{id} {
       allow read, write: if isMoney();
       // application serial numbers can also be given by the Apps Script server login after an online payment
-      allow read, write: if isBackup() && id.matches('app-.*');
+      allow read, write: if isBackup() && (id.matches('app-.*') || id in ['enq-no', 'lead-no']);
     }
     // How many families booked each Interaction Slot (parents can only add or remove one)
     match /slotCounts/{id} {

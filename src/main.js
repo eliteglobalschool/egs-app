@@ -443,6 +443,7 @@ async function paneStudents() {
     <select id="fc" style="width:auto">${camps.length > 1 ? '<option value="">Both campuses</option>' : ''}${camps.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
     <select id="fg" style="width:auto"><option value="">All classes</option>${GRADES.map((g) => `<option>${g}</option>`).join('')}</select>
     <select id="fs" style="width:auto"><option value="">All sections</option><option value="-">No section yet</option>${['A', 'B', 'C', 'D'].map((x) => `<option>${x}</option>`).join('')}</select>
+    <select id="fsort" style="width:auto">${[['class', 'Class & section'], ['name', 'Name A–Z'], ['new', 'Newest first'], ['old', 'Oldest first'], ['adm', 'Admission No.']].map(([k, l]) => `<option value="${k}">Sort: ${l}</option>`).join('')}</select>
     <select id="ft" style="width:auto">${STATUS_GROUPS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
     <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('sp')}<button class="btn ghost small" id="dl">Download (Excel / CSV)</button></div><div id="cnt" class="small muted" style="margin-top:8px"></div></div>
     <div class="card"><div class="scroll freeze"><table class="stu" id="list"><tr><td class="muted">Loading…</td></tr></table></div></div>`;
@@ -457,13 +458,17 @@ async function paneStudents() {
     const q = $('#q').value.trim().toLowerCase(), c = $('#fc').value, g = $('#fg').value, sc = $('#fs').value, t = $('#ft').value;
     rows = all.filter((s) => (!c || s.campus === c) && (!g || s.grade === g) && (!sc || (sc === '-' ? !s.section : s.section === sc)) && (!t || statusGroup(s.status) === t)
       && (!q || [s.name, s.parentMobile, s.admissionNo, s.parentName, s.appSlNo].join(' ').toLowerCase().includes(q)));
+    const cr = (x) => x.created?.seconds || Date.parse(x.created || 0) || 0;
+    const SS = { class: (a, b) => (a.campus || '').localeCompare(b.campus || '') || GRADES.indexOf(a.grade) - GRADES.indexOf(b.grade) || (a.section || 'Z').localeCompare(b.section || 'Z') || (a.name || '').localeCompare(b.name || ''),
+      name: (a, b) => (a.name || '').localeCompare(b.name || ''), new: (a, b) => cr(b) - cr(a), old: (a, b) => cr(a) - cr(b), adm: (a, b) => (a.admissionNo || 'zz').localeCompare(b.admissionNo || 'zz') };
+    rows.sort(SS[$('#fsort').value] || SS.class);
     const by = {}; rows.forEach((s) => { const k = statusGroup(s.status); by[k] = (by[k] || 0) + 1; });
     $('#cnt').innerHTML = `<b>${rows.length}</b> shown · ${STATUS_GROUPS.slice(1).map(([k, l]) => `${l}: <b>${by[k] || 0}</b>`).join(' · ')}`;
     $('#list').innerHTML = rows.length ? `<tr><th>Adm. No.</th><th>Name</th><th>Class</th><th>Campus</th><th>Born</th><th>Parent</th><th>Mobile</th><th>Status</th></tr>` + pg.slice(rows).map((s) => `<tr data-id="${s.id}"><td>${esc(s.admissionNo || s.appSlNo || '–')}</td><td><b>${esc(s.name)}</b></td><td>${esc(s.grade || '')}${s.section ? ' – ' + esc(s.section) : ''}</td><td>${campusName(s.campus)}</td><td>${esc(fmtDob(s.dob))}</td><td>${esc(s.parentName || '')}</td><td>${esc(s.parentMobile || '')}</td><td>${statusPill(s)}</td></tr>`).join('')
       : '<tr><td class="muted">No students match. Change the filters, or use "Add family" / "Add existing student".</td></tr>';
     $$('#list tr[data-id]').forEach((el) => (el.onclick = () => studentDetail(all.find((x) => x.id === el.dataset.id))));
   };
-  ['#q', '#fc', '#fg', '#fs', '#ft'].forEach((k) => ($(k).oninput = $(k).onchange = draw));
+  ['#q', '#fc', '#fg', '#fs', '#ft', '#fsort'].forEach((k) => ($(k).oninput = $(k).onchange = draw));
   $('#dl').onclick = () => downloadCsv(`EGS students ${new Date().toISOString().slice(0, 10)}.csv`, [['Admission No', 'Application SL No', 'Name', 'Class', 'Section', 'Campus', 'Date of birth', 'Gender', 'Parent', 'Mobile', 'Status'],
     ...rows.map((s) => [s.admissionNo, s.appSlNo, s.name, s.grade, s.section, campusName(s.campus), fmtDob(s.dob), s.gender || s.application?.gender, s.parentName, s.parentMobile, s.status || 'Enquiry'])]);
   draw();
@@ -1091,11 +1096,12 @@ async function paneLeads() {
   const callers = [...new Set(all.map((l) => l.telecaller).filter(Boolean))].sort();
   const sources = [...new Set(all.map((l) => l.source).filter(Boolean))].sort();
   const years = [...new Set(all.map((l) => l.year).filter(Boolean))].sort().reverse();
-  pane.innerHTML = `<div class="card filters"><div class="row"><input id="lq" class="grow" style="min-width:220px" placeholder="Search name, mobile, child or area">
+  pane.innerHTML = `<div class="card filters"><div class="row"><input id="lq" class="grow" style="min-width:220px" placeholder="Search name, mobile, child, area or LD / ENQ no.">
     <select id="ls" style="width:auto"><option value="">All stages</option><option value="due">Due for a call today</option>${STAGES.map((x) => `<option>${x}</option>`).join('')}</select>
     <select id="lc" style="width:auto"><option value="">Any campus</option><option value="SMART">Smart</option><option value="STAR">Star</option><option value="-">Not decided</option></select>
     <select id="lt" style="width:auto"><option value="">All callers</option>${callers.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
     <select id="lo" style="width:auto"><option value="">All sources</option>${sources.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
+    <select id="lsort" style="width:auto" title="Sort">${[['new', 'Newest first'], ['old', 'Oldest first'], ['next', 'Next call date'], ['calls', 'Most calls'], ['few', 'Fewest calls'], ['name', 'Parent name A–Z'], ['stage', 'Stage']].map(([k, l]) => `<option value="${k}">Sort: ${l}</option>`).join('')}</select>
     <select id="ly" style="width:auto">${years.length ? '' : '<option value="">All years</option>'}${years.map((y) => `<option>${y}</option>`).join('')}<option value="">All years</option></select></div>
     <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('lp')}<button class="btn ghost small" id="ladd">+ Add a lead</button><button class="btn ghost small" id="ldl">Download</button><button class="btn ghost small" id="lform" title="Copy the online enquiry form link">Enquiry form link</button><button class="btn small" id="lbulk">Give app login to Enquiry families</button></div>
     <div id="lcnt" class="small muted" style="margin-top:8px"></div><div id="laddbox"></div></div>
@@ -1108,20 +1114,24 @@ async function paneLeads() {
     const q = $('#lq').value.trim().toLowerCase(), st = $('#ls').value, c = $('#lc').value, t = $('#lt').value, o = $('#lo').value, y = $('#ly').value, td = todayIso();
     rows = all.filter((l) => (!st || (st === 'due' ? l.nextCall && l.nextCall <= td && !['Lost', 'Junk', 'Applied'].includes(l.stage) : l.stage === st))
       && (!c || (c === '-' ? !l.campus : l.campus === c)) && (!t || l.telecaller === t) && (!o || l.source === o) && (!y || l.year === y)
-      && (!q || [l.parentName, l.mobile, l.area, ...(l.children || []).map((k) => k.name)].join(' ').toLowerCase().includes(q)));
-    rows.sort((a, b) => (st === 'due' ? (a.nextCall || '').localeCompare(b.nextCall || '') : (b.leadDate || '').localeCompare(a.leadDate || '')));
+      && (!q || [l.parentName, l.mobile, l.area, leadNoOf(l), enqNoOf(l), ...(l.children || []).map((k) => k.name)].join(' ').toLowerCase().includes(q)));
+    const so = st === 'due' && $('#lsort').value === 'new' ? 'next' : $('#lsort').value;
+    const SORT = { new: (a, b) => (b.leadDate || '').localeCompare(a.leadDate || ''), old: (a, b) => (a.leadDate || '').localeCompare(b.leadDate || ''),
+      next: (a, b) => (a.nextCall || '9999').localeCompare(b.nextCall || '9999'), calls: (a, b) => (b.callsMade || 0) - (a.callsMade || 0), few: (a, b) => (a.callsMade || 0) - (b.callsMade || 0),
+      name: (a, b) => (a.parentName || '').localeCompare(b.parentName || ''), stage: (a, b) => STAGES.indexOf(a.stage) - STAGES.indexOf(b.stage) || (b.leadDate || '').localeCompare(a.leadDate || '') };
+    rows.sort(SORT[so] || SORT.new);
     const by = {}; rows.forEach((l) => (by[l.stage] = (by[l.stage] || 0) + 1));
     $('#lcnt').innerHTML = `<b>${rows.length}</b> families · ${STAGES.filter((x) => by[x]).map((x) => `${x}: <b>${by[x]}</b>`).join(' · ')}`;
     const shown = pg.slice(rows);
-    $('#ll').innerHTML = rows.length ? `<tr><th>Date</th><th>Parent</th><th>Mobile</th><th>Child · class</th><th>Area</th><th>Source</th><th>Calls</th><th>Next call</th><th>Stage</th></tr>` + shown.map((l) => `<tr data-id="${esc(l.id)}">
-      <td>${esc(shortDay(l.leadDate))}</td><td><b>${esc(l.parentName || '–')}</b></td><td>${esc(l.mobile)}</td><td class="small">${(l.children || []).map((k) => `${esc(k.name || '?')} · ${esc(k.grade || '')}`).join('<br>')}</td>
+    $('#ll').innerHTML = rows.length ? `<tr><th>No.</th><th>Date</th><th>Parent</th><th>Mobile</th><th>Child · class</th><th>Area</th><th>Source</th><th>Calls</th><th>Next call</th><th>Stage</th></tr>` + shown.map((l) => `<tr data-id="${esc(l.id)}">
+      <td class="small nowrap">${esc(leadNoOf(l))}${enqNoOf(l) ? `<br><span class="muted">${esc(enqNoOf(l))}</span>` : ''}</td><td class="nowrap">${esc(shortDay(l.leadDate))}</td><td><b>${esc(l.parentName || '–')}</b></td><td>${esc(l.mobile)}</td><td class="small">${(l.children || []).map((k) => `${esc(k.name || '?')} · ${esc(k.grade || '')}`).join('<br>')}</td>
       <td class="small">${esc(l.area || '')}</td><td class="small">${esc(l.source || '')}</td><td>${l.callsMade || 0}</td><td>${l.nextCall && !['Lost', 'Junk'].includes(l.stage) ? `<span class="${l.nextCall <= td ? 'err' : ''}" style="margin:0">${esc(shortDay(l.nextCall))}</span>` : ''}</td>
       <td><span class="pill ${STAGE_PILL[l.stage] || ''}">${esc(l.stage)}</span>${l.reason ? `<div class="small muted">${esc(l.reason)}</div>` : ''}</td></tr>`).join('')
       : '<tr><td class="muted">No leads match.</td></tr>';
     $$('#ll tr[data-id]').forEach((el) => (el.onclick = () => leadDetail(all.find((x) => x.id === el.dataset.id), () => { draw(); })));
     window.scrollTo({ top: 0 });
   };
-  ['#lq', '#ls', '#lc', '#lt', '#lo', '#ly'].forEach((k) => ($(k).oninput = $(k).onchange = draw));
+  ['#lq', '#ls', '#lc', '#lt', '#lo', '#ly', '#lsort'].forEach((k) => ($(k).oninput = $(k).onchange = draw));
   $('#lform').onclick = () => navigator.clipboard.writeText(appLink('form=enquiry')).then(() => toast('Enquiry form link copied.'));
   $('#lbulk').onclick = () => busy($('#lbulk'), async () => {
     const todo = all.filter((l) => ['Enquiry', 'Visited'].includes(l.stage) && !l.appLogin && l.mobile);
@@ -1138,20 +1148,30 @@ async function paneLeads() {
     $('#bprog').innerHTML = `<b>${n} done.</b> With WhatsApp switched on, each parent gets the login link automatically; you can also press "Send on WhatsApp" next to any name.`;
     drawPage();
   });
-  $('#ldl').onclick = () => downloadCsv(`EGS leads ${todayIso()}.csv`, [['Date', 'Parent', 'Mobile', 'Children', 'Area', 'Campus', 'Source', 'Campaign', 'Caller', 'Calls', 'Last outcome', 'Next call', 'Stage', 'Reason', 'Remarks'],
-    ...rows.map((l) => [l.leadDate?.slice(0, 10), l.parentName, l.mobile, (l.children || []).map((k) => `${k.name} (${k.grade})`).join('; '), l.area, l.campus, l.source, l.campaign, l.telecaller, l.callsMade, l.lastOutcome, l.nextCall, l.stage, l.reason, l.remarks])]);
+  $('#ldl').onclick = () => downloadCsv(`EGS leads ${todayIso()}.csv`, [['Lead No.', 'Enquiry No.', 'Date', 'Parent', 'Mobile', 'Children', 'Area', 'Campus', 'Source', 'Campaign', 'Caller', 'Calls', 'Last outcome', 'Next call', 'Stage', 'Reason', 'Remarks'],
+    ...rows.map((l) => [leadNoOf(l), enqNoOf(l), l.leadDate?.slice(0, 10), l.parentName, l.mobile, (l.children || []).map((k) => `${k.name} (${k.grade})`).join('; '), l.area, l.campus, l.source, l.campaign, l.telecaller, l.callsMade, l.lastOutcome, l.nextCall, l.stage, l.reason, l.remarks])]);
   $('#ladd').onclick = () => {
     $('#laddbox').innerHTML = `<div class="grid2" style="margin-top:10px">${fld('nn', 'Parent name')}${fld('nm', 'WhatsApp number', '', 'type="tel" inputmode="numeric" maxlength="14"')}${fld('nk', 'Child name')}<div><label for="ng">Class</label><select id="ng">${opt(GRADES, '')}</select></div>${fld('na', 'Area')}<div><label for="no">Source</label><select id="no">${opt(['Meta ads', 'Phone call', 'Walk-in', 'Handwritten register', 'Referral', 'Banner / flyer', 'Other'], 'Phone call')}</select></div></div><button class="btn small" id="nsave" style="margin-top:10px">Save lead</button>`;
     $('#nsave').onclick = () => busy($('#nsave'), async () => {
       const m = mobile10($('#nm').value);
       if (m.length !== 10) return toast('Enter a 10-digit mobile number.');
       if (all.some((l) => l.mobile === m)) { toast('This number is already a lead – opening it.'); return leadDetail(all.find((l) => l.mobile === m), draw); }
-      const l = { mobile: m, parentName: $('#nn').value.trim(), children: [{ name: $('#nk').value.trim(), grade: $('#ng').value }], area: $('#na').value.trim(), source: $('#no').value, leadDate: new Date().toISOString().slice(0, 19), year: admYear(todayIso()), stage: 'New', callsMade: 0, calls: [], telecaller: S.profile.name || '', created: serverTimestamp() };
+      const leadNo = await nextNo('lead');
+      const l = { leadNo, ids: [leadNo], mobile: m, parentName: $('#nn').value.trim(), children: [{ name: $('#nk').value.trim(), grade: $('#ng').value }], area: $('#na').value.trim(), source: $('#no').value, leadDate: new Date().toISOString().slice(0, 19), year: admYear(todayIso()), stage: 'New', callsMade: 0, calls: [], telecaller: S.profile.name || '', created: serverTimestamp() };
       try { await setDoc(doc(db, 'leads', m), l); all.unshift({ id: m, ...l }); $('#laddbox').innerHTML = ''; toast('Lead saved.'); draw(); } catch (e) { toast(niceError(e)); }
     });
   };
   draw();
 }
+// Lead and enquiry numbers. Old sheet: LD-00001…, ENQ-0001…  New in this app: LD-50001…, ENQ-5001… (so they never clash)
+const leadNoOf = (l) => l?.leadNo || (l?.ids || []).find((i) => /^LD-/.test(i)) || '';
+const enqNoOf = (l) => l?.enquiry?.no || (/^ENQ-/.test(l?.enquiry?.id || '') ? l.enquiry.id : '') || (l?.ids || []).find((i) => /^ENQ-/.test(i)) || '';
+async function nextNo(kind) {
+  const ref = doc(db, 'counters', `${kind}-no`);
+  const n = await runTransaction(db, async (tx) => { const c = await tx.get(ref); const v = (c.exists() ? c.data().n || 0 : 0) + 1; tx.set(ref, { n: v }); return v; });
+  return kind === 'lead' ? `LD-${50000 + n}` : `ENQ-${5000 + n}`;
+}
+const refsHtml = (l) => [leadNoOf(l), enqNoOf(l)].filter(Boolean).map((x) => `<span class="ref">${esc(x)}</span>`).join(' ');
 // Lead → family + children + parent login link (the link goes on WhatsApp automatically when WhatsApp is on)
 async function giveAppLogin(l, out) {
   const m = mobile10(l.mobile);
@@ -1187,10 +1207,10 @@ function leadDetail(l, back) {
   const kids = (l.children || []).map((k) => `${esc(k.name || '?')} – ${esc(k.grade || '')}`).join(', ');
   const wa = `https://wa.me/91${l.mobile}?text=${encodeURIComponent(`Assalamu Alaikum ${l.parentName || ''},\n\nThank you for your interest in Elite Global School. Please fill in this short enquiry form and we will contact you for the next steps:\n${formLink}\n\n— Elite Global School`)}`;
   pane.innerHTML = `<div><button class="btn ghost small" id="lback">← Back</button></div>
-  <div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(l.parentName || 'Parent')} <span class="pill ${STAGE_PILL[l.stage] || ''}">${esc(l.stage)}</span>${l.reason ? ` <span class="small muted">${esc(l.reason)}</span>` : ''}</h2>
+  <div class="card"><div class="row"><div class="grow"><div style="margin-bottom:4px">${refsHtml(l)}</div><h2 style="margin:0">${esc(l.parentName || 'Parent')} <span class="pill ${STAGE_PILL[l.stage] || ''}">${esc(l.stage)}</span>${l.reason ? ` <span class="small muted">${esc(l.reason)}</span>` : ''}</h2>
     <div class="muted">${esc(l.mobile)}${l.email ? ' · ' + esc(l.email) : ''}${l.area ? ' · ' + esc(l.area) : ''}${l.campus ? ' · ' + campusName(l.campus) + ' Campus' : ''}</div>
     <div style="margin-top:6px">${kids ? `Children: <b>${kids}</b>` : ''}</div>
-    <div class="small muted" style="margin-top:4px">${esc(l.source || '')}${l.campaign ? ' · ' + esc(l.campaign) : ''} · ${esc(shortDay(l.leadDate))}${l.telecaller ? ' · Caller: ' + esc(l.telecaller) : ''}${(l.ids || []).length ? ' · Old ref: ' + esc(l.ids.join(', ')) : ''}</div></div>
+    <div class="small muted" style="margin-top:4px">${esc(l.source || '')}${l.campaign ? ' · ' + esc(l.campaign) : ''} · ${esc(shortDay(l.leadDate))}${l.telecaller ? ' · Caller: ' + esc(l.telecaller) : ''}</div></div>
     <div class="row"><a class="btn ghost small" href="tel:+91${esc(l.mobile)}">Call</a><a class="btn ghost small" target="_blank" rel="noopener" href="${esc(wa)}">Send form on WhatsApp</a><button class="btn small" id="lgl">${l.appLogin ? 'Send app login again' : 'Give app login'}</button></div></div>
     <div id="lglout"></div>
     ${l.appLogin ? `<p class="small" style="margin:8px 0 0"><span class="pill g">App login given ${esc(l.appLogin)}</span></p>` : ''}
@@ -1309,17 +1329,32 @@ async function paneEnquiries() {
   const g3 = live.filter((s) => s.status === 'Enquiry' && !s.appSubmitted && hasLogin.has(s.parentMobile)).map((s) => ({ s, l: leadBy[s.parentMobile], since: (s.appUpdated && tsIso(s.appUpdated)) || tsIso(s.created) }));
   const g4 = live.filter((s) => s.appSubmitted && !s.appFee).map((s) => ({ s, l: leadBy[s.parentMobile], since: tsIso(s.appSubmittedAt) || tsIso(s.created) }));
   const old = (r) => (r.since ? Date.parse(r.since) : 0);
-  [g0, g1, g2, g3, g4].forEach((g) => g.sort((a, b) => old(a) - old(b)));
+  const callers = [...new Set(leads.map((l) => l.telecaller).filter(Boolean))].sort();
+  const F = { q: '', camp: '', caller: '', wait: '', sort: 'oldest' };
+  const ok = (r) => {
+    const l = r.l, s = r.s, w = r.since ? Math.floor((Date.parse(td) - Date.parse(r.since)) / 864e5) : 0;
+    const text = [l?.parentName, s?.parentName, l?.mobile, s?.parentMobile, s?.name, l?.area, leadNoOf(l), enqNoOf(l), ...(l?.children || []).map((k) => k.name)].join(' ').toLowerCase();
+    return (!F.q || text.includes(F.q)) && (!F.camp || (s ? s.campus : l?.campus) === F.camp) && (!F.caller || l?.telecaller === F.caller) && (!F.wait || w >= Number(F.wait));
+  };
+  const SORTS = { oldest: (a, b) => old(a) - old(b), newest: (a, b) => old(b) - old(a), next: (a, b) => (a.l?.nextCall || '9999').localeCompare(b.l?.nextCall || '9999'),
+    name: (a, b) => ((a.s?.parentName || a.l?.parentName || '')).localeCompare(b.s?.parentName || b.l?.parentName || ''), calls: (a, b) => (a.l?.callsMade || 0) - (b.l?.callsMade || 0) };
+  const shown = {};
   const row = (r, extra) => {
     const l = r.l, s = r.s, m = s ? s.parentMobile : l.mobile, name = (s && s.parentName) || (l && l.parentName) || 'Parent';
     const kids = s ? `${esc(s.name)} · ${esc(s.grade || '')}${s.application ? ' · <span class="pill y">form started</span>' : ' · <span class="pill">form not started</span>'}` : (l.children || []).map((k) => `${esc(k.name || '?')} · ${esc(k.grade || '')}`).join(', ');
-    return `<div class="item fu" data-m="${esc(m)}" data-s="${s ? esc(s.id) : ''}"><div class="grow"><b>${esc(name)}</b> · ${esc(m)}<div class="small muted">${kids}${l?.area ? ' · ' + esc(l.area) : ''}</div>
+    return `<div class="item fu" data-m="${esc(m)}" data-s="${s ? esc(s.id) : ''}"><div class="grow">${l ? refsHtml(l) + ' ' : ''}<b>${esc(name)}</b> · ${esc(m)}<div class="small muted">${kids}${l?.area ? ' · ' + esc(l.area) : ''}</div>
       <div class="small">Waiting <b>${esc(days(r.since))}</b> · Last call: ${esc(lastCall(l))}${l?.nextCall ? ` · Next call: <b>${esc(shortDay(l.nextCall))}</b>` : ''}</div></div>
       <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(m)}" onclick="event.stopPropagation()">Call</a>${extra || ''}<button class="btn small" data-open>${l ? 'Record call' : 'Open'}</button></div></div>`;
   };
-  const sec = (id, title, help, rows, extra) => `<div class="card" data-fold="${rows.length ? 'open' : ''}"><h2>${title} <span class="pill ${rows.length ? 'y' : ''}">${rows.length}</span></h2><p class="muted small" style="margin:0 0 8px">${help}</p>
-    <div class="list" id="${id}">${rows.length ? rows.map((r) => row(r, extra && extra(r))).join('') : '<div class="muted">Nobody here.</div>'}</div></div>`;
-  pane.innerHTML = `<div class="card"><div class="row"><div class="grow"><b>Online enquiry form</b><div class="small muted" style="word-break:break-all">${esc(formLink)}</div></div>
+  const SECS = [];
+  const sec = (id, title, help, rows, extra) => { SECS.push({ id, rows, extra }); return `<div class="card" data-fold="${rows.length ? 'open' : ''}"><h2>${title} <span class="pill ${rows.length ? 'y' : ''}" id="${id}n">${rows.length}</span></h2><p class="muted small" style="margin:0 0 8px">${help}</p>
+    <div class="list" id="${id}"></div></div>`; };
+  pane.innerHTML = `<div class="card filters"><div class="row"><input id="eq" class="grow" style="min-width:220px" placeholder="Search name, mobile, child, area or LD / ENQ no.">
+      <select id="ec" style="width:auto">${camp === 'BOTH' ? '<option value="">Both campuses</option>' : ''}${(camp === 'BOTH' ? ['SMART', 'STAR'] : [camp]).map((c) => `<option value="${c}">${campusName(c)}</option>`).join('')}</select>
+      <select id="et" style="width:auto"><option value="">All callers</option>${callers.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
+      <select id="ew" style="width:auto"><option value="">Waiting: any</option><option value="2">Waiting 2+ days</option><option value="7">Waiting 7+ days</option><option value="14">Waiting 14+ days</option></select>
+      <select id="es" style="width:auto"><option value="oldest">Sort: Waiting longest first</option><option value="newest">Sort: Newest first</option><option value="next">Sort: Next call date</option><option value="calls">Sort: Fewest calls</option><option value="name">Sort: Name A–Z</option></select></div></div>
+    <div class="card"><div class="row"><div class="grow"><b>Online enquiry form</b><div class="small muted" style="word-break:break-all">${esc(formLink)}</div></div>
       <button class="btn ghost small" id="cpf">Copy link</button><a class="btn ghost small" href="${esc(formLink)}" target="_blank" rel="noopener">Open</a></div></div>
     <div class="card" data-fold="open"><h2>New online enquiries <span class="pill ${fresh.length ? 'y' : ''}">${fresh.length}</span></h2><p class="muted small" style="margin:0 0 8px">Just filled in on the online form. Within 5 minutes the app adds them to Leads & calls and sends the login link by itself. You can also press <b>Accept + login link</b> now.</p>
       <div class="list">${fresh.length ? fresh.map((r) => `<div class="item"><div class="grow"><b>${esc(r.parentName)}</b> · ${esc(r.mobile)}${r.area ? ' · ' + esc(r.area) : ''}
@@ -1331,6 +1366,15 @@ async function paneEnquiries() {
     ${sec('f3', '3 · Signed in – application not finished', 'The parent has a login but has not submitted the application form.', g3)}
     ${sec('f4', '4 · Application submitted – ₹500 not paid', 'The form is submitted but the application fee has not come in.', g4)}`;
   foldCards(pane);
+  freezeBar(pane);
+  const drawSecs = () => SECS.forEach((x) => {
+    const rows = x.rows.filter(ok).sort(SORTS[F.sort]), n = shown[x.id] || 20;
+    $('#' + x.id + 'n').textContent = rows.length === x.rows.length ? rows.length : `${rows.length} of ${x.rows.length}`;
+    $('#' + x.id).innerHTML = rows.length ? rows.slice(0, n).map((r) => row(r, x.extra && x.extra(r))).join('') + (rows.length > n ? `<div style="text-align:center;margin-top:8px"><button class="btn ghost small" data-more="${x.id}">Show ${Math.min(20, rows.length - n)} more (${rows.length - n} left)</button></div>` : '') : '<div class="muted">Nobody here.</div>';
+    bindRows($('#' + x.id));
+    const mb = $(`[data-more="${x.id}"]`); if (mb) mb.onclick = () => { shown[x.id] = n + 20; drawSecs(); };
+  });
+  [['#eq', 'q'], ['#ec', 'camp'], ['#et', 'caller'], ['#ew', 'wait'], ['#es', 'sort']].forEach(([sel, k]) => ($(sel).oninput = $(sel).onchange = () => { F[k] = k === 'q' ? $(sel).value.trim().toLowerCase() : $(sel).value; Object.keys(shown).forEach((x) => delete shown[x]); drawSecs(); }));
   $('#cpf').onclick = () => navigator.clipboard.writeText(formLink).then(() => toast('Form link copied.'));
   $$('[data-junk]').forEach((b) => (b.onclick = () => busy(b, async () => { try { await updateDoc(doc(db, 'enquiries', b.dataset.junk), { status: 'junk', handledBy: S.profile.name || '' }); paneEnquiries(); } catch (e) { toast(niceError(e)); } })));
   $$('[data-acc]').forEach((b) => (b.onclick = () => busy(b, async () => {
@@ -1338,24 +1382,26 @@ async function paneEnquiries() {
     try {
       const m = mobile10(r.mobile), kids = (r.children || []).filter((c) => c.name);
       const l0 = leadBy[m] || {};
-      const enq = { id: r.id, date: todayIso(), address: r.address || '', landmark: r.landmark || '', relation: r.relation || '', email: r.email || '', heardFrom: r.heardFrom || '', referredBy: r.referredBy || '',
+      const eno = r.no || await nextNo('enq');
+      const enq = { id: r.id, no: eno, date: todayIso(), address: r.address || '', landmark: r.landmark || '', relation: r.relation || '', email: r.email || '', heardFrom: r.heardFrom || '', referredBy: r.referredBy || '',
         sibling: r.sibling || '', transport: r.transport || '', visitPref: r.visitPref || '', message: r.message || '', dob: kids[0]?.dob || '', gender: kids[0]?.gender || '', currentSchool: kids[0]?.currentSchool || '' };
       const lead = { mobile: m, parentName: r.parentName || l0.parentName || '', email: r.email || l0.email || '', area: r.area || l0.area || '', campus: kids[0]?.campus || l0.campus || '',
         children: [...(l0.children || []).filter((k) => k.name && k.name !== '?' && !kids.some((c) => c.name.toLowerCase() === k.name.toLowerCase())), ...kids.map((c) => ({ name: c.name, grade: c.grade || '' }))],
-        stage: 'Enquiry', enquiry: enq, nextCall: todayIso(), ids: [...new Set([...(l0.ids || []), r.id])], updated: serverTimestamp() };
-      if (!leadBy[m]) Object.assign(lead, { source: 'Online form', leadDate: new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 19), year: admYear(todayIso()), callsMade: 0, calls: [], reason: '' });
+        stage: 'Enquiry', enquiry: enq, nextCall: todayIso(), ids: [...new Set([...(l0.ids || []), eno])], updated: serverTimestamp() };
+      if (!leadBy[m]) Object.assign(lead, { leadNo: await nextNo('lead'), source: 'Online form', leadDate: new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 19), year: admYear(todayIso()), callsMade: 0, calls: [], reason: '' });
       await setDoc(doc(db, 'leads', m), lead, { merge: true });
-      await updateDoc(doc(db, 'enquiries', r.id), { status: 'accepted', handledBy: S.profile.name || '' });
+      await updateDoc(doc(db, 'enquiries', r.id), { status: 'accepted', handledBy: S.profile.name || '', no: eno });
       await giveAppLogin({ id: m, ...l0, ...lead }, out);
       b.disabled = true; b.textContent = 'Done';
     } catch (e) { toast(niceError(e)); }
   })));
-  $$('.fu').forEach((el) => {
+  function bindRows(root) { $$('.fu', root).forEach((el) => {
     const m = el.dataset.m, sid = el.dataset.s, l = leadBy[m];
     $('[data-open]', el).onclick = () => { if (l) leadDetail(l, () => paneEnquiries()); else studentDetail(studs.find((x) => x.id === sid)); };
     const again = $('[data-again]', el);
     if (again) again.onclick = () => busy(again, async () => { const box = document.createElement('div'); el.after(box); try { await giveAppLogin(l, box); } catch (e) { toast(niceError(e)); } });
-  });
+  }); }
+  drawSecs();
 }
 
 // ---------- parent: application form ----------
