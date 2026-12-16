@@ -263,11 +263,14 @@ async function viewSetup() {
 // ---------- shared pieces ----------
 function topBar(title, sub, switchLabel = '') {
   const sw = canSwitch() && switchLabel ? `<button id="sw">${esc(switchLabel)}</button>` : '';
-  return `<div class="top"><div class="in"><img class="mark" src="logo-mark.png" alt=""><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}<button id="rf" title="Refresh" aria-label="Refresh">↻</button><button id="out">Sign out</button></div></div>`;
+  return `<div class="top"><div class="in"><a href="#" id="home" class="homelink" title="Home"><img class="mark" src="logo-mark.png" alt="Home"></a><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}<button id="rf" title="Refresh" aria-label="Refresh">↻</button><button id="out">Sign out</button></div></div>`;
 }
 function bindOut() {
   $('#out').onclick = () => { sessionStorage.removeItem('egs_mode'); signOut(auth); };
   const rf = $('#rf'); if (rf) rf.onclick = () => location.reload(); // fresh data and the newest version of the app
+  const hm = $('#home'); if (hm) hm.onclick = (e) => { e.preventDefault(); window.scrollTo(0, 0); route(); }; // logo = home
+  // keep the step bar of the form just under the fixed header
+  const top = $('.top'); if (top) document.documentElement.style.setProperty('--toph', top.offsetHeight + 'px');
   const sw = $('#sw');
   if (sw) sw.onclick = () => switchTo(document.body.dataset.view === 'parent' ? 'staff' : 'parent');
 }
