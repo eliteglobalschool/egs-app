@@ -850,7 +850,10 @@ async function callScript(body) {
   if (!S.app.uploadUrl) throw new Error('This is not switched on yet. Please contact the school office.');
   const idToken = await auth.currentUser.getIdToken();
   let res;
-  try { res = await fetch(S.app.uploadUrl, { method: 'POST', body: JSON.stringify({ ...body, idToken }) }); } catch (e) { throw new Error('No internet connection. Please try again.'); }
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 30000);
+  try { res = await fetch(S.app.uploadUrl, { method: 'POST', body: JSON.stringify({ ...body, idToken }), signal: ctl.signal }); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'The school server is taking too long. Please try again in a minute.' : 'No internet connection. Please try again.'); }
+  finally { clearTimeout(tm); }
   let out = {};
   try { out = await res.json(); } catch (e) { throw new Error('The school server did not answer. Please try again.'); }
   if (!out.ok) throw new Error(out.error || 'Something went wrong. Please try again.');
@@ -875,14 +878,20 @@ async function cfPay(k, purpose, amount) {
 }
 async function afterCashfree(orderId) {
   history.replaceState(null, '', location.pathname);
-  render(`<div class="wrap"><div class="center"><h2>Checking your payment…</h2><p class="muted">Please wait a moment.</p></div></div>`);
+  const show = (msg) => render(`<div class="wrap"><div class="center"><h2>Checking your payment…</h2><p class="muted">${msg}</p></div></div>`);
   let r = null;
-  for (let i = 0; i < 4; i++) { try { r = await callScript({ action: 'cfVerify', orderId }); if (r.status === 'PAID') break; } catch (e) { r = { error: e.message }; } await new Promise((w) => setTimeout(w, 2500)); }
+  for (let i = 1; i <= 3; i++) {
+    show(`Please wait a moment. (check ${i} of 3)`);
+    try { r = await callScript({ action: 'cfVerify', orderId }); if (r.status === 'PAID') break; } catch (e) { r = { error: e.message }; }
+    if (i < 3) await new Promise((w) => setTimeout(w, 3000));
+  }
   const paid = r && r.status === 'PAID';
-  render(`<div class="wrap"><div class="center"><div style="font-size:52px">${paid ? '✅' : '⏳'}</div><h2>${paid ? `Payment received – ₹${Number(r.amount).toLocaleString('en-IN')}` : 'Payment not completed'}</h2>
-    <p class="muted">${paid ? 'Thank you. The receipt is in the app under the child\'s card.' : r?.error ? esc(r.error) : 'If money was taken from your account, it will show here within a few minutes. Otherwise, please try again.'}</p>
-    <button class="btn" id="go">Continue</button></div></div>`);
+  render(`<div class="wrap"><div class="center"><div style="font-size:52px">${paid ? '✅' : '⏳'}</div><h2>${paid ? `Payment received – ₹${Number(r.amount).toLocaleString('en-IN')}` : 'Payment not confirmed yet'}</h2>
+    <p class="muted">${paid ? 'Thank you. The receipt is in the app under the child\'s card.' : r?.error ? esc(r.error) : `Cashfree says: ${esc(r?.status || 'pending')}. If money was taken from your account, it will show here within a few minutes.`}</p>
+    <p class="small muted">Reference: ${esc(orderId)}</p>
+    <div class="row" style="justify-content:center;gap:10px">${paid ? '' : '<button class="btn ghost" id="again">Check again</button>'}<button class="btn" id="go">Continue</button></div></div></div>`);
   $('#go').onclick = () => route();
+  if ($('#again')) $('#again').onclick = () => afterCashfree(orderId);
 }
 // Balance: pay all, or a part of at least ₹20,000 (or the whole balance if it is ₹20,000 or less)
 function viewPayAmount(k, balance, onPay) {
