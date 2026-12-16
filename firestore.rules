@@ -126,6 +126,9 @@ service cloud.firestore {
     // Leads & calls (Meta ads, register, phone calls) – includes the old admissions sheet
     match /leads/{id} {
       allow read, create, update: if isOfficeAny();
+      // the Apps Script server login copies new Meta / YouTube leads from the old sheet every 5 minutes
+      allow create: if isBackup() && request.resource.data.get('fromOldSheet', false) == true;
+      allow update: if isBackup() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ids', 'children', 'nextCall', 'againOn']);
       allow delete: if isAdmin();
     }
 
