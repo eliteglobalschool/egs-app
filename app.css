@@ -206,3 +206,11 @@ table.stu tr[data-id]:hover td{background:#F6F7FB}
 .bitem{padding:8px 0;border-bottom:1px solid var(--line)}
 
 [data-inv]{white-space:nowrap}
+
+/* dashboard */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
+.kpi{border:1px solid var(--line);border-radius:12px;padding:10px 12px}.kpi b{font-size:1.5rem;color:var(--navy,#24336A)}
+.fun{display:grid;grid-template-columns:240px 1fr 190px;gap:12px;align-items:center;margin:8px 0}
+.fb{background:#EEF0F6;border-radius:6px;height:22px;overflow:hidden}.fb span{display:block;height:100%;background:linear-gradient(90deg,#253469,#3B4F95);border-radius:6px}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:16px}.cols2 .card{margin-top:0}
+@media (max-width:800px){.cols2{grid-template-columns:1fr}.fun{grid-template-columns:1fr;gap:4px}}

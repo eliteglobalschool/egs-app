@@ -123,6 +123,12 @@ service cloud.firestore {
       ));
     }
 
+    // Leads & calls (Meta ads, register, phone calls) – includes the old admissions sheet
+    match /leads/{id} {
+      allow read, create, update: if isOfficeAny();
+      allow delete: if isAdmin();
+    }
+
     // Public online enquiry form: anyone can send one; only admins can read it
     match /enquiries/{id} {
       allow create: if request.resource.data.keys().hasOnly(['parentName', 'relation', 'mobile', 'phone2', 'email', 'children', 'sibling', 'siblingName', 'siblingClass', 'siblingCampus', 'siblingAdmNo', 'transport', 'transportType', 'area', 'address', 'landmark', 'heardFrom', 'referredBy', 'visitPref', 'message', 'source', 'status', 'created'])
