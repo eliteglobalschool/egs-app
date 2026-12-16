@@ -59,6 +59,22 @@ const DEFAULT_ADMISSION = {
 // ---------- small helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+// Date of birth shown as DD-MM-YYYY (stored as YYYY-MM-DD)
+const fmtDob = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d.split('-').reverse().join('-') : d || '');
+// Collapsible cards: a card with data-fold opens/closes when its heading is clicked. data-fold="open" starts open.
+function foldCards(root) {
+  root.querySelectorAll('.card[data-fold]').forEach((c) => {
+    const h = c.querySelector(':scope > h2');
+    if (!h || c.dataset.bound) return;
+    c.dataset.bound = '1';
+    c.classList.add('fold');
+    if (c.dataset.fold !== 'open') c.classList.add('closed');
+    h.setAttribute('role', 'button'); h.tabIndex = 0;
+    const t = (e) => { if (e.target.closest('button,a,input,select')) return; c.classList.toggle('closed'); };
+    h.addEventListener('click', t);
+    h.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t(e); } });
+  });
+}
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mobile10 = (v) => String(v || '').replace(/\D/g, '').slice(-10);
 const emailFor = (m) => `${mobile10(m)}@users.egs-app.in`;
@@ -355,19 +371,20 @@ async function studentDetail(s) {
   const hist = (s.history || []).slice().reverse().map((h) => `<tr><td>${esc(fmtDate(h.at))}</td><td>${esc(h.what)}</td><td class="muted">${esc(h.by || '')}</td></tr>`).join('');
   const st = s.status || 'Enquiry';
   pane.innerHTML = `<div><button class="btn ghost small" id="back">← All students</button></div>
-  <div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(s.name)}</h2><div class="muted">${esc(s.grade)} · ${esc(CAMPUSES[s.campus])}${s.dob ? ` · Born ${esc(s.dob)}` : ''}</div></div>${statusPill(s)}</div>
+  <div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(s.name)}</h2><div class="muted">${esc(s.grade)} · ${esc(CAMPUSES[s.campus])}${s.dob ? ` · Born ${esc(fmtDob(s.dob))}` : ''}</div></div>${statusPill(s)}</div>
   <p style="margin:10px 0 0">Application SL. No.: <b>${esc(s.appSlNo || (s.appFee ? '–' : 'After ₹500 is paid'))}</b> · Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
   <div class="row" style="margin-top:12px" id="acts">
     ${['Admission Offered', 'Enrolment Confirmed'].includes(st) ? '<button class="btn ghost small" data-w="withdraw">Mark withdrawn</button>' : ''}
     ${S.profile.role === 'admin' && !s.admissionNo ? '<button class="btn ghost small" id="delstu" style="color:#B3261E;border-color:#B3261E">Delete (test / duplicate)</button>' : ''}
   </div></div>
-  <div class="card"><h2>Family</h2><p style="margin:0"><b>${esc(fam.parentName || s.parentName || '')}</b> · ${esc(fam.parentMobile || s.parentMobile || '')}${fam.area ? ` · ${esc(fam.area)}` : ''}</p>
+  <div class="card" data-fold><h2>Family <span class="fsum">${esc(fam.parentName || s.parentName || '')} · ${esc(fam.parentMobile || s.parentMobile || '')}${sibs.length ? ` · ${sibs.length} sibling${sibs.length > 1 ? 's' : ''}` : ''}</span></h2><p style="margin:0"><b>${esc(fam.parentName || s.parentName || '')}</b> · ${esc(fam.parentMobile || s.parentMobile || '')}${fam.area ? ` · ${esc(fam.area)}` : ''}</p>
   ${sibs.length ? `<p class="muted small">Brothers and sisters: ${sibs.map((x) => `${esc(x.name)} (${esc(x.grade)}, ${x.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')}</p>` : ''}
   <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button></div><div id="invout"></div></div>
   ${officeSteps(s)}
   ${adminAppCard(s)}
-  <div class="card"><h2>History</h2><div class="scroll"><table><tr><th>Date</th><th>What happened</th><th>By</th></tr>${hist || '<tr><td colspan="3" class="muted">No history yet.</td></tr>'}</table></div></div>`;
+  <div class="card" data-fold><h2>History <span class="fsum">${(s.history || []).length} entries</span></h2><div class="scroll"><table><tr><th>Date</th><th>What happened</th><th>By</th></tr>${hist || '<tr><td colspan="3" class="muted">No history yet.</td></tr>'}</table></div></div>`;
   $('#back').onclick = () => paneStudents();
+  foldCards(pane);
   bindAdminApp(s);
   $('#inv').onclick = () => busy($('#inv'), () => makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: fam.parentMobile || s.parentMobile, familyId: s.familyId }, $('#invout'), [s.name, ...sibs.map((x) => x.name)].join(' & ')));
   const reload = async () => { const fresh = await getDoc(doc(db, 'students', s.id)); studentDetail({ id: s.id, ...fresh.data() }); };
@@ -549,37 +566,38 @@ function paneSettings() {
   const pane = $('#pane');
   const a = S.admission;
   const sample = (c) => `${a[c].prefix}${a.year}${'1'.padStart(Number(a[c].digits) || 4, '0')}`;
-  pane.innerHTML = `<div class="card"><h2>Admission number format</h2>
+  pane.innerHTML = `<div class="card" data-fold><h2>Admission number format</h2>
     <p class="muted small" style="margin:0">New numbers only. Old students keep their numbers. A number is never reused.</p>
     <div class="grid2"><div><label>Year in the number</label><input id="ay" value="${esc(a.year)}" maxlength="4"></div><div></div>
     <div><label>Smart Campus short form</label><input id="sp" value="${esc(a.SMART.prefix)}"></div><div><label>Smart Campus digits</label><input id="sd" type="number" min="3" max="6" value="${esc(a.SMART.digits)}"></div>
     <div><label>Star Campus short form</label><input id="tp" value="${esc(a.STAR.prefix)}"></div><div><label>Star Campus digits</label><input id="td" type="number" min="3" max="6" value="${esc(a.STAR.digits)}"></div></div>
     <p class="small">First new numbers: <b>${esc(sample('SMART'))}</b> (Smart) · <b>${esc(sample('STAR'))}</b> (Star)</p>
     <button class="btn" id="sa">Save format</button></div>
-    <div class="card"><h2>Names &amp; Terms</h2><p class="muted small" style="margin:0">Change a name here and it changes everywhere in the app.</p>
+    <div class="card" data-fold><h2>Names &amp; Terms</h2><p class="muted small" style="margin:0">Change a name here and it changes everywhere in the app.</p>
     <div class="scroll"><table><tr><th>Used for</th><th>Name shown</th></tr>${Object.keys(DEFAULT_NAMES).map((k) => `<tr><td class="muted">${esc(NAME_LABELS[k])}</td><td><input data-n="${k}" value="${esc(N(k))}"></td></tr>`).join('')}</table></div>
     <button class="btn" id="sn" style="margin-top:12px">Save names</button></div>
-    <div class="card"><h2>Apps Script address (documents and payments)</h2><p class="muted small" style="margin:0">Paste the web app address of the Apps Script (it ends with <b>/exec</b>). Parents' documents are saved in your Google Drive folder "EGS Admission Documents", and online payments are checked through it.</p>
+    <div class="card" data-fold><h2>Apps Script address (documents and payments)</h2><p class="muted small" style="margin:0">Paste the web app address of the Apps Script (it ends with <b>/exec</b>). Parents' documents are saved in your Google Drive folder "EGS Admission Documents", and online payments are checked through it.</p>
     <label for="uu">Upload address</label><input id="uu" value="${esc(S.app.uploadUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec">
     <button class="btn" id="su" style="margin-top:12px">Save upload address</button></div>
-    <div class="card"><h2>School details on the application form</h2><p class="muted small" style="margin:0">When the CBSE affiliation number comes, type it here. The Smart Campus application form will then show "Affiliated to CBSE, New Delhi, Affiliation No. …". Until then it shows "CBSE curriculum".</p>
+    <div class="card" data-fold><h2>School details on the application form</h2><p class="muted small" style="margin:0">When the CBSE affiliation number comes, type it here. The Smart Campus application form will then show "Affiliated to CBSE, New Delhi, Affiliation No. …". Until then it shows "CBSE curriculum".</p>
     <div class="grid2"><div><label for="cbse">CBSE affiliation number</label><input id="cbse" value="${esc(S.app.cbseNo || '')}" placeholder="Leave empty until received"></div></div>
     <button class="btn" id="scb" style="margin-top:12px">Save</button></div>
-    <div class="card"><h2>Online payment (Cashfree)</h2><p class="muted small" style="margin:0">When on, parents pay by UPI, card or net banking on Cashfree's secure page, and the payment is recorded automatically. Needs the Apps Script address above and the Cashfree keys in Script Properties.</p>
+    <div class="card" data-fold><h2>Online payment (Cashfree)</h2><p class="muted small" style="margin:0">When on, parents pay by UPI, card or net banking on Cashfree's secure page, and the payment is recorded automatically. Needs the Apps Script address above and the Cashfree keys in Script Properties.</p>
     <label class="chk" style="margin-top:10px"><input type="checkbox" id="cfon" ${S.app.cashfree ? 'checked' : ''}> Use Cashfree for parent payments</label>
     <label class="chk"><input type="checkbox" id="waon" ${S.app.waAuto !== false ? 'checked' : ''}> Send WhatsApp messages automatically (login link, payment receipt, slot, admission offer)</label>
     <div class="grid2"><div><label for="mp">Minimum part payment (₹)</label><input id="mp" inputmode="numeric" value="${esc(String(S.app.minPart || 20000))}"></div></div>
     <button class="btn" id="scf" style="margin-top:12px">Save</button></div>
-    <div class="card"><h2>₹500 payment by UPI (backup)</h2><p class="muted small" style="margin:0">Until Cashfree is approved, parents pay the ${esc(N('appFee'))} by UPI at the end of the form and type the 12-digit reference (UTR). Leave empty to show "pay at the campus office".</p>
+    <div class="card" data-fold><h2>₹500 payment by UPI (backup)</h2><p class="muted small" style="margin:0">Until Cashfree is approved, parents pay the ${esc(N('appFee'))} by UPI at the end of the form and type the 12-digit reference (UTR). Leave empty to show "pay at the campus office".</p>
     <div class="grid2"><div><label for="us">Smart Campus UPI ID</label><input id="us" value="${esc(S.app.upiSmart || '')}" placeholder="e.g. egsmadhavaram@sbi"></div><div><label for="ut">Star Campus UPI ID</label><input id="ut" value="${esc(S.app.upiStar || '')}" placeholder="e.g. egsvillivakkam@sbi"></div>
     <div><label for="un">Name shown to the parent</label><input id="un" value="${esc(S.app.upiName || 'Elite Global School')}"></div></div>
     <button class="btn" id="sup" style="margin-top:12px">Save UPI details</button></div>
-    <div class="card"><h2>${esc(N('slot'))}s</h2><p class="muted small" style="margin:0">One slot per line: <b>date | time | places</b>, for example <code>2027-01-09 | 9:30 am – 11:30 am | 15</code>. Parents see only future slots that still have places.</p>
+    <div class="card" data-fold><h2>${esc(N('slot'))}s</h2><p class="muted small" style="margin:0">One slot per line: <b>date | time | places</b>, for example <code>2027-01-09 | 9:30 am – 11:30 am | 15</code>. Parents see only future slots that still have places.</p>
     <div class="grid2"><div><label for="slS">Smart Campus</label><textarea id="slS" rows="6">${esc((S.slots?.SMART || []).map((x) => `${x.date} | ${x.time} | ${x.cap}`).join('\n'))}</textarea></div>
     <div><label for="slT">Star Campus</label><textarea id="slT" rows="6">${esc((S.slots?.STAR || []).map((x) => `${x.date} | ${x.time} | ${x.cap}`).join('\n'))}</textarea></div></div>
     <button class="btn" id="ssl" style="margin-top:12px">Save slots</button></div>
-    <div class="card"><h2>Daily backup</h2><p class="muted small" style="margin:0">A copy of everything is saved in your Google Drive (folder "EGS Backups") every day by 4 pm. To switch it on, create a code, then follow the steps on the "EGS app code" page.</p>
+    <div class="card" data-fold><h2>Daily backup</h2><p class="muted small" style="margin:0">A copy of everything is saved in your Google Drive (folder "EGS Backups") every day by 4 pm. To switch it on, create a code, then follow the steps on the "EGS app code" page.</p>
     <button class="btn ghost" id="bk" style="margin-top:12px">Create backup code</button><div id="bkout"></div></div>`;
+  foldCards(pane);
   $('#sa').onclick = () => busy($('#sa'), async () => {
     const v = { year: $('#ay').value.trim(), SMART: { prefix: $('#sp').value.trim().toUpperCase(), digits: Number($('#sd').value) }, STAR: { prefix: $('#tp').value.trim().toUpperCase(), digits: Number($('#td').value) } };
     if (!/^\d{2,4}$/.test(v.year) || !v.SMART.prefix || !v.STAR.prefix || v.SMART.prefix === v.STAR.prefix) return toast('Check the year and the two short forms (they must be different).');
@@ -1164,7 +1182,7 @@ async function viewApplication(k) {
   };
   const summary = () => {
     const app = collect(), up = DOC_LIST.filter((d) => docs[d.k]).length;
-    $('#summary').innerHTML = `<div class="sum"><div><span>Child</span><b>${esc(app.childName)}</b></div><div><span>Campus</span><b>${esc(campusShort(app.campus))}</b></div><div><span>Class</span><b>${esc(app.grade)}</b></div><div><span>Date of birth</span><b>${esc(app.dob)}</b></div><div><span>Parent</span><b>${esc(app.father.name || app.mother.name)}</b></div>${uploadOn() ? `<div><span>Documents</span><b>${up} uploaded</b></div>` : ''}</div>`;
+    $('#summary').innerHTML = `<div class="sum"><div><span>Child</span><b>${esc(app.childName)}</b></div><div><span>Campus</span><b>${esc(campusShort(app.campus))}</b></div><div><span>Class</span><b>${esc(app.grade)}</b></div><div><span>Date of birth</span><b>${esc(fmtDob(app.dob))}</b></div><div><span>Parent</span><b>${esc(app.father.name || app.mother.name)}</b></div>${uploadOn() ? `<div><span>Documents</span><b>${up} uploaded</b></div>` : ''}</div>`;
   };
   // Saves automatically a moment after every change, so nothing is lost if they stop half-way
   let timer = 0;
@@ -1439,7 +1457,7 @@ function officeSteps(s) {
     if (f.balance) h += rec('bal', 'Balance', f.balance, pp.balance);
     h += `<button class="btn small" data-a="confirm" ${f.balance ? 'disabled title="Balance not paid yet"' : ''}>${esc(N('confirmed'))}</button>`;
   }
-  return h ? `<div class="card"><h2>Next step</h2>${h}</div>` : '';
+  return h ? `<div class="card" data-fold="open"><h2>Next step</h2>${h}</div>` : '';
 }
 async function bindOfficeSteps(s, reload) {
   const go = (b, fn) => (b.onclick = () => busy(b, async () => { try { await fn(); await reload(); } catch (e) { toast(e.message || niceError(e)); } }));
@@ -1611,13 +1629,18 @@ function adminAppCard(s) {
   const line = (l, v) => (v ? `<tr><td class="muted">${l}</td><td>${esc(v)}</td></tr>` : '');
   const appHtml = a ? `<div class="scroll"><table>
     ${a.campus && (a.campus !== s.campus || (a.grade && a.grade !== s.grade)) ? `<tr><td class="muted">Applying to</td><td><b class="err" style="margin:0">${esc(campusShort(a.campus))} · ${esc(a.grade || '')}</b> (changed by parent)</td></tr>` : ''}
-    ${line('Name as per Aadhaar', a.childName)}${line('Date of birth', a.dob)}${line('Gender', a.gender)}${line('Community', a.community)}${line('Mother tongue', a.motherTongue)}${line('Blood group', a.blood)}${a.foreign ? line('Nationality', `${a.nationality} · Passport ${a.passportNo || ''} · ${a.visaType || ''}${a.passportExpiry ? ' · valid till ' + a.passportExpiry : ''}`) : ''}${line('Aadhaar', a.foreign ? 'Foreign national – not needed' : a.aadhaar ? fmtAadhaar(a.aadhaar) : a.noAadhaar ? 'Not yet available' + (a.aadhaarEid ? ' · Enrolment ID ' + a.aadhaarEid : '') : a.aadhaar4 ? 'XXXX XXXX ' + a.aadhaar4 : '')}${line('EMIS', a.emis)}
+    ${line('Name as per Aadhaar', a.childName)}${line('Date of birth', fmtDob(a.dob))}${line('Gender', a.gender)}${line('Community', a.community)}${line('Mother tongue', a.motherTongue)}${line('Blood group', a.blood)}${a.foreign ? line('Nationality', `${a.nationality} · Passport ${a.passportNo || ''} · ${a.visaType || ''}${a.passportExpiry ? ' · valid till ' + a.passportExpiry : ''}`) : ''}${line('Aadhaar', a.foreign ? 'Foreign national – not needed' : a.aadhaar ? fmtAadhaar(a.aadhaar) : a.noAadhaar ? 'Not yet available' + (a.aadhaarEid ? ' · Enrolment ID ' + a.aadhaarEid : '') : a.aadhaar4 ? 'XXXX XXXX ' + a.aadhaar4 : '')}${line('EMIS', a.emis)}
     ${line('Father', [a.father?.name, a.father?.mobile, a.father?.occupation].filter(Boolean).join(' · '))}${line('Mother', [a.mother?.name, a.mother?.mobile, a.mother?.occupation].filter(Boolean).join(' · '))}
     ${line('Address', a.address)}${line('Previous school', [a.prevSchool, a.prevBoard, a.prevClass].filter(Boolean).join(' · '))}${line('Languages', [a.lang2, a.lang3].filter(Boolean).join(' / '))}${line('Siblings', a.siblings)}${line('Health', [a.disability, a.illness].filter(Boolean).join(' · '))}
-  </table></div>${a.docs ? `<h3 class="h3">Documents</h3><div class="list">${DOC_LIST.map((d) => { const m = a.docs[d.k]; return `<div class="item"><div class="grow">${esc(d.l)}</div>${m ? `<a class="btn small ghost" href="${esc(m.url)}" target="_blank" rel="noopener">View ${esc(m.type || '')}</a>` : `<span class="pill ${d.req ? 'r' : ''}">Not uploaded</span>`}</div>`; }).join('')}</div>` : ''}` : '<p class="muted" style="margin:0">Parent has not filled the application form yet.</p>';
+  </table></div>` : '<p class="muted" style="margin:0">Parent has not filled the application form yet.</p>';
+  const nDocs = a && a.docs ? DOC_LIST.filter((d) => a.docs[d.k]).length : 0;
+  const docsHtml = a && a.docs ? `<div class="list">${DOC_LIST.map((d) => { const m = a.docs[d.k]; return `<div class="item"><div class="grow">${esc(d.l)}</div>${m ? `<a class="btn small ghost" href="${esc(m.url)}" target="_blank" rel="noopener">View ${esc(m.type || '')}</a>` : `<span class="pill ${d.req ? 'r' : ''}">Not uploaded</span>`}</div>`; }).join('')}</div>` : '';
   const feeHtml = fee ? `<p style="margin:8px 0 0"><span class="pill g">₹${esc(fee.amount)} paid</span> ${esc(fee.mode)} · Receipt ${esc(fee.ref || '-')} · ${esc(fmtDate(fee.at))} · by ${esc(fee.by || '')}</p>`
     : `${a?.payment?.utr ? `<div class="note" style="margin:6px 0"><b>Parent says paid by UPI:</b> UTR ${esc(a.payment.utr)} to ${esc(a.payment.upi || '')} on ${esc(fmtDate(a.payment.at))}. Check it in the bank / UPI statement, then record it below.</div>` : ''}<div class="grid2" style="margin-top:6px"><div><label for="fm">${esc(N('appFee'))} – paid by</label><select id="fm">${['Cash', 'Cheque', 'UPI', 'Card', 'Bank transfer'].map((m) => `<option ${a?.payment?.utr && m === 'UPI' ? 'selected' : ''}>${m}</option>`).join('')}</select></div>${fld('fr', 'Receipt / cheque / UTR no.', a?.payment?.utr || '')}</div><button class="btn small" id="fpay" style="margin-top:10px">${a?.payment?.utr ? 'UTR checked – record ₹500 received' : 'Record ₹500 received'}</button>`;
-  return `<div class="card"><h2>Application ${a && s.appSubmitted ? '<span class="pill g">Submitted</span>' : a ? '<span class="pill y">Draft</span>' : ''}${a ? ' <button class="btn ghost small" id="pprint" style="float:right">Print application</button>' : ''}${a && s.appSubmitted ? ` <button class="btn ghost small" id="unlock" style="float:right;margin-right:8px">${s.appUnlocked ? 'Lock again' : 'Let parent edit'}</button>` : ''}</h2>${appHtml}<h2 style="margin-top:14px">${esc(N('appFee'))}</h2>${feeHtml}</div>`;
+  return `<div class="card" data-fold="${fee ? '' : 'open'}"><h2>${esc(N('appFee'))} <span class="fsum">${fee ? `₹${esc(fee.amount)} paid · ${esc(fee.mode)}` : 'Not paid yet'}</span></h2>${feeHtml}</div>
+  <div class="card" data-fold><h2>Application details <span class="fsum">${a && s.appSubmitted ? 'Submitted' : a ? 'Draft' : 'Not filled'}</span></h2>
+    ${a ? `<div class="row" style="margin:0 0 10px"><button class="btn ghost small" id="pprint">Print application</button>${s.appSubmitted ? ` <button class="btn ghost small" id="unlock">${s.appUnlocked ? 'Lock again' : 'Let parent edit'}</button>` : ''}</div>` : ''}${appHtml}</div>
+  ${a && a.docs ? `<div class="card" data-fold><h2>Documents <span class="fsum">${nDocs} of ${DOC_LIST.length} uploaded</span></h2>${docsHtml}</div>` : ''}`;
 }
 function bindAdminApp(s) {
   if ($('#pprint')) $('#pprint').onclick = () => printApplication(s);

@@ -184,3 +184,13 @@ div.miss{outline:2px solid #B3261E;outline-offset:3px;border-radius:14px}
 .homelink{display:inline-flex;border-radius:12px}.homelink:hover{opacity:.9}
 @media(max-width:520px){.top{padding:9px 12px}.top h1{font-size:17px}.top small{font-size:11.5px}.top .mark{width:36px;height:36px;padding:4px}.top button{min-height:34px;padding:0 11px;font-size:12px}.top #rf{min-width:34px}.who{margin-top:6px;padding:4px 8px;font-size:12.5px}}
 .tabs{position:sticky;top:var(--toph,0px);z-index:15}
+
+/* collapsible cards */
+.card.fold>h2{cursor:pointer;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;user-select:none}
+.card.fold>h2::after{content:'';margin-left:auto;width:9px;height:9px;border-right:2px solid var(--navy,#24336A);border-bottom:2px solid var(--navy,#24336A);transform:rotate(45deg);transition:transform .15s;flex-shrink:0}
+.card.fold.closed>h2{margin-bottom:0}
+.card.fold.closed>h2::after{transform:rotate(-45deg)}
+.card.fold.closed>:not(h2){display:none!important}
+.card.fold>h2:hover{color:#E8912D}
+.fsum{font-size:.82rem;font-weight:500;color:#6B7280}
+.card.fold:not(.closed) .fsum{display:none}
