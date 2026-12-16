@@ -198,7 +198,8 @@ function route() {
 function switchTo(mode) { sessionStorage.setItem('egs_mode', mode); route(); }
 
 // ---------- sign in ----------
-const CAMPUS_CHIPS = `<div class="campuses"><a class="campus" href="https://www.google.com/maps/search/?api=1&query=Elite+Global+School+Kosappur+Madhavaram+Chennai+600060" target="_blank" rel="noopener"><b>Smart Campus</b><span>Madhavaram</span><em>Pre-KG to Grade 9</em><i>📍 See location on map</i></a><a class="campus" href="https://www.google.com/maps/search/?api=1&query=Elite+Global+Nursery+and+Primary+School+Kumaraswamy+Nagar+Villivakkam+Chennai+600049" target="_blank" rel="noopener"><b>Star Campus</b><span>Villivakkam</span><em>Pre-KG to Grade 5</em><i>📍 See location on map</i></a></div>`;
+const classRange = (c) => { const g = gradesFor(c); return g.length ? `${g[0]} to ${g[g.length - 1]}` : ''; };
+const campusChips = () => `<div class="campuses"><a class="campus" href="https://www.google.com/maps/search/?api=1&query=Elite+Global+School+Kosappur+Madhavaram+Chennai+600060" target="_blank" rel="noopener"><b>Smart Campus</b><span>Madhavaram</span><em>${classRange('SMART')}</em><i>📍 See location on map</i></a><a class="campus" href="https://www.google.com/maps/search/?api=1&query=Elite+Global+Nursery+and+Primary+School+Kumaraswamy+Nagar+Villivakkam+Chennai+600049" target="_blank" rel="noopener"><b>Star Campus</b><span>Villivakkam</span><em>${classRange('STAR')}</em><i>📍 See location on map</i></a></div>`;
 function heroHtml(title, sub, kicker = '', extra = '') {
   return `<div class="hero"><div class="in"><span class="logo"><img src="logo-full.png" alt="Elite Global School" width="110" height="64"></span>${kicker ? `<span class="kicker">${kicker}</span>` : '<div style="height:16px"></div>'}<h1>${title}</h1><p>${sub}</p>${extra}</div></div>`;
 }
@@ -501,7 +502,7 @@ async function studentDetail(s) {
   ${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}
   <p style="margin:10px 0 0">Application SL. No.: <b>${esc(s.appSlNo || (s.appFee ? '–' : 'After ₹500 is paid'))}</b> · Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
   <div class="row" style="margin-top:12px" id="acts">
-    ${['Admission Offered', 'Enrolment Confirmed'].includes(st) ? '<button class="btn ghost small" data-w="withdraw">Mark withdrawn</button>' : ''}
+    ${!['Withdrawn', 'Admission could not be offered'].includes(st) && canAdm(s.campus) ? '<button class="btn ghost small" data-w="withdraw">Mark withdrawn (parent withdrew)</button>' : ''}
     ${S.profile.role === 'admin' && !s.admissionNo ? '<button class="btn ghost small" id="delstu" style="color:#B3261E;border-color:#B3261E">Delete (test / duplicate)</button>' : ''}
   </div></div>
   <div class="card" data-fold><h2>Family <span class="fsum">${esc(fam.parentName || s.parentName || '')} · ${esc(fam.parentMobile || s.parentMobile || '')}${sibs.length ? ` · ${sibs.length} sibling${sibs.length > 1 ? 's' : ''}` : ''}</span></h2><p style="margin:0"><b>${esc(fam.parentName || s.parentName || '')}</b> · ${esc(fam.parentMobile || s.parentMobile || '')}${fam.area ? ` · ${esc(fam.area)}` : ''}</p>
@@ -528,10 +529,11 @@ async function studentDetail(s) {
     try { await deleteDoc(doc(db, 'students', s.id)); toast('Deleted.'); paneStudents(); } catch (e) { toast(niceError(e)); }
   });
   $$('#acts [data-w]').forEach((b) => (b.onclick = () => busy(b, async () => {
-    try { if (!confirm('Mark this child as withdrawn? The admission number will not be reused.')) return; await setStatus(s, 'Withdrawn'); await reload(); } catch (e) { toast(niceError(e)); }
+    try { if (!confirm(`Mark ${s.name} as withdrawn?${s.admissionNo ? ' The admission number will not be reused.' : ''}${s.advanceFee ? ' Then record the refund of the ₹10,000 in Next step.' : ''}`)) return; await setStatus(s, 'Withdrawn'); await reload(); } catch (e) { toast(niceError(e)); }
   })));
 }
 
+const rupees = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
 const historyEntry = (what) => ({ what, at: new Date().toISOString(), by: S.profile.name || S.profile.mobile });
 
 async function setStatus(s, status) {
@@ -950,7 +952,7 @@ function bindCampusGrade(root = document) {
 function viewEnquiryForm() {
   const done = (msg) => render(loginShell('Thank <span>you</span>', 'We have received your enquiry.', `<p>${msg}</p><p class="small muted">Admissions: Smart Campus +91 96777 92342 · Star Campus +91 94980 70404 · info@eliteglobalschools.com</p>`));
   const sec = (n, t) => `<h2><span class="n">${n}</span>${t}</h2>`;
-  render(`<div class="wrap">${heroHtml('Admission enquiry', 'Tell us about your child and our admissions team will call you within one working day.', 'Admissions open · 2027–28', CAMPUS_CHIPS)}<div class="body">
+  render(`<div class="wrap">${heroHtml('Admission enquiry', 'Tell us about your child and our admissions team will call you within one working day.', 'Admissions open · 2027–28', campusChips())}<div class="body">
     <section class="card">${sec(1, 'About you')}
       <label style="margin-top:0">You are the child's</label>${seg('relation', ['Father', 'Mother', 'Guardian'])}
       <div class="grid2">${fld('pn', 'Your name')}${fld('pm', 'WhatsApp number', '', 'type="tel" inputmode="numeric" maxlength="14"')}
@@ -1140,7 +1142,7 @@ async function giveAppLogin(l, out) {
   const seen = new Set();
   kids = kids.filter((k) => { const n = k.name.trim().toLowerCase(); if (seen.has(n)) return false; seen.add(n); return true; });
   const b = writeBatch(db);
-  b.set(doc(db, 'families', m), { parentName: l.parentName || '', parentMobile: m, email: l.email || e.email || '', area: l.area || '', address: e.address || '', updated: serverTimestamp() }, { merge: true });
+  b.set(doc(db, 'families', m), { parentName: l.parentName || '', parentMobile: m, email: l.email || e.email || '', area: l.area || '', address: e.address || '', ...(e.relation ? { relation: e.relation } : {}), updated: serverTimestamp() }, { merge: true });
   let added = 0;
   kids.forEach((k) => {
     if (existing.includes(k.name.trim().toLowerCase())) return;
@@ -1350,7 +1352,7 @@ function parentAppBox(k) {
   if (k.status !== 'Enquiry' && !k.appSubmitted) return '';
   if (k.appSubmitted && !k.appFee) return `<div class="note" style="margin-top:12px"><b>Application received.</b> ${k.application?.payment?.utr ? `Your ₹500 UPI payment (ref. ${esc(k.application.payment.utr)}) is being checked by the office. You'll get the receipt on WhatsApp.` : `Please pay the ${esc(N('appFee'))} of ₹500 at the campus office.`} <button class="btn ghost small" data-app="${k.id}" style="margin-left:6px">View application</button></div>`;
   if (k.appSubmitted) return '';
-  return `${offerBox(k)}<div style="margin-top:12px"><button class="btn block" data-app="${k.id}">Fill application form</button></div>`;
+  return `${offerBox(k)}<div style="margin-top:12px"><button class="btn block" data-app="${k.id}">${k.application ? 'Continue application form' : 'Fill application form'}</button></div>`;
 }
 // Aadhaar numbers carry a Verhoeff check digit: this catches typing mistakes
 const VD = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
@@ -1586,7 +1588,7 @@ async function viewApplication(k) {
   <div class="wiz"><div class="in"><div class="wbar">${APP_STEPS.map((_, i) => `<i data-i="${i}"></i>`).join('')}</div><div class="who"><span>Applying for</span> <b id="whoN">${esc(a.childName || k.name)}</b> · <b id="whoG">${esc(grade0 || '')}</b> · <b id="whoC">${esc(campusShort(camp0))}</b></div><div class="wlab" id="wlab"></div></div></div>
   <div class="body app">
   <section class="card step" data-s="0">${sec(1, 'Applying to')}
-    <div class="pick" data-reqr="a_camp" data-name="campus">${['SMART', 'STAR'].map((c) => `<label><input type="radio" name="a_camp" value="${c}" ${c === camp0 ? 'checked' : ''}><b>${c === 'STAR' ? 'Star Campus' : 'Smart Campus'}</b><span>${c === 'STAR' ? 'Villivakkam · Pre-KG to Grade 5' : 'Madhavaram · Pre-KG to Grade 9'}</span></label>`).join('')}</div>
+    <div class="pick" data-reqr="a_camp" data-name="campus">${['SMART', 'STAR'].map((c) => `<label><input type="radio" name="a_camp" value="${c}" ${c === camp0 ? 'checked' : ''}><b>${c === 'STAR' ? 'Star Campus' : 'Smart Campus'}</b><span>${c === 'STAR' ? 'Villivakkam · ' + classRange('STAR') : 'Madhavaram · ' + classRange('SMART')}</span></label>`).join('')}</div>
     <div><label for="a_grade">Class applying for (2027–28) ${R}</label><select id="a_grade" data-req></select></div>
     ${fld('c_name', `Child's full name as in Aadhaar ${R}`, a.childName || k.name, 'data-req')}
     ${fld('c_dob', `Date of birth ${R}`, a.dob || k.dob || '', 'type="date" data-req')}
@@ -1910,7 +1912,9 @@ const claimPay = (k, key, p) => updateDoc(doc(db, 'students', k.id), { [`parentP
 // ---------- parent: what to do next for this child ----------
 function parentNext(k) {
   const st = k.status || 'Enquiry', f = feeInfo(k), pp = k.parentPay || {};
-  if (['Withdrawn', 'Admission could not be offered'].includes(st)) return '';
+  const refundTxt = k.refund ? `<br>✓ Refund of <b>${rupees(k.refund.amount)}</b> made on ${esc(niceDay(isoDay(k.refund.at)))} (${esc(k.refund.mode)}${k.refund.ref ? ', ref. ' + esc(k.refund.ref) : ''}).` : '';
+  if (st === 'Admission could not be offered') return `<div class="note" style="margin-top:12px">We are sorry – the school could not offer admission to ${esc(k.name)} this time.${k.advanceFee ? ` The ${esc(N('advanceFee'))} of <b>${rupees(k.advanceFee.amount)}</b> is refunded in full within 7 working days.` : ''}${refundTxt}</div>`;
+  if (st === 'Withdrawn') return `<div class="note" style="margin-top:12px">${esc(k.name)}'s admission has been withdrawn.${k.advanceFee ? ` The ${esc(N('advanceFee'))} of <b>${rupees(k.advanceFee.amount)}</b> is refunded in full.` : ''}${refundTxt}</div>`;
   if (st === 'Enquiry') return parentAppBox(k);
   const viewLink = k.appSubmitted ? `<div style="margin-top:10px;display:flex;gap:16px;flex-wrap:wrap"><button class="linkbtn" style="margin:0" data-app="${k.id}">${k.appUnlocked ? 'Correct the application form' : 'View / download application'}</button>${k.application?.noAadhaar && !k.appUnlocked ? `<button class="linkbtn" style="margin:0" data-app="${k.id}" data-form="1">Add child's Aadhaar details</button>` : ''}</div>` : '';
   const box = (html, cls = 'note') => `<div class="${cls}" style="margin-top:12px">${html}</div>`;
@@ -1919,10 +1923,11 @@ function parentNext(k) {
   if (f.waiver) out += box(`<b>${esc(N('waiver'))}:</b> the ${esc(N('enrolFee'))} for this child is <b>₹0</b>.`, 'carried');
   else if (f.showAdvance && !pp.advance) out += box(`<b>${esc(N('reservation'))} – ${esc(N('concession'))}</b><br>Pay the ${esc(N('advanceFee'))} of <b>₹10,000</b> by <b>${esc(niceDay(f.resEnd))}, 11:59 pm</b> and the ${esc(N('enrolFee'))} becomes <b>₹20,000</b> instead of ₹25,000. <span class="cd" data-end="${f.resEnd}"></span>
     ${payOn(k.campus) ? `<button class="btn block gold" data-adv="${k.id}" style="margin-top:10px">Pay ₹10,000 now</button>` : '<div class="small" style="margin-top:6px">Please pay at the campus office.</div>'}`, 'note adv');
+  else if (f.canConcession && !k.advanceFee && !pp.advance && f.day0 && f.today > f.resEnd && STATUS.indexOf(st) < STATUS.indexOf('Admission Offered')) out += box(`The ${esc(N('reservation'))} ended on ${esc(niceDay(f.resEnd))}, so the ${esc(N('concession'))} no longer applies. The ${esc(N('enrolFee'))} is ${rupees(FEE.enrol)}, payable after admission is offered.`);
   else if (pp.advance && !k.advanceFee) out += box(`Your ₹10,000 payment (ref. ${esc(pp.advance.utr)}) is being checked by the office.`);
-  else if (k.advanceFee) out += box(`✓ ${esc(N('advanceFee'))} ₹${esc(k.advanceFee.amount)} received.${f.advOnTime && f.canConcession ? ` ${esc(N('concession'))} applied.` : ''}`, 'carried');
+  else if (k.advanceFee) out += box(`✓ ${esc(N('advanceFee'))} ${rupees(k.advanceFee.amount)} received.${f.advOnTime && f.canConcession ? ` ${esc(N('concession'))} applied.` : ''}`, 'carried');
   // next step
-  if (st === 'Application submitted') out += box(`<b>Next: choose your ${esc(N('slot'))}</b> for the ${esc(N('assessment'))} and the ${esc(N('parentsMeeting'))}. Please bring the original documents with one photocopy each on that day.<button class="btn block" data-slot="${k.id}" style="margin-top:10px">Choose a date and time</button>`);
+  if (st === 'Application submitted') out += box(`<b>Next: choose your ${esc(N('slot'))}</b> for the ${esc(N('assessment'))} and the ${esc(N('parentsMeeting'))}. Please bring the original documents with one photocopy each on that day. <span class="small muted">The ${esc(N('assessment'))} is not an entrance test and does not decide admission.</span><button class="btn block" data-slot="${k.id}" style="margin-top:10px">Choose a date and time</button>`);
   if (['Slot booked', 'Documents verified', 'Interaction done'].includes(st) && k.slot) out += box(`<b>${esc(N('slot'))}:</b> ${esc(niceDay(k.slot.date))}, ${esc(k.slot.time)} at ${esc(campusShort(k.campus))}. Please bring the original documents with one photocopy each.${st === 'Slot booked' && !(k.slotChanges > 0) ? `<button class="btn ghost small" data-slot="${k.id}" style="margin-top:8px">Change the slot (once)</button>` : ''}`);
   if (st === 'Parents Meeting done') out += box('Thank you for meeting us. The school will send you the admission decision on WhatsApp.');
   if (st === 'Admission Offered') {
@@ -2011,11 +2016,18 @@ function officeSteps(s) {
     <button class="btn small" data-pay="${key}" style="margin-top:8px">Record ₹${amt.toLocaleString('en-IN')} received</button></div>`;
   let h = '';
   if (s.appFee && !s.advanceFee && !f.waiver && st !== 'Admission could not be offered') {
-    h += `<p class="small" style="margin:0 0 6px">${esc(N('reservation'))}: Day 0 = ${esc(niceDay(f.day0))} · ends <b>${esc(niceDay(f.resEnd))}</b>${f.inReservation ? ' (running)' : ' (over)'}${f.canConcession ? '' : ' · no concession for this date'}</p>`;
+    h += `<p class="small" style="margin:0 0 6px">${esc(N('reservation'))}: Day 0 = ${esc(niceDay(f.day0))} · ends <b>${esc(niceDay(f.resEnd))}</b>${f.inReservation ? ' (running)' : ' (over – no concession now; a ₹10,000 paid now still counts towards the Enrolment Fee)'}${f.canConcession ? '' : ' · no concession for this date'}</p>`;
     h += rec('adv', N('advanceFee'), FEE.advance, pp.advance);
   }
   if (f.waiver && s.appFee) h += `<p class="small" style="margin:0 0 6px"><b>${esc(N('waiver'))}</b>: ${esc(N('enrolFee'))} ₹0 (₹500 paid ${esc(niceDay(f.day0))}).</p>`;
+  if (st === 'Enquiry') h += `<p style="margin:0">${s.application ? 'The parent has <b>started</b> the application form but not submitted it yet.' : 'The parent has <b>not started</b> the application form yet.'} Call them if it takes long (see <b>Enquiries &amp; follow-up</b>).${s.appFee ? '' : ` If they pay the ${esc(N('appFee'))} at the office, record it in the ${esc(N('appFee'))} box.`}</p>`;
   if (st === 'Application submitted') h += '<p class="small muted">Waiting for the parent to choose an Interaction Slot.</p>';
+  if (['Admission could not be offered', 'Withdrawn'].includes(st) && s.advanceFee) {
+    h += s.refund ? `<p style="margin:0">✓ Refund of <b>${rupees(s.refund.amount)}</b> made on ${esc(niceDay(isoDay(s.refund.at)))} (${esc(s.refund.mode)}${s.refund.ref ? ', ' + esc(s.refund.ref) : ''}) by ${esc(s.refund.by || '')}.</p>`
+      : `<div class="kid"><b class="kidh">Refund the ${esc(N('advanceFee'))} – ${rupees(s.advanceFee.amount)}</b><div class="small muted">${st === 'Withdrawn' ? 'Refunded in full on written withdrawal.' : 'Refund in full within 7 working days.'}${s.advanceFee.mode === 'Cashfree' ? ' Paid online: refund it from the Cashfree dashboard (Transactions → the payment → Refund), then record it here.' : ''}</div>
+        <div class="grid2"><div><label>Refunded by</label><select id="m_ref">${['Bank transfer', 'UPI', 'Cashfree refund', 'Cheque', 'Cash'].map((m) => `<option ${s.advanceFee.mode === 'Cashfree' && m === 'Cashfree refund' ? 'selected' : ''}>${m}</option>`).join('')}</select></div>${fld('r_ref', 'Reference / UTR / cheque no.')}</div>
+        <button class="btn small" data-a="refund" style="margin-top:8px">Record refund of ${rupees(s.advanceFee.amount)}</button></div>`;
+  }
   if (st === 'Slot booked') {
     h += `<p style="margin:0 0 8px">${esc(N('slot'))}: <b>${esc(niceDay(s.slot?.date))}, ${esc(s.slot?.time || '')}</b>. On that day, check the originals against the uploads.</p>`;
     const d = (s.application || {}).docs || {};
@@ -2047,6 +2059,12 @@ async function bindOfficeSteps(s, reload) {
   $$('[data-a]').forEach((b) => go(b, async () => {
     const a = b.dataset.a;
     if (a === 'docsok') await setStatus(s, 'Documents verified');
+    if (a === 'refund') {
+      const mode = $('#m_ref').value, ref = $('#r_ref').value.trim();
+      if (!ref && mode !== 'Cash') throw new Error('Enter the reference / UTR / cheque number.');
+      await updateDoc(doc(db, 'students', s.id), { refund: { amount: s.advanceFee.amount, mode, ref, at: new Date().toISOString(), by: S.profile.name || S.profile.mobile }, history: arrayUnion(historyEntry(`Refund ${rupees(s.advanceFee.amount)} (${mode}${ref ? ', ' + ref : ''})`)) });
+      toast('Refund recorded.');
+    }
     if (a === 'docsredo') { const why = prompt('Which document should the parent upload again, and why?'); if (!why) return; await updateDoc(doc(db, 'students', s.id), { reuploadNote: why, history: arrayUnion(historyEntry(`Asked to re-upload: ${why}`)) }); }
     if (a === 'interdone') await setStatus(s, 'Interaction done');
     if (a === 'meetdone') await setStatus(s, 'Parents Meeting done');

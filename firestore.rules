@@ -148,7 +148,7 @@ service cloud.firestore {
       allow delete: if isAdmin();
       // the server login marks each enquiry once it has made the family and the login link
       allow update: if isBackup() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'handledBy'])
-        && request.resource.data.status in ['accepted', 'junk'];
+        && request.resource.data.status in ['accepted', 'junk', 'new'];
     }
   }
 }
