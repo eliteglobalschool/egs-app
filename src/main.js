@@ -423,7 +423,8 @@ async function paneStudents() {
     <select id="fs" style="width:auto"><option value="">All sections</option><option value="-">No section yet</option>${['A', 'B', 'C', 'D'].map((x) => `<option>${x}</option>`).join('')}</select>
     <select id="ft" style="width:auto">${STATUS_GROUPS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
     <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('sp')}<button class="btn ghost small" id="dl">Download (Excel / CSV)</button></div><div id="cnt" class="small muted" style="margin-top:8px"></div></div>
-    <div class="card"><div class="scroll"><table class="stu" id="list"><tr><td class="muted">Loading…</td></tr></table></div></div>`;
+    <div class="card"><div class="scroll freeze"><table class="stu" id="list"><tr><td class="muted">Loading…</td></tr></table></div></div>`;
+  freezeBar(pane);
   let all = [];
   try { all = await loadStudents(); } catch (e) { $('#list').innerHTML = `<tr><td class="err">${esc(niceError(e))}</td></tr>`; return; }
   all.sort((a, b) => (a.campus || '').localeCompare(b.campus || '') || GRADES.indexOf(a.grade) - GRADES.indexOf(b.grade) || (a.section || 'Z').localeCompare(b.section || 'Z') || (a.name || '').localeCompare(b.name || ''));
@@ -722,8 +723,8 @@ async function paneStaff() {
       <select id="sa" style="width:auto"><option value="">All access</option>${Object.entries(ROLE_LABEL).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
       <select id="sl" style="width:auto"><option value="">Login: all</option><option value="no">No login yet</option><option value="yes">Has login</option></select></div>
       <div class="row" style="margin-top:10px;align-items:center"><div id="scnt" class="grow small muted"></div><button class="btn small" id="bulk">Create login links for the ones shown without a login</button></div>
-      <div id="bout"></div>
-      <div class="scroll" style="margin-top:10px"><table id="stbl"><tr><td class="muted">Loading…</td></tr></table></div></div>
+      <div id="bout"></div></div>
+    <div class="card"><div class="scroll freeze"><table class="stu" id="stbl"><tr><td class="muted">Loading…</td></tr></table></div></div>
     <div class="card" data-fold><h2>Add one person by hand <span class="fsum">not in the Employee Master</span></h2><div class="grid2">
       <div><label>Name</label><input id="mn"></div><div><label>WhatsApp number</label><input id="mm" type="tel" inputmode="numeric" maxlength="14"></div>
       <div><label>Access</label><select id="mr">${grant.filter((k) => k !== 'none').map((k) => `<option value="${k}">${ROLE_LABEL[k]}</option>`).join('')}</select></div>
@@ -731,6 +732,7 @@ async function paneStaff() {
       <div><label>Job title</label><input id="mt" placeholder="e.g. Coordinator"></div></div>
       <button class="btn" id="go" style="margin-top:14px">Create login link</button><div id="out"></div></div>`;
   foldCards(pane);
+  freezeBar(pane);
   $('#go').onclick = () => busy($('#go'), () => makeInvite({ role: $('#mr').value, staffRole: $('#mt').value.trim(), name: $('#mn').value.trim(), mobile: $('#mm').value, campus: $('#mc').value }, $('#out')).catch((e) => toast(niceError(e))));
   let staff = [], users = {};
   const load = async () => {
@@ -1006,6 +1008,18 @@ function viewEnquiryForm() {
 }
 
 // ---------- office: new enquiries ----------
+// Frozen filter bar (with a Hide / Show filters switch) and frozen column headings under it
+function freezeBar(root) {
+  const f = $('.card.filters', root); if (!f) return;
+  const set = () => document.documentElement.style.setProperty('--filth', f.offsetHeight + 'px');
+  const t = document.createElement('button'); t.className = 'ftog'; t.type = 'button';
+  const label = () => (t.innerHTML = f.classList.contains('min') ? 'Show filters ▾' : 'Hide filters ▴');
+  if (localStorage.getItem('egs_fmin') === '1') f.classList.add('min');
+  t.onclick = () => { f.classList.toggle('min'); localStorage.setItem('egs_fmin', f.classList.contains('min') ? '1' : '0'); label(); set(); };
+  label(); f.prepend(t);
+  try { new ResizeObserver(set).observe(f); } catch (e) {}
+  set();
+}
 // Page-by-page lists: 50 or 100 rows a page, controls at the top
 function pagerHtml(id) {
   return `<div class="pager" id="${id}"><select data-ps style="width:auto">${[50, 100].map((n) => `<option value="${n}">${n} rows</option>`).join('')}</select>
@@ -1062,7 +1076,8 @@ async function paneLeads() {
     <select id="ly" style="width:auto">${years.length ? '' : '<option value="">All years</option>'}${years.map((y) => `<option>${y}</option>`).join('')}<option value="">All years</option></select></div>
     <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('lp')}<button class="btn ghost small" id="ladd">+ Add a lead</button><button class="btn ghost small" id="ldl">Download</button><button class="btn ghost small" id="lform" title="Copy the online enquiry form link">Enquiry form link</button><button class="btn small" id="lbulk">Give app login to Enquiry families</button></div>
     <div id="lcnt" class="small muted" style="margin-top:8px"></div><div id="laddbox"></div></div>
-    <div class="card"><div class="scroll"><table class="stu" id="ll"></table></div></div>`;
+    <div class="card"><div class="scroll freeze"><table class="stu" id="ll"></table></div></div>`;
+  freezeBar(pane);
   let rows = [];
   const pg = pager('lp', () => drawPage());
   const draw = () => { pg.reset(); drawPage(); };

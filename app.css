@@ -228,3 +228,16 @@ table.stu tr[data-id]:hover td{background:#F6F7FB}
 .pager select{min-height:36px!important;padding:4px 28px 4px 10px!important}
 .pager .btn{min-width:38px;padding:4px 10px;font-size:1.1rem}
 .pager .btn:disabled{opacity:.35;cursor:default}
+
+/* frozen filter bar: collapse switch + column headings frozen under it */
+.card.filters{position:sticky}
+.ftog{position:absolute;top:8px;right:12px;background:none;border:0;color:var(--navy,#24336A);font:inherit;font-size:.82rem;font-weight:600;cursor:pointer;padding:4px 6px;border-radius:6px;z-index:2}
+.ftog:hover{background:#EEF0F6}
+.card.filters{padding-top:30px}
+.card.filters.min>*:not(.pagerrow):not(.ftog){display:none!important}
+.card.filters.min{padding-top:30px;padding-bottom:10px}
+.card.filters.min .pagerrow{margin-top:0!important}
+@media (min-width:701px){
+  .scroll.freeze{overflow:visible}
+  table.stu tr:first-child th{position:sticky;top:calc(var(--toph,0px) + var(--tabsh,0px) + var(--filth,0px) - 2px);background:#fff;z-index:6;box-shadow:0 1px 0 var(--line)}
+}
