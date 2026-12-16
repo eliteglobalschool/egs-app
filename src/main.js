@@ -379,8 +379,8 @@ function viewTeacher() {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'students', 'classes', 'add', 'old'], accounts: ['students', 'classes'], hr: ['staff'] };
+const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'students', 'classes', 'add', 'old'], accounts: ['students', 'classes'], hr: ['staff'] };
 const tabsFor = () => ALL_TABS.filter((t) => (TABS_FOR[myRole()] || []).includes(t[0]));
 function viewAdmin() {
   document.body.dataset.view = 'staff';
@@ -1254,52 +1254,61 @@ async function paneDashboard() {
   draw();
 }
 
+// ---------- Enquiries & follow-up: who is stuck at which step, so the office can call them ----------
 async function paneEnquiries() {
   const pane = $('#pane');
   const formLink = appLink('form=enquiry');
-  pane.innerHTML = `<div class="card"><div class="row"><div class="grow"><b>Online enquiry form</b><div class="small muted" style="word-break:break-all">${esc(formLink)}</div></div>
-    <button class="btn ghost small" id="cpf">Copy link</button><a class="btn ghost small" href="${esc(formLink)}" target="_blank" rel="noopener">Open</a></div></div>
-    <div class="card"><h2>New enquiries (online form)</h2><div class="list" id="list"><div class="muted">Loading…</div></div></div>
-    <div class="card"><h2>Enquiries from calls and the old system <span class="fsum" style="display:inline" id="oecnt"></span></h2><p class="muted small" style="margin:0 0 8px">Families at the <b>Enquiry</b> or <b>Visited</b> stage in Leads & calls. Click one to see the full details and record a call.</p><div class="list" id="oel"><div class="muted">Loading…</div></div></div>`;
-  loadLeads().then((ls) => {
-    const camp = myCampus();
-    const rows = ls.filter((l) => ['Enquiry', 'Visited'].includes(l.stage) && (camp === 'BOTH' || !l.campus || l.campus === camp)).sort((a, b) => (b.enquiry?.date || b.leadDate || '').localeCompare(a.enquiry?.date || a.leadDate || ''));
-    $('#oecnt').textContent = rows.length;
-    $('#oel').innerHTML = rows.length ? rows.map((l) => `<div class="item" data-lid="${esc(l.id)}" style="cursor:pointer"><div class="grow"><b>${esc(l.parentName || 'Parent')}</b> · ${esc(l.mobile)}<div class="muted small">${(l.children || []).map((k) => `${esc(k.name || '?')} (${esc(k.grade || '')})`).join(', ')}${l.area ? ' · ' + esc(l.area) : ''}${l.campus ? ' · ' + campusName(l.campus) : ''} · ${esc(l.enquiry?.date || (l.leadDate || '').slice(0, 10))}${l.enquiry?.id ? ' · ' + esc(l.enquiry.id) : ''}</div></div><span class="pill g">${esc(l.stage)}</span></div>`).join('') : '<div class="muted">None.</div>';
-    $$('#oel [data-lid]').forEach((el) => (el.onclick = () => leadDetail(rows.find((x) => x.id === el.dataset.lid), () => paneEnquiries())));
-  }).catch((e) => { $('#oel').innerHTML = `<div class="err">${esc(niceError(e))}</div>`; });
-  $('#cpf').onclick = () => navigator.clipboard.writeText(formLink).then(() => toast('Form link copied.'));
-  let rows = [];
+  pane.innerHTML = '<div class="card muted">Loading…</div>';
+  let leads = [], studs = [], users = [];
   try {
-    rows = (await getDocs(query(collection(db, 'enquiries'), where('status', '==', 'new'), limit(200)))).docs.map((d) => ({ id: d.id, ...d.data() }));
-    rows.sort((a, b) => (b.created?.seconds || 0) - (a.created?.seconds || 0));
-  } catch (e) { $('#list').innerHTML = `<div class="err">${esc(niceError(e))}</div>`; return; }
-  if (!rows.length) { $('#list').innerHTML = '<div class="muted">No new enquiries. Share the form link above.</div>'; return; }
-  $('#list').innerHTML = rows.map((r) => `<div class="item" style="cursor:default"><div class="grow"><b>${esc(r.parentName)}</b> · ${esc(r.mobile)}${r.area ? ` · ${esc(r.area)}` : ''}
-    <div class="small muted">${(r.children || []).map((c) => `${esc(c.name)} (${esc(c.grade)}, ${c.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')} · ${esc(fmtDate(r.created))} · ${esc(r.heardFrom || r.source || '')}${r.transport === 'Yes' ? ' · Transport needed' : ''}${r.sibling === 'Yes' ? ` · Sibling: ${esc(r.siblingName || '')} (${esc(r.siblingClass || '')}, ${r.siblingCampus === 'STAR' ? 'Star' : 'Smart'}${r.siblingAdmNo ? ', ' + esc(r.siblingAdmNo) : ''})` : ''}${r.message ? ` · “${esc(r.message)}”` : ''}</div></div>
-    <button class="btn small" data-acc="${r.id}">Accept + login link</button><button class="btn ghost small" data-junk="${r.id}">Not genuine</button></div><div id="out-${r.id}"></div>`).join('');
-  $$('[data-junk]').forEach((b) => (b.onclick = () => busy(b, async () => { await updateDoc(doc(db, 'enquiries', b.dataset.junk), { status: 'junk', handledBy: S.profile.name || '' }); paneEnquiries(); })));
-  $$('[data-acc]').forEach((b) => (b.onclick = () => busy(b, async () => {
-    const r = rows.find((x) => x.id === b.dataset.acc);
-    try {
-      const famRef = doc(db, 'families', r.mobile);
-      const fam = await getDoc(famRef);
-      const existing = (await getDocs(query(collection(db, 'students'), where('familyId', '==', r.mobile)))).docs.map((d) => (d.data().name || '').toLowerCase());
-      const batch = writeBatch(db);
-      batch.set(famRef, { parentName: r.parentName, parentMobile: r.mobile, relation: r.relation || '', phone2: r.phone2 || '', email: r.email || '', area: r.area || '', address: r.address || '', landmark: r.landmark || '', transport: r.transport || '', transportType: r.transportType || '', updated: serverTimestamp(), ...(fam.exists() ? {} : { created: serverTimestamp() }) }, { merge: true });
-      let added = 0;
-      for (const c of r.children || []) {
-        if (existing.includes((c.name || '').toLowerCase())) continue;
-        batch.set(doc(collection(db, 'students')), { ...c, familyId: r.mobile, parentName: r.parentName, parentMobile: r.mobile, status: 'Enquiry', source: r.heardFrom || r.source || 'Online form', referredBy: r.referredBy || '', siblingInSchool: r.sibling === 'Yes' ? `${r.siblingName || ''} (${r.siblingClass || ''}, ${r.siblingCampus === 'STAR' ? 'Star' : 'Smart'}${r.siblingAdmNo ? ', ' + r.siblingAdmNo : ''})` : '', visitPref: r.visitPref || '', enquiryNote: r.message || '', enquiryId: r.id, created: serverTimestamp(), history: [historyEntry(`Enquiry received (${r.source || 'Online form'})`)] });
-        added++;
-      }
-      batch.update(doc(db, 'enquiries', r.id), { status: 'accepted', handledBy: S.profile.name || '', handledAt: serverTimestamp() });
-      await batch.commit();
-      toast(`${added} child${added === 1 ? '' : 'ren'} added.`);
-      await makeInvite({ role: 'parent', name: r.parentName, mobile: r.mobile, familyId: r.mobile }, $(`#out-${r.id}`), (r.children || []).map((c) => c.name).filter(Boolean).join(' & '));
-      b.closest('.item').style.opacity = '.5';
-    } catch (e) { toast(niceError(e)); }
-  })));
+    [leads, studs] = await Promise.all([loadLeads(), loadStudents()]);
+    users = (await getDocs(query(collection(db, 'users'), where('role', '==', 'parent')))).docs.map((d) => d.data());
+  } catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
+  const camp = myCampus();
+  if (camp !== 'BOTH') leads = leads.filter((l) => !l.campus || l.campus === camp);
+  const hasLogin = new Set(users.map((u) => u.mobile));
+  const leadBy = Object.fromEntries(leads.map((l) => [l.mobile, l]));
+  const td = todayIso();
+  const days = (iso) => { if (!iso) return ''; const n = Math.floor((Date.parse(td) - Date.parse(String(iso).slice(0, 10))) / 864e5); return n <= 0 ? 'today' : n === 1 ? '1 day' : `${n} days`; };
+  const tsIso = (t) => (t?.seconds ? new Date(t.seconds * 1000 + 5.5 * 3600e3).toISOString().slice(0, 10) : typeof t === 'string' ? t.slice(0, 10) : '');
+  const lastCall = (l) => { const c = (l?.calls || []).slice(-1)[0]; return c ? `${(c.at || '').slice(0, 10)} · ${c.outcome || ''}` : 'No call yet'; };
+  const formSentOn = (l) => l.formSentOn || ((l.calls || []).filter((c) => /send form/i.test(c.outcome || '')).slice(-1)[0]?.at || '').slice(0, 10) || (l.leadDate || '').slice(0, 10);
+  // 1. form link sent, enquiry not filled
+  const g1 = leads.filter((l) => l.stage === 'Form sent').map((l) => ({ l, since: formSentOn(l) }));
+  // 1b. enquiry received, no app login given yet
+  const g0 = leads.filter((l) => ['Enquiry', 'Visited'].includes(l.stage) && !l.appLogin && !hasLogin.has(l.mobile)).map((l) => ({ l, since: l.enquiry?.date || (l.leadDate || '').slice(0, 10) }));
+  // 2. login link sent, parent has not signed in
+  const g2 = leads.filter((l) => l.appLogin && !hasLogin.has(l.mobile)).map((l) => ({ l, since: l.appLogin }));
+  // 3. signed in, application not finished / 4. submitted, ₹500 not paid
+  const live = studs.filter((s) => !s.existing && (camp === 'BOTH' || s.campus === camp));
+  const g3 = live.filter((s) => s.status === 'Enquiry' && !s.appSubmitted && hasLogin.has(s.parentMobile)).map((s) => ({ s, l: leadBy[s.parentMobile], since: (s.appUpdated && tsIso(s.appUpdated)) || tsIso(s.created) }));
+  const g4 = live.filter((s) => s.appSubmitted && !s.appFee).map((s) => ({ s, l: leadBy[s.parentMobile], since: tsIso(s.appSubmittedAt) || tsIso(s.created) }));
+  const old = (r) => (r.since ? Date.parse(r.since) : 0);
+  [g0, g1, g2, g3, g4].forEach((g) => g.sort((a, b) => old(a) - old(b)));
+  const row = (r, extra) => {
+    const l = r.l, s = r.s, m = s ? s.parentMobile : l.mobile, name = (s && s.parentName) || (l && l.parentName) || 'Parent';
+    const kids = s ? `${esc(s.name)} · ${esc(s.grade || '')}${s.application ? ' · <span class="pill y">form started</span>' : ' · <span class="pill">form not started</span>'}` : (l.children || []).map((k) => `${esc(k.name || '?')} · ${esc(k.grade || '')}`).join(', ');
+    return `<div class="item fu" data-m="${esc(m)}" data-s="${s ? esc(s.id) : ''}"><div class="grow"><b>${esc(name)}</b> · ${esc(m)}<div class="small muted">${kids}${l?.area ? ' · ' + esc(l.area) : ''}</div>
+      <div class="small">Waiting <b>${esc(days(r.since))}</b> · Last call: ${esc(lastCall(l))}${l?.nextCall ? ` · Next call: <b>${esc(shortDay(l.nextCall))}</b>` : ''}</div></div>
+      <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(m)}" onclick="event.stopPropagation()">Call</a>${extra || ''}<button class="btn small" data-open>${l ? 'Record call' : 'Open'}</button></div></div>`;
+  };
+  const sec = (id, title, help, rows, extra) => `<div class="card" data-fold="${rows.length ? 'open' : ''}"><h2>${title} <span class="pill ${rows.length ? 'y' : ''}">${rows.length}</span></h2><p class="muted small" style="margin:0 0 8px">${help}</p>
+    <div class="list" id="${id}">${rows.length ? rows.map((r) => row(r, extra && extra(r))).join('') : '<div class="muted">Nobody here.</div>'}</div></div>`;
+  pane.innerHTML = `<div class="card"><div class="row"><div class="grow"><b>Online enquiry form</b><div class="small muted" style="word-break:break-all">${esc(formLink)}</div></div>
+      <button class="btn ghost small" id="cpf">Copy link</button><a class="btn ghost small" href="${esc(formLink)}" target="_blank" rel="noopener">Open</a></div></div>
+    ${sec('f1', '1 · Form link sent – enquiry not filled', 'The caller sent the enquiry form link, but the parent has not filled it yet. Call and help them fill it.', g1)}
+    ${sec('f0', '1b · Enquiry received – no app login yet', 'These families made an enquiry but have not been given a parent login. Press "Give app login" (or the button in Leads & calls to do all at once).', g0, () => '<button class="btn ghost small" data-again>Give app login</button>')}
+    ${sec('f2', '2 · Login link sent – parent has not signed in', 'The parent got the login link but has not set a PIN yet. Call them, or send the link again.', g2, () => '<button class="btn ghost small" data-again>Send link again</button>')}
+    ${sec('f3', '3 · Signed in – application not finished', 'The parent has a login but has not submitted the application form.', g3)}
+    ${sec('f4', '4 · Application submitted – ₹500 not paid', 'The form is submitted but the application fee has not come in.', g4)}`;
+  foldCards(pane);
+  $('#cpf').onclick = () => navigator.clipboard.writeText(formLink).then(() => toast('Form link copied.'));
+  $$('.fu').forEach((el) => {
+    const m = el.dataset.m, sid = el.dataset.s, l = leadBy[m];
+    $('[data-open]', el).onclick = () => { if (l) leadDetail(l, () => paneEnquiries()); else studentDetail(studs.find((x) => x.id === sid)); };
+    const again = $('[data-again]', el);
+    if (again) again.onclick = () => busy(again, async () => { const box = document.createElement('div'); el.after(box); try { await giveAppLogin(l, box); } catch (e) { toast(niceError(e)); } });
+  });
 }
 
 // ---------- parent: application form ----------
