@@ -149,3 +149,4 @@ th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04
 .rq{color:#B3261E;font-weight:800}
 input.miss,select.miss,textarea.miss{border-color:#B3261E!important;background:#FFF6F5}
 div.miss{outline:2px solid #B3261E;outline-offset:3px;border-radius:14px}
+.body.app input:disabled,.body.app select:disabled,.body.app textarea:disabled{background:#F3F5FA;color:#3A4260;opacity:1;cursor:default}

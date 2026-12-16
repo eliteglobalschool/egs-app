@@ -722,10 +722,16 @@ async function paneEnquiries() {
 // ---------- parent: application form ----------
 function parentAppBox(k) {
   if (k.status !== 'Enquiry' && !k.appSubmitted) return '';
-  if (k.appSubmitted && !k.appFee) return `<div class="note" style="margin-top:12px"><b>Application received.</b> ${k.application?.payment?.utr ? `Your ₹500 UPI payment (ref. ${esc(k.application.payment.utr)}) is being checked by the office. You'll get the receipt on WhatsApp.` : `Please pay the ${esc(N('appFee'))} of ₹500 at the campus office.`} <button class="btn ghost small" data-app="${k.id}" style="margin-left:6px">View / edit</button></div>`;
+  if (k.appSubmitted && !k.appFee) return `<div class="note" style="margin-top:12px"><b>Application received.</b> ${k.application?.payment?.utr ? `Your ₹500 UPI payment (ref. ${esc(k.application.payment.utr)}) is being checked by the office. You'll get the receipt on WhatsApp.` : `Please pay the ${esc(N('appFee'))} of ₹500 at the campus office.`} <button class="btn ghost small" data-app="${k.id}" style="margin-left:6px">View application</button></div>`;
   if (k.appSubmitted) return '';
   return `<div style="margin-top:12px"><button class="btn block" data-app="${k.id}">Fill application form</button></div>`;
 }
+// Aadhaar numbers carry a Verhoeff check digit: this catches typing mistakes
+const VD = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
+const VP = [[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]];
+const aadhaarOk = (n) => { const d = String(n || '').replace(/\D/g, ''); if (!/^[2-9]\d{11}$/.test(d)) return false; let c = 0; d.split('').reverse().forEach((x, i) => (c = VD[c][VP[i % 8][+x]])); return c === 0; };
+const maskAadhaar = (n) => { const d = String(n || '').replace(/\D/g, ''); return d.length === 12 ? `XXXX XXXX ${d.slice(8)}` : ''; };
+const fmtAadhaar = (n) => String(n || '').replace(/\D/g, '').replace(/(\d{4})(?=\d)/g, '$1 ');
 const RELIGIONS = ['Hindu', 'Muslim', 'Christian', 'Jain', 'Sikh', 'Buddhist', 'Other'];
 const TONGUES = ['Tamil', 'Telugu', 'Malayalam', 'Kannada', 'Urdu', 'Hindi', 'English', 'Other'];
 const INCOME = ['Below ₹25,000', '₹25,000 – ₹50,000', '₹50,000 – ₹1 lakh', 'Above ₹1 lakh', 'Prefer not to say'];
@@ -935,7 +941,11 @@ async function viewApplication(k) {
     <div class="grid2 keep">${sel('c_rel', `Religion ${R}`, RELIGIONS, a.religion, 'data-req')}${sel('c_mt', `Mother tongue ${R}`, TONGUES, a.motherTongue, 'data-req')}</div>
     <div class="grid2 keep">${sel('c_comm', `Community ${R}`, COMMUNITIES, a.community, 'data-req')}${fld('c_caste', `Caste ${opt2('(optional)')}`, a.caste)}</div>
     <div class="grid2 keep">${fld('c_nat', `Nationality ${R}`, a.nationality || 'Indian', 'data-req')}${fld('c_state', `State ${R}`, a.state || 'Tamil Nadu', 'data-req')}</div>
-    <div class="grid2 keep">${sel('c_blood', `Blood group ${R}`, BLOOD, a.blood, 'data-req')}${fld('c_aad', `Aadhaar last 4 digits ${R}`, a.aadhaar4, 'inputmode="numeric" maxlength="4" placeholder="e.g. 4821" data-req')}</div>
+    <div class="grid2 keep">${sel('c_blood', `Blood group ${R}`, BLOOD, a.blood, 'data-req')}<div></div></div>
+    <div id="aadBox">${fld('c_aad', `Child's Aadhaar number (12 digits) ${R}`, fmtAadhaar(a.aadhaar), 'inputmode="numeric" maxlength="14" placeholder="1234 5678 9012" autocomplete="off" data-req')}</div>
+    <label class="chk small" style="margin-top:8px"><input type="checkbox" id="c_noaad" ${a.noAadhaar ? 'checked' : ''}> The child does not have an Aadhaar card yet</label>
+    <div id="noAadBox" class="kid" style="display:none"><div class="small">That's fine – admission is not refused for this. Please apply for the child's Aadhaar (any Aadhaar centre or post office), and upload the birth certificate in the documents step.</div>
+    ${fld('c_eid', `Aadhaar enrolment ID ${opt2('(if you have already applied)')}`, a.aadhaarEid, 'placeholder="14 digits + date-time on the slip"')}</div>
     ${fld('c_emis', `EMIS number ${opt2('(if the child studied in Tamil Nadu)')}`, a.emis)}
   </section>
   <section class="card step" data-s="2">${sec(3, 'Parents')}
@@ -992,7 +1002,8 @@ async function viewApplication(k) {
   const show = (el, on) => el && (el.style.display = on ? '' : 'none');
   const fillGrades = () => { const c = radio('a_camp') || 'SMART', cur = $('#a_grade').value || grade0; $('#a_grade').innerHTML = `<option value="">Select</option>${gradeOpts(c, cur)}`; };
   ['father', 'mother'].forEach((w) => $(`#${w}_na`).addEventListener('change', () => togg()));
-  const togg = () => { show($('#father_box'), !$('#father_na').checked); show($('#mother_box'), !$('#mother_na').checked); show($('#prevBox'), radio('p_on') === 'Yes'); show($('#sibWrap'), radio('a_only') === 'No'); show($('#healthBox'), radio('a_health') === 'Yes'); };
+  $('#c_noaad').addEventListener('change', () => togg());
+  const togg = () => { show($('#aadBox'), !$('#c_noaad').checked); show($('#noAadBox'), $('#c_noaad').checked); show($('#father_box'), !$('#father_na').checked); show($('#mother_box'), !$('#mother_na').checked); show($('#prevBox'), radio('p_on') === 'Yes'); show($('#sibWrap'), radio('a_only') === 'No'); show($('#healthBox'), radio('a_health') === 'Yes'); };
   $$('input[type=radio]').forEach((r) => r.addEventListener('change', togg)); togg();
   $$('input[name=a_camp]').forEach((r) => r.addEventListener('change', fillGrades)); fillGrades();
   const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
@@ -1035,7 +1046,7 @@ async function viewApplication(k) {
     const prev = radio('p_on') === 'Yes', health = radio('a_health') === 'Yes', g = radio('c_gender');
     return {
       campus: radio('a_camp'), grade: v('a_grade'),
-      childName: v('c_name'), dob: v('c_dob'), gender: g === 'Boy' ? 'Male' : g === 'Girl' ? 'Female' : g, nationality: v('c_nat'), state: v('c_state'), religion: v('c_rel'), community: v('c_comm'), caste: v('c_caste'), motherTongue: v('c_mt'), blood: v('c_blood'), aadhaar4: v('c_aad').replace(/\D/g, '').slice(-4), emis: v('c_emis'),
+      childName: v('c_name'), dob: v('c_dob'), gender: g === 'Boy' ? 'Male' : g === 'Girl' ? 'Female' : g, nationality: v('c_nat'), state: v('c_state'), religion: v('c_rel'), community: v('c_comm'), caste: v('c_caste'), motherTongue: v('c_mt'), blood: v('c_blood'), noAadhaar: $('#c_noaad').checked, aadhaar: $('#c_noaad').checked ? '' : v('c_aad').replace(/\D/g, ''), aadhaar4: $('#c_noaad').checked ? '' : v('c_aad').replace(/\D/g, '').slice(-4), aadhaarEid: $('#c_noaad').checked ? v('c_eid') : '', emis: v('c_emis'),
       father: { na: $('#father_na').checked, name: v('father_name'), mobile: mobile10(v('father_mob')), qualification: v('father_qual'), occupation: v('father_occ'), income: v('father_inc'), office: v('father_off') },
       mother: { na: $('#mother_na').checked, name: v('mother_name'), mobile: mobile10(v('mother_mob')), qualification: v('mother_qual'), occupation: v('mother_occ'), income: v('mother_inc'), office: v('mother_off') },
       address: v('h_addr'), email: v('h_mail'), livesWith: radio('h_live'),
@@ -1053,14 +1064,14 @@ async function viewApplication(k) {
     step.querySelectorAll('.miss').forEach((el) => el.classList.remove('miss'));
     step.querySelectorAll('[data-req]').forEach((el) => { if (visible(el) && !String(el.value || '').trim()) bad(el, nameOf(el)); });
     step.querySelectorAll('[data-reqr]').forEach((el) => { if (visible(el) && !radio(el.dataset.reqr)) bad(el, el.dataset.name); });
-    if (i === 1 && app.aadhaar4 && app.aadhaar4.length !== 4) bad($('#c_aad'), 'Aadhaar last 4 digits (4 numbers)');
+    if (i === 1 && !app.noAadhaar && app.aadhaar && !aadhaarOk(app.aadhaar)) bad($('#c_aad'), 'a correct 12-digit Aadhaar number (please check it again)');
     if (i === 2) {
       if (app.father.na && app.mother.na) need.push("at least one parent's details");
       ['father', 'mother'].forEach((w) => { const raw = v(`${w}_mob`); if (!app[w].na && raw && raw.replace(/\D/g, '').length < 10) bad($(`#${w}_mob`), `${w === 'father' ? "father's" : "mother's"} mobile (10 digits)`); });
     }
     if (i === 3 && app.address && app.address.length < 15) bad($('#h_addr'), 'full residential address with PIN code');
     if (i === 5 && uploadOn()) {
-      DOC_LIST.filter((d) => d.req && !docs[d.k]).forEach((d) => need.push(d.l));
+      DOC_LIST.filter((d) => d.req && !docs[d.k] && !(d.k === 'aadhaar' && app.noAadhaar)).forEach((d) => need.push(d.l));
       if (!docs.fatherAadhaar && !docs.motherAadhaar) need.push("father's or mother's Aadhaar card");
     }
     return need;
@@ -1069,7 +1080,7 @@ async function viewApplication(k) {
   const write = (app, submit) => {
     const ch = { appUpdated: serverTimestamp() };
     Object.entries(app).forEach(([key, val]) => (ch[`application.${key}`] = val));
-    if (submit) { ch.appSubmitted = true; ch.appSubmittedAt = serverTimestamp(); }
+    if (submit) { ch.appSubmitted = true; ch.appSubmittedAt = serverTimestamp(); if (k.appUnlocked) ch.appUnlocked = false; }
     return updateDoc(doc(db, 'students', k.id), ch);
   };
   const summary = () => {
@@ -1079,7 +1090,7 @@ async function viewApplication(k) {
   // Saves automatically a moment after every change, so nothing is lost if they stop half-way
   let timer = 0;
   const mark = (t) => { const el = $('#saved'); if (el) el.textContent = t; };
-  const autosave = () => { clearTimeout(timer); mark(' · Saving…'); timer = setTimeout(() => write(collect(), false).then(() => mark(' · Saved ✓')).catch(() => mark(' · Not saved – check internet')), 1200); };
+  const autosave = () => { if (k.appSubmitted && !k.appUnlocked) return; clearTimeout(timer); mark(' · Saving…'); timer = setTimeout(() => write(collect(), false).then(() => mark(' · Saved ✓')).catch(() => mark(' · Not saved – check internet')), 1200); };
   $('.body.app').addEventListener('input', (e) => { if (e.target.type !== 'file') autosave(); });
   $('.body.app').addEventListener('change', (e) => { if (e.target.type !== 'file' && e.target.id !== 'decl') autosave(); });
   let step = 0;
@@ -1101,12 +1112,24 @@ async function viewApplication(k) {
       for (let i = 0; i < APP_STEPS.length - 1; i++) { const n = missing(i, app); if (n.length) { go(i); missing(i, app, true); return ($('#err').textContent = 'Please fill in: ' + n.join(', ') + '.'); } }
       if (!app.declared) return ($('#err').textContent = 'Please tick the declaration to submit.');
       clearTimeout(timer);
-      if (payOn(app.campus)) { await write(app, false); return viewAppPay(k, app); }
+      if (payOn(app.campus) && !k.appFee && !k.application?.payment) { await write(app, false); return viewAppPay(k, app); }
       await write(app, true); toast('Application submitted. Thank you!'); viewParent();
     } catch (e) { $('#err').textContent = niceError(e); }
   });
   $('#later').onclick = async () => { clearTimeout(timer); try { await write(collect(), false); toast('Saved. You can finish it any time.'); viewParent(); } catch (e) { $('#err').textContent = niceError(e); } };
+  // After submitting, the form is locked. The office can unlock it ("Let parent edit") if something must be corrected.
+  if (k.appSubmitted && !k.appUnlocked) {
+    $$('.body.app input, .body.app select, .body.app textarea').forEach((el) => { if (!(el.type === 'file' && k.reuploadNote)) el.disabled = true; });
+    $$('.body.app .up, .body.app .multi').forEach((el) => { if (!k.reuploadNote) el.style.display = 'none'; });
+    $('.body.app').insertAdjacentHTML('afterbegin', `<div class="carried" style="margin-bottom:10px">🔒 <b>Submitted${k.appSubmittedAt ? ' on ' + esc(fmtDate(k.appSubmittedAt)) : ''}.</b> The form is locked. To correct anything, please contact the school office.${k.reuploadNote ? ' You can upload the document the office asked for in the last step.' : ''}</div>`);
+    clearTimeout(timer);
+    $('#later').style.display = 'none';
+    $('#next').onclick = () => (step < APP_STEPS.length - 1 ? go(step + 1) : viewParent());
+    const relabel = () => ($('#next').textContent = step < APP_STEPS.length - 1 ? 'Next' : 'Close');
+    $('#next').addEventListener('click', relabel); $('#prev').addEventListener('click', relabel);
+  }
   go(0);
+  if (k.appSubmitted && !k.appUnlocked) $('#next').textContent = 'Next';
 }
 
 // =====================================================================
@@ -1204,6 +1227,7 @@ function parentNext(k) {
   const st = k.status || 'Enquiry', f = feeInfo(k), pp = k.parentPay || {};
   if (['Withdrawn', 'Admission could not be offered'].includes(st)) return '';
   if (st === 'Enquiry') return parentAppBox(k);
+  const viewLink = k.appSubmitted ? `<div style="margin-top:10px"><button class="linkbtn" style="margin:0" data-app="${k.id}">${k.appUnlocked ? 'Correct the application form' : 'View application form'}</button></div>` : '';
   const box = (html, cls = 'note') => `<div class="${cls}" style="margin-top:12px">${html}</div>`;
   let out = '';
   // Reservation Period: ₹10,000 Advance Enrolment Fee
@@ -1221,7 +1245,9 @@ function parentNext(k) {
     out += box(`<b>${esc(N('offered'))}.</b> Admission No. <b>${esc(k.admissionNo || '')}</b>.<br>${esc(N('enrolFee'))}: ₹${f.enrol.toLocaleString('en-IN')}${f.advPaid ? ` · paid ₹${f.advPaid.toLocaleString('en-IN')}` : ''} · <b>balance ₹${f.balance.toLocaleString('en-IN')}</b>, due by <b>${esc(niceDay(f.due))}</b>. Tuition, kit (optional) and transport fees as per the fee schedule.
       ${pp.balance && !(k.payments || []).some((p) => p.ref === pp.balance.utr) ? `<div class="small" style="margin-top:6px">Your payment (ref. ${esc(pp.balance.utr)}) is being checked.</div>` : f.balance && payOn(k.campus) ? `<button class="btn block" data-bal="${k.id}" style="margin-top:10px">Pay balance ₹${f.balance.toLocaleString('en-IN')}</button>` : ''}`, 'carried');
   }
+  if (k.appUnlocked) out += box('<b>The office has opened your application form for corrections.</b> Please correct it and submit again.', 'note adv');
   if (st === 'Enrolment Confirmed') out += box(`<b>${esc(N('confirmed'))}.</b> Welcome to Elite Global School! Books and kits are given by 5 April 2027. School reopens on 7 April 2027.`, 'carried');
+  out += viewLink;
   return out;
 }
 // pop-up once a day during the Reservation Period
@@ -1358,7 +1384,7 @@ function printApplication(s) {
     .tick{width:70px}.sig{display:flex;justify-content:space-between;margin-top:40px}.sig div{border-top:1px solid #333;width:30%;text-align:center;padding-top:4px}small{color:#555}@media print{body{margin:10mm}}</style></head><body>
     <div class="hd"><img src="${location.origin}${location.pathname.replace(/[^/]*$/, '')}logo-full.png"><div><h1>Application for Admission 2027–28</h1><div>${esc(campusShort(a.campus || s.campus))} · Class: <b>${esc(a.grade || s.grade)}</b></div>
     <small>${s.admissionNo ? 'Admission No. <b>' + esc(s.admissionNo) + '</b> · ' : ''}Submitted ${esc(fmtDate(s.appSubmittedAt))}</small></div><div class="photo">Affix<br>passport<br>photo</div></div>
-    <h2>Child</h2><table>${r('Name (as in Aadhaar)', a.childName)}${r('Date of birth', a.dob)}${r('Gender', a.gender)}${r('Nationality / State', [a.nationality, a.state].filter(Boolean).join(' / '))}${r('Religion / Community / Caste', [a.religion, a.community, a.caste].filter(Boolean).join(' / '))}${r('Mother tongue', a.motherTongue)}${r('Blood group', a.blood)}${r('Aadhaar (last 4 digits)', a.aadhaar4)}${r('EMIS number', a.emis)}</table>
+    <h2>Child</h2><table>${r('Name (as in Aadhaar)', a.childName)}${r('Date of birth', a.dob)}${r('Gender', a.gender)}${r('Nationality / State', [a.nationality, a.state].filter(Boolean).join(' / '))}${r('Religion / Community / Caste', [a.religion, a.community, a.caste].filter(Boolean).join(' / '))}${r('Mother tongue', a.motherTongue)}${r('Blood group', a.blood)}${r('Aadhaar number', a.aadhaar ? fmtAadhaar(a.aadhaar) : a.noAadhaar ? 'Not yet available' + (a.aadhaarEid ? ' (Enrolment ID ' + a.aadhaarEid + ')' : '') : '')}${r('EMIS number', a.emis)}</table>
     <div class="two"><div><h2>Father</h2><table>${r('Name', f.name)}${r('Mobile', f.mobile)}${r('Education', f.qualification)}${r('Occupation', f.occupation)}${r('Monthly income', f.income)}${r('Workplace', f.office)}</table></div>
     <div><h2>Mother</h2><table>${r('Name', m.name)}${r('Mobile', m.mobile)}${r('Education', m.qualification)}${r('Occupation', m.occupation)}${r('Monthly income', m.income)}${r('Workplace', m.office)}</table></div></div>
     <h2>Home</h2><table>${r('Residential address', a.address)}${r('Email', a.email)}${r('Child lives with', a.livesWith)}</table>
@@ -1379,16 +1405,20 @@ function adminAppCard(s) {
   const line = (l, v) => (v ? `<tr><td class="muted">${l}</td><td>${esc(v)}</td></tr>` : '');
   const appHtml = a ? `<div class="scroll"><table>
     ${a.campus && (a.campus !== s.campus || (a.grade && a.grade !== s.grade)) ? `<tr><td class="muted">Applying to</td><td><b class="err" style="margin:0">${esc(campusShort(a.campus))} · ${esc(a.grade || '')}</b> (changed by parent)</td></tr>` : ''}
-    ${line('Name as per Aadhaar', a.childName)}${line('Date of birth', a.dob)}${line('Gender', a.gender)}${line('Community', a.community)}${line('Mother tongue', a.motherTongue)}${line('Blood group', a.blood)}${line('Aadhaar (last 4)', a.aadhaar4)}${line('EMIS', a.emis)}
+    ${line('Name as per Aadhaar', a.childName)}${line('Date of birth', a.dob)}${line('Gender', a.gender)}${line('Community', a.community)}${line('Mother tongue', a.motherTongue)}${line('Blood group', a.blood)}${line('Aadhaar', a.aadhaar ? fmtAadhaar(a.aadhaar) : a.noAadhaar ? 'Not yet available' + (a.aadhaarEid ? ' · Enrolment ID ' + a.aadhaarEid : '') : a.aadhaar4 ? 'XXXX XXXX ' + a.aadhaar4 : '')}${line('EMIS', a.emis)}
     ${line('Father', [a.father?.name, a.father?.mobile, a.father?.occupation].filter(Boolean).join(' · '))}${line('Mother', [a.mother?.name, a.mother?.mobile, a.mother?.occupation].filter(Boolean).join(' · '))}
     ${line('Address', a.address)}${line('Previous school', [a.prevSchool, a.prevBoard, a.prevClass].filter(Boolean).join(' · '))}${line('Languages', [a.lang2, a.lang3].filter(Boolean).join(' / '))}${line('Siblings', a.siblings)}${line('Health', [a.disability, a.illness].filter(Boolean).join(' · '))}
   </table></div>${a.docs ? `<h3 class="h3">Documents</h3><div class="list">${DOC_LIST.map((d) => { const m = a.docs[d.k]; return `<div class="item"><div class="grow">${esc(d.l)}</div>${m ? `<a class="btn small ghost" href="${esc(m.url)}" target="_blank" rel="noopener">View ${esc(m.type || '')}</a>` : `<span class="pill ${d.req ? 'r' : ''}">Not uploaded</span>`}</div>`; }).join('')}</div>` : ''}` : '<p class="muted" style="margin:0">Parent has not filled the application form yet.</p>';
   const feeHtml = fee ? `<p style="margin:8px 0 0"><span class="pill g">₹${esc(fee.amount)} paid</span> ${esc(fee.mode)} · Receipt ${esc(fee.ref || '-')} · ${esc(fmtDate(fee.at))} · by ${esc(fee.by || '')}</p>`
     : `${a?.payment?.utr ? `<div class="note" style="margin:6px 0"><b>Parent says paid by UPI:</b> UTR ${esc(a.payment.utr)} to ${esc(a.payment.upi || '')} on ${esc(fmtDate(a.payment.at))}. Check it in the bank / UPI statement, then record it below.</div>` : ''}<div class="grid2" style="margin-top:6px"><div><label for="fm">${esc(N('appFee'))} – paid by</label><select id="fm">${['Cash', 'Cheque', 'UPI', 'Card', 'Bank transfer'].map((m) => `<option ${a?.payment?.utr && m === 'UPI' ? 'selected' : ''}>${m}</option>`).join('')}</select></div>${fld('fr', 'Receipt / cheque / UTR no.', a?.payment?.utr || '')}</div><button class="btn small" id="fpay" style="margin-top:10px">${a?.payment?.utr ? 'UTR checked – record ₹500 received' : 'Record ₹500 received'}</button>`;
-  return `<div class="card"><h2>Application ${a && s.appSubmitted ? '<span class="pill g">Submitted</span>' : a ? '<span class="pill y">Draft</span>' : ''}${a ? ' <button class="btn ghost small" id="pprint" style="float:right">Print application</button>' : ''}</h2>${appHtml}<h2 style="margin-top:14px">${esc(N('appFee'))}</h2>${feeHtml}</div>`;
+  return `<div class="card"><h2>Application ${a && s.appSubmitted ? '<span class="pill g">Submitted</span>' : a ? '<span class="pill y">Draft</span>' : ''}${a ? ' <button class="btn ghost small" id="pprint" style="float:right">Print application</button>' : ''}${a && s.appSubmitted ? ` <button class="btn ghost small" id="unlock" style="float:right;margin-right:8px">${s.appUnlocked ? 'Lock again' : 'Let parent edit'}</button>` : ''}</h2>${appHtml}<h2 style="margin-top:14px">${esc(N('appFee'))}</h2>${feeHtml}</div>`;
 }
 function bindAdminApp(s) {
   if ($('#pprint')) $('#pprint').onclick = () => printApplication(s);
+  if ($('#unlock')) $('#unlock').onclick = () => busy($('#unlock'), async () => {
+    const on = !s.appUnlocked;
+    try { await updateDoc(doc(db, 'students', s.id), { appUnlocked: on, history: arrayUnion(historyEntry(on ? 'Application form opened for the parent to correct' : 'Application form locked again')) }); toast(on ? 'The parent can now correct the form.' : 'Locked.'); const f = await getDoc(doc(db, 'students', s.id)); studentDetail({ id: s.id, ...f.data() }); } catch (e) { toast(niceError(e)); }
+  });
   const b = $('#fpay');
   if (!b) return;
   b.onclick = () => busy(b, async () => {
