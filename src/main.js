@@ -131,6 +131,7 @@ onAuthStateChanged(auth, async (user) => {
     }
     S.profile = { id: user.uid, ...p.data() };
     await loadSettings();
+    if (params.get('paid')) return afterCashfree(params.get('paid'));
     return route();
   } catch (e) {
     render(`<div class="wrap"><div class="center"><p class="err">${esc(niceError(e))}</p><button class="btn ghost" id="out">Sign out</button></div></div>`);
@@ -531,10 +532,14 @@ function paneSettings() {
     <div class="card"><h2>Names &amp; Terms</h2><p class="muted small" style="margin:0">Change a name here and it changes everywhere in the app.</p>
     <div class="scroll"><table><tr><th>Used for</th><th>Name shown</th></tr>${Object.keys(DEFAULT_NAMES).map((k) => `<tr><td class="muted">${esc(NAME_LABELS[k])}</td><td><input data-n="${k}" value="${esc(N(k))}"></td></tr>`).join('')}</table></div>
     <button class="btn" id="sn" style="margin-top:12px">Save names</button></div>
-    <div class="card"><h2>Document upload</h2><p class="muted small" style="margin:0">Paste the web app address of the Apps Script (it ends with <b>/exec</b>). Parents' documents are saved in your Google Drive folder "EGS Admission Documents".</p>
+    <div class="card"><h2>Apps Script address (documents and payments)</h2><p class="muted small" style="margin:0">Paste the web app address of the Apps Script (it ends with <b>/exec</b>). Parents' documents are saved in your Google Drive folder "EGS Admission Documents", and online payments are checked through it.</p>
     <label for="uu">Upload address</label><input id="uu" value="${esc(S.app.uploadUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec">
     <button class="btn" id="su" style="margin-top:12px">Save upload address</button></div>
-    <div class="card"><h2>₹500 payment by UPI</h2><p class="muted small" style="margin:0">Until Cashfree is approved, parents pay the ${esc(N('appFee'))} by UPI at the end of the form and type the 12-digit reference (UTR). Leave empty to show "pay at the campus office".</p>
+    <div class="card"><h2>Online payment (Cashfree)</h2><p class="muted small" style="margin:0">When on, parents pay by UPI, card or net banking on Cashfree's secure page, and the payment is recorded automatically. Needs the Apps Script address above and the Cashfree keys in Script Properties.</p>
+    <label class="chk" style="margin-top:10px"><input type="checkbox" id="cfon" ${S.app.cashfree ? 'checked' : ''}> Use Cashfree for parent payments</label>
+    <div class="grid2"><div><label for="mp">Minimum part payment (₹)</label><input id="mp" inputmode="numeric" value="${esc(String(S.app.minPart || 20000))}"></div></div>
+    <button class="btn" id="scf" style="margin-top:12px">Save</button></div>
+    <div class="card"><h2>₹500 payment by UPI (backup)</h2><p class="muted small" style="margin:0">Until Cashfree is approved, parents pay the ${esc(N('appFee'))} by UPI at the end of the form and type the 12-digit reference (UTR). Leave empty to show "pay at the campus office".</p>
     <div class="grid2"><div><label for="us">Smart Campus UPI ID</label><input id="us" value="${esc(S.app.upiSmart || '')}" placeholder="e.g. egsmadhavaram@sbi"></div><div><label for="ut">Star Campus UPI ID</label><input id="ut" value="${esc(S.app.upiStar || '')}" placeholder="e.g. egsvillivakkam@sbi"></div>
     <div><label for="un">Name shown to the parent</label><input id="un" value="${esc(S.app.upiName || 'Elite Global School')}"></div></div>
     <button class="btn" id="sup" style="margin-top:12px">Save UPI details</button></div>
@@ -553,6 +558,11 @@ function paneSettings() {
     const u = $('#uu').value.trim();
     if (u && !/^https:\/\/script\.google\.com\/(a\/[\w.-]+\/)?macros\/s\/[\w-]+\/exec$/.test(u)) return toast('This does not look like an Apps Script web app address ending in /exec.');
     try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, uploadUrl: u }); S.app.uploadUrl = u; toast('Saved.'); } catch (e) { toast(niceError(e)); }
+  });
+  $('#scf').onclick = () => busy($('#scf'), async () => {
+    const v = { cashfree: $('#cfon').checked, minPart: Number($('#mp').value.replace(/\D/g, '')) || 20000 };
+    if (v.cashfree && !S.app.uploadUrl) return toast('First save the Apps Script address.');
+    try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, ...v }); Object.assign(S.app, v); toast('Saved.'); } catch (e) { toast(niceError(e)); }
   });
   $('#sup').onclick = () => busy($('#sup'), async () => {
     const ok = (u) => !u || /^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(u);
@@ -738,7 +748,7 @@ const campusShort = (c) => (c === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart C
 const uploadOn = () => !!S.app.uploadUrl;
 // UPI payment of the ₹500 (until Cashfree is approved). One UPI ID per campus, set in Admin > Settings.
 const upiFor = (c) => (c === 'STAR' ? S.app.upiStar : S.app.upiSmart) || '';
-const payOn = (c) => !!upiFor(c || 'SMART');
+const payOn = (c) => cfOn() || !!upiFor(c || 'SMART');
 
 
 // ---------- front page: read this before starting ----------
@@ -747,7 +757,7 @@ function viewAppIntro(k) {
   const camp = a.campus || k.campus, grade = a.grade || k.grade;
   const started = !!k.application;
   const steps = [
-    ['Application – form, documents and ₹500', `Fill this form (about 10–15 minutes; it saves as you type), upload the documents, and pay the ${N('appFee')} of ₹500${payOn(camp) ? ' online by UPI' : ' at the campus office'}. That day is Day 0.`],
+    ['Application – form, documents and ₹500', `Fill this form (about 10–15 minutes; it saves as you type), upload the documents, and pay the ${N('appFee')} of ₹500${payOn(camp) ? ' online' : ' at the campus office'}. That day is Day 0.`],
     [`${N('reservation')} – 5 working days`, `From Day 0 you have 5 working days (Sundays not counted) to pay the ${N('advanceFee')} of ₹10,000 and get the ${N('concession')}: the ${N('enrolFee')} becomes ₹20,000 instead of ₹25,000. Smart Campus applications by 31 Jan 2027: ${N('enrolFee')} ₹0.`],
     ['Documents verified', 'The office checks the documents you uploaded. If anything is unclear, we ask you to upload it again.'],
     [N('slot'), 'You choose a date and time in the app.'],
@@ -814,14 +824,66 @@ async function prepareFile(file, isPhoto) {
   const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
   return { blob, mime: 'image/jpeg' };
 }
+// ---------- Apps Script (documents + Cashfree payments) ----------
+async function callScript(body) {
+  if (!S.app.uploadUrl) throw new Error('This is not switched on yet. Please contact the school office.');
+  const idToken = await auth.currentUser.getIdToken();
+  let res;
+  try { res = await fetch(S.app.uploadUrl, { method: 'POST', body: JSON.stringify({ ...body, idToken }) }); } catch (e) { throw new Error('No internet connection. Please try again.'); }
+  let out = {};
+  try { out = await res.json(); } catch (e) { throw new Error('The school server did not answer. Please try again.'); }
+  if (!out.ok) throw new Error(out.error || 'Something went wrong. Please try again.');
+  return out;
+}
+const cfOn = () => !!(S.app.cashfree && S.app.uploadUrl);
+function loadCashfree() {
+  if (window.Cashfree) return Promise.resolve(window.Cashfree);
+  return new Promise((ok, bad) => { const sc = document.createElement('script'); sc.src = 'https://sdk.cashfree.com/js/v3/cashfree.js'; sc.onload = () => ok(window.Cashfree); sc.onerror = () => bad(new Error('Could not open the payment page. Please check your internet.')); document.head.appendChild(sc); });
+}
+// Opens Cashfree's secure page. The amount is worked out by the school server, not by the phone.
+async function cfPay(k, purpose, amount) {
+  toast('Opening the secure payment page…');
+  const o = await callScript({ action: 'cfCreate', studentId: k.id, purpose, amount });
+  const Cf = await loadCashfree();
+  await Cf({ mode: o.mode }).checkout({ paymentSessionId: o.sessionId, redirectTarget: '_self' });
+}
+async function afterCashfree(orderId) {
+  history.replaceState(null, '', location.pathname);
+  render(`<div class="wrap"><div class="center"><h2>Checking your payment…</h2><p class="muted">Please wait a moment.</p></div></div>`);
+  let r = null;
+  for (let i = 0; i < 4; i++) { try { r = await callScript({ action: 'cfVerify', orderId }); if (r.status === 'PAID') break; } catch (e) { r = { error: e.message }; } await new Promise((w) => setTimeout(w, 2500)); }
+  const paid = r && r.status === 'PAID';
+  render(`<div class="wrap"><div class="center"><div style="font-size:52px">${paid ? '✅' : '⏳'}</div><h2>${paid ? `Payment received – ₹${Number(r.amount).toLocaleString('en-IN')}` : 'Payment not completed'}</h2>
+    <p class="muted">${paid ? 'Thank you. The receipt is in the app under the child\'s card.' : r?.error ? esc(r.error) : 'If money was taken from your account, it will show here within a few minutes. Otherwise, please try again.'}</p>
+    <button class="btn" id="go">Continue</button></div></div>`);
+  $('#go').onclick = () => route();
+}
+// Balance: pay all, or a part of at least ₹20,000 (or the whole balance if it is ₹20,000 or less)
+function viewPayAmount(k, balance, onPay) {
+  const min = Math.min(Number(S.app.minPart) || 20000, balance);
+  document.body.dataset.view = 'parent';
+  render(`<div class="wrap">${topBar('Pay fees', `${k.name} · ${campusShort(k.campus)}`)}<div class="body"><section class="card paybox">
+    <div class="small muted">${esc(N('enrolFee'))} – balance</div><div class="amt">₹${balance.toLocaleString('en-IN')}</div>
+    <div class="pick" style="grid-template-columns:1fr;text-align:left"><label><input type="radio" name="how" value="full" checked><b>Pay full ₹${balance.toLocaleString('en-IN')}</b></label>
+    ${balance > min ? `<label><input type="radio" name="how" value="part"><b>Pay part</b><span>Minimum ₹${min.toLocaleString('en-IN')}</span></label>` : ''}</div>
+    <div id="partBox" style="display:none;text-align:left"><label for="amt">Amount (₹)</label><input id="amt" inputmode="numeric" placeholder="${min}"></div>
+    <div class="err" id="err"></div>
+    <div class="navrow"><button class="btn ghost" id="back">Back</button><button class="btn grow" id="go">Pay now</button></div></section></div></div>`);
+  bindOut();
+  $$('input[name=how]').forEach((r) => (r.onchange = () => ($('#partBox').style.display = radio('how') === 'part' ? '' : 'none')));
+  $('#back').onclick = () => viewParent();
+  $('#go').onclick = () => busy($('#go'), async () => {
+    const amt = radio('how') === 'part' ? Number(($('#amt').value || '').replace(/\D/g, '')) : balance;
+    if (amt > balance) return ($('#err').textContent = `That is more than the balance of ₹${balance.toLocaleString('en-IN')}.`);
+    if (amt < min) return ($('#err').textContent = `Minimum part payment is ₹${min.toLocaleString('en-IN')}, or pay the full balance.`);
+    try { await onPay(amt); } catch (e) { $('#err').textContent = e.message || niceError(e); }
+  });
+}
+
 async function uploadDoc(k, d, file) {
   const { blob, mime } = await prepareFile(file, !!d.photo);
   const data = await readAsBase64(blob);
-  const idToken = await auth.currentUser.getIdToken();
-  const res = await fetch(S.app.uploadUrl, { method: 'POST', body: JSON.stringify({ action: 'upload', idToken, studentId: k.id, docKey: d.k, mime, data }) });
-  let out = {};
-  try { out = await res.json(); } catch (e) { throw new Error('Upload failed. Please check your internet and try again.'); }
-  if (!out.ok) throw new Error(out.error || 'Upload failed. Please try again.');
+  const out = await callScript({ action: 'upload', studentId: k.id, docKey: d.k, mime, data });
   const meta = { fileId: out.fileId, url: out.url, size: blob.size, type: mime === 'application/pdf' ? 'PDF' : 'Photo', at: new Date().toISOString() };
   await updateDoc(doc(db, 'students', k.id), { [`application.docs.${d.k}`]: meta, appUpdated: serverTimestamp() });
   return meta;
@@ -909,7 +971,7 @@ async function viewApplication(k) {
     <div id="summary"></div>
     <h3 class="h3">What happens next</h3>
     <ol class="tl small-tl">
-      <li class="now"><b>Pay ₹500 and submit</b><span>${payOn(radio('a_camp') || camp0) ? 'Online by UPI, on the next screen.' : 'At the campus office.'} That day is Day 0.</span></li>
+      <li class="now"><b>Pay ₹500 and submit</b><span>${payOn(radio('a_camp') || camp0) ? (cfOn() ? 'Online on the next screen – UPI, card or net banking.' : 'Online by UPI, on the next screen.') : 'At the campus office.'} That day is Day 0.</span></li>
       <li><b>${esc(N('reservation'))}</b><span>5 working days to pay the ₹10,000 ${esc(N('advanceFee'))} for the ${esc(N('concession'))}.</span></li>
       <li><b>Documents verified → ${esc(N('slot'))}</b><span>You choose a date and time in the app.</span></li>
       <li><b>${esc(N('assessment'))} and ${esc(N('parentsMeeting'))}</b><span>Then ${esc(N('offered'))}, balance fees and ${esc(N('confirmed'))}.</span></li>
@@ -1068,7 +1130,7 @@ function feeInfo(s) {
   const offerDay = s.offeredAt ? isoDay(s.offeredAt) : '';
   const due = offerDay ? [FEE.balanceBy, addWorkingDays(offerDay, 3)].sort().pop() : FEE.balanceBy;
   return { day0, resEnd, today, waiver, canConcession, inReservation: !!day0 && today <= resEnd, advOnTime, advPaid, enrol, balance, due,
-    showAdvance: !!canConcession && !s.advanceFee && !!day0 && today <= resEnd };
+    showAdvance: !!canConcession && !s.advanceFee && !!day0 && today <= resEnd && STATUS.indexOf(s.status || 'Enquiry') < STATUS.indexOf('Admission Offered') };
 }
 const STEP_KEYS = [
   ['Application submitted', () => 'Application, documents and ₹500 paid'],
@@ -1116,6 +1178,7 @@ function viewPay(k, { amount, title, campus, onDone, back }) {
   });
 }
 function viewAppPay(k, app) {
+  if (cfOn()) return cfPay(k, 'app').catch((e) => { toast(e.message || niceError(e)); viewApplication({ ...k, application: { ...(k.application || {}), ...app } }); });
   viewPay(k, { amount: FEE.app, title: N('appFee'), campus: app.campus, back: () => viewApplication({ ...k, application: { ...(k.application || {}), ...app } }),
     onDone: async (p) => { await updateDoc(doc(db, 'students', k.id), { 'application.payment': p, appSubmitted: true, appSubmittedAt: serverTimestamp(), appUpdated: serverTimestamp() }); toast('Application submitted. Thank you!'); viewParent(); } });
 }
@@ -1173,8 +1236,8 @@ function tickCountdowns() {
   });
   run(); clearInterval(window.__cd); window.__cd = setInterval(run, 30000);
 }
-const payAdvance = (k) => viewPay(k, { amount: FEE.advance, title: N('advanceFee'), onDone: async (p) => { await claimPay(k, 'advance', p); toast('Thank you. The office will check and send the receipt.'); viewParent(); } });
-const payBalance = (k) => { const f = feeInfo(k); viewPay(k, { amount: f.balance, title: `${N('enrolFee')} – balance`, onDone: async (p) => { await claimPay(k, 'balance', p); toast('Thank you. The office will check and send the receipt.'); viewParent(); } }); };
+const payAdvance = (k) => cfOn() ? cfPay(k, 'advance').catch((e) => toast(e.message || niceError(e))) : viewPay(k, { amount: FEE.advance, title: N('advanceFee'), onDone: async (p) => { await claimPay(k, 'advance', p); toast('Thank you. The office will check and send the receipt.'); viewParent(); } });
+const payBalance = (k) => { const f = feeInfo(k); if (cfOn()) return viewPayAmount(k, f.balance, (amt) => cfPay(k, 'balance', amt)); viewPay(k, { amount: f.balance, title: `${N('enrolFee')} – balance`, onDone: async (p) => { await claimPay(k, 'balance', p); toast('Thank you. The office will check and send the receipt.'); viewParent(); } }); };
 
 // ---------- Interaction Slot: parent picks a date and time ----------
 async function viewSlots(k) {

@@ -16,7 +16,7 @@ service cloud.firestore {
     }
 
     // The daily backup (Apps Script) has its own login that can only READ, never change anything
-    function isBackup() { return hasProfile() && me().role == 'backup'; }
+    function isBackup() { return hasProfile() && me().role in ['backup', 'server']; }
     match /{path=**} { allow read: if isBackup(); }
 
     // One-time setup: the first administrator
@@ -74,6 +74,10 @@ service cloud.firestore {
       allow read: if isStaff() || (signedIn() && myFamily() == resource.data.familyId);
       allow create, delete: if isAdmin();
       // Parents may: fill in the application (until documents are verified), report a UPI payment, and book their Interaction Slot
+      // The Apps Script server login records online (Cashfree) payments, after checking them with Cashfree
+      allow update: if isBackup() && request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['appFee', 'advanceFee', 'payments', 'status', 'history', 'appSubmitted', 'appSubmittedAt'])
+        && request.resource.data.status in ['Enquiry', 'Application submitted', 'Documents verified', 'Slot booked', 'Interaction done', 'Parents Meeting done', 'Admission Offered'];
       allow update: if isAdmin() || (signedIn() && myFamily() == resource.data.familyId && (
         (resource.data.status in ['Enquiry', 'Application submitted']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['application', 'appUpdated', 'appSubmitted', 'appSubmittedAt']))
