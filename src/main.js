@@ -623,7 +623,7 @@ function bindCampusGrade(root = document) {
   $$('[data-campus]', root).forEach((c) => (c.onchange = () => { const g = c.closest('.kid').querySelector('[data-f="grade"]'); g.innerHTML = gradeOpts(c.value, g.value); }));
 }
 function viewEnquiryForm() {
-  const done = (msg) => render(loginShell('Thank <span>you</span>', 'We have received your enquiry.', `<p>${msg}</p><p class="small muted">Admissions: Smart Campus +91 96777 92342 · Star Campus +91 94980 70404</p>`));
+  const done = (msg) => render(loginShell('Thank <span>you</span>', 'We have received your enquiry.', `<p>${msg}</p><p class="small muted">Admissions: Smart Campus +91 96777 92342 · Star Campus +91 94980 70404 · info@eliteglobalschools.com</p>`));
   const sec = (n, t) => `<h2><span class="n">${n}</span>${t}</h2>`;
   render(`<div class="wrap">${heroHtml('Admission enquiry', 'Tell us about your child and our admissions team will call you within one working day.', 'Admissions open · 2027–28', CAMPUS_CHIPS)}<div class="body">
     <section class="card">${sec(1, 'About you')}
@@ -650,7 +650,7 @@ function viewEnquiryForm() {
       <label for="msg">Message or question <span class="muted" style="font-weight:400">(optional)</span></label><textarea id="msg"></textarea></section>
     <section class="card"><label style="display:flex;gap:10px;align-items:flex-start;font-weight:500;margin:0"><input id="ok" type="checkbox" style="width:20px;height:20px;min-height:20px;margin-top:2px;flex-shrink:0"> I agree to receive admission updates from Elite Global School on WhatsApp, SMS and email.</label>
       <button class="btn block" id="go" style="margin-top:14px">Send enquiry</button><div class="err" id="err"></div>
-      <p class="small muted" style="text-align:center;margin:6px 0 0">Admissions: Smart Campus +91 96777 92342 · Star Campus +91 94980 70404</p></section>
+      <p class="small muted" style="text-align:center;margin:6px 0 0">Admissions: Smart Campus +91 96777 92342 · Star Campus +91 94980 70404 · info@eliteglobalschools.com</p></section>
   </div><div class="foot">Elite Global School is run by V.M. Yoosuf Educational &amp; Charitable Trust.</div></div>`);
   bindCampusGrade();
   let n = 1;
