@@ -262,10 +262,11 @@ async function viewSetup() {
 // ---------- shared pieces ----------
 function topBar(title, sub, switchLabel = '') {
   const sw = canSwitch() && switchLabel ? `<button id="sw">${esc(switchLabel)}</button>` : '';
-  return `<div class="top"><div class="in"><img class="mark" src="logo-mark.png" alt=""><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}<button id="out">Sign out</button></div></div>`;
+  return `<div class="top"><div class="in"><img class="mark" src="logo-mark.png" alt=""><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}<button id="rf" title="Refresh" aria-label="Refresh">↻</button><button id="out">Sign out</button></div></div>`;
 }
 function bindOut() {
   $('#out').onclick = () => { sessionStorage.removeItem('egs_mode'); signOut(auth); };
+  const rf = $('#rf'); if (rf) rf.onclick = () => location.reload(); // fresh data and the newest version of the app
   const sw = $('#sw');
   if (sw) sw.onclick = () => switchTo(document.body.dataset.view === 'parent' ? 'staff' : 'parent');
 }
@@ -295,7 +296,7 @@ async function viewParent() {
       ${['Withdrawn', 'Admission could not be offered'].includes(k.status) ? '' : stepsHtml(k)}
       ${k.reuploadNote && k.status === 'Application submitted' ? `<div class="note" style="margin-top:12px"><b>Please upload again:</b> ${esc(k.reuploadNote)} <button class="btn ghost small" data-app="${k.id}">Open form</button></div>` : ''}
       ${parentNext(k)}</div>`).join('') +
-      `<div class="note">Coming soon in this app: online payment, attendance, homework, timetable and circulars.</div>`;
+      `<div class="note">Coming soon in this app: attendance, homework, timetable and circulars.</div>`;
     $$('[data-app]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.app); return k.appSubmitted ? viewApplication(k) : viewAppIntro(k); }));
     $$('[data-adv]').forEach((b) => (b.onclick = () => payAdvance(kids.find((x) => x.id === b.dataset.adv))));
     $$('[data-bal]').forEach((b) => (b.onclick = () => payBalance(kids.find((x) => x.id === b.dataset.bal))));
@@ -743,15 +744,19 @@ const APP_STEPS = ['Applying to', 'Child', 'Parents', 'Home & school', 'Other de
 const DOC_LIST = [
   { k: 'photo', l: 'Passport-size photo of the child', n: 'Recent (last 6 months), plain light background, face clearly visible', req: true, photo: true },
   { k: 'birth', l: "Child's birth certificate", req: true },
-  { k: 'aadhaar', l: "Child's Aadhaar card", n: 'Front side', req: true },
-  { k: 'fatherAadhaar', l: "Father's Aadhaar card", n: "Father's or mother's is needed" },
-  { k: 'motherAadhaar', l: "Mother's Aadhaar card", n: "Father's or mother's is needed" },
+  { k: 'aadhaar', l: "Child's Aadhaar card", n: 'Front side', req: true, ind: true },
+  { k: 'fatherAadhaar', l: "Father's Aadhaar card", n: "Father's or mother's is needed", ind: true },
+  { k: 'motherAadhaar', l: "Mother's Aadhaar card", n: "Father's or mother's is needed", ind: true },
+  { k: 'passport', l: "Child's passport", n: 'Photo page and address page', req: true, fx: true },
+  { k: 'visa', l: 'Visa or OCI card', n: 'Valid visa page, or the OCI card', req: true, fx: true },
+  { k: 'frro', l: 'FRRO registration / Residential Permit', n: 'If staying in India more than 180 days', fx: true },
+  { k: 'parentPassport', l: "Father's or mother's passport", n: 'Photo page', req: true, fx: true },
   { k: 'address', l: 'Address proof', n: 'EB bill, rental agreement or gas bill', req: true },
   { k: 'tc', l: 'Transfer Certificate (TC)', n: 'Grade 1 and above. If not issued yet, upload it later' },
   { k: 'report', l: 'Last report card', n: 'If the child went to school' },
-  { k: 'community', l: 'Community certificate', n: 'If applicable' }
+  { k: 'community', l: 'Community certificate', n: 'If applicable', ind: true }
 ];
-const FAMILY_KEYS = ['father', 'mother', 'address', 'email', 'livesWith', 'religion', 'community', 'caste', 'motherTongue', 'nationality', 'state', 'reason'];
+const FAMILY_KEYS = ['father', 'mother', 'address', 'email', 'livesWith', 'religion', 'community', 'caste', 'motherTongue', 'nationality', 'foreign', 'state', 'reason'];
 const campusShort = (c) => (c === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram');
 const uploadOn = () => !!S.app.uploadUrl;
 // UPI payment of the ₹500 (until Cashfree is approved). One UPI ID per campus, set in Admin > Settings.
@@ -787,7 +792,8 @@ function viewAppIntro(k) {
 
   <section class="card"><h2><span class="n">2</span>Documents you need</h2>
     <p class="small muted" style="margin:0 0 10px">${uploadOn() ? '<b>Upload</b> a clear photo or PDF of each at the end of the form. <b>Also bring</b> the originals with one photocopy each when you come for the Parents Meeting. We check the originals and give them back the same day.' : 'Bring the originals with one photocopy each to the campus. We check the originals and give them back the same day.'}</p>
-    <ul class="docs dots">${DOC_LIST.map((d) => `<li><b>${esc(d.l)}</b>${d.req ? ' <span class="req">Required</span>' : ''}${d.n ? `<span>${esc(d.n)}</span>` : ''}</li>`).join('')}</ul></section>
+    <ul class="docs dots">${DOC_LIST.filter((d) => !d.fx).map((d) => `<li><b>${esc(d.l)}</b>${d.req ? ' <span class="req">Required</span>' : ''}${d.n ? `<span>${esc(d.n)}</span>` : ''}</li>`).join('')}</ul>
+    <p class="small" style="margin:12px 0 0"><b>Foreign nationals:</b> instead of Aadhaar, bring the child's passport, visa or OCI card, FRRO registration (if staying more than 180 days) and a parent's passport.</p></section>
 
   ${uploadOn() ? `<section class="card"><h2><span class="n">3</span>Photo and file rules</h2>
     <ul class="rules">
@@ -947,14 +953,20 @@ async function viewApplication(k) {
   <section class="card step" data-s="1">${sec(2, 'About the child')}
     <div class="grid2 keep">${sel('c_rel', `Religion ${R}`, RELIGIONS, a.religion, 'data-req')}${sel('c_mt', `Mother tongue ${R}`, TONGUES, a.motherTongue, 'data-req')}</div>
     <div class="grid2 keep">${sel('c_comm', `Community ${R}`, COMMUNITIES, a.community, 'data-req')}${fld('c_caste', `Caste ${opt2('(optional)')}`, a.caste)}</div>
-    <div class="grid2 keep">${fld('c_nat', `Nationality ${R}`, a.nationality || 'Indian', 'data-req')}${fld('c_state', `State ${R}`, a.state || 'Tamil Nadu', 'data-req')}</div>
+    <label>Nationality ${R}</label><div data-reqr="c_natT" data-name="nationality">${seg('c_natT', ['Indian', 'Foreign national'], a.foreign ? 'Foreign national' : 'Indian')}</div>
+    <div id="indBox">${fld('c_state', `State ${R}`, a.state || 'Tamil Nadu', 'data-req')}</div>
+    <div id="fxBox" class="kid" style="display:none">
+      <div class="grid2 keep">${fld('c_country', `Country of citizenship ${R}`, a.foreign ? a.nationality : '', 'data-req')}${fld('c_pp', `Child's passport number ${R}`, a.passportNo, 'autocomplete="off" data-req')}</div>
+      <div class="grid2 keep">${sel('c_visa', `Visa / OCI ${R}`, ['OCI card', 'Student visa', 'Dependent visa (parent working in India)', 'Other visa'], a.visaType, 'data-req')}${fld('c_ppx', `Passport valid till ${opt2('(optional)')}`, a.passportExpiry, 'type="date"')}</div>
+      <div class="small muted" style="margin-top:8px">Aadhaar is not needed. In the documents step, please upload the passport, visa or OCI card, and a parent's passport.</div>
+    </div>
     <div class="grid2 keep">${sel('c_blood', `Blood group ${R}`, BLOOD, a.blood, 'data-req')}<div></div></div>
-    <div id="aadBox">${fld('c_aad', `Child's Aadhaar number (12 digits) ${R}`, fmtAadhaar(a.aadhaar), 'inputmode="numeric" maxlength="14" placeholder="1234 5678 9012" autocomplete="off" data-req')}</div>
+    <div id="aadAll"><div id="aadBox">${fld('c_aad', `Child's Aadhaar number (12 digits) ${R}`, fmtAadhaar(a.aadhaar), 'inputmode="numeric" maxlength="14" placeholder="1234 5678 9012" autocomplete="off" data-req')}</div>
     <label class="chk small" style="margin-top:8px"><input type="checkbox" id="c_noaad" ${a.noAadhaar ? 'checked' : ''}> The child does not have an Aadhaar card yet</label>
     <div id="noAadBox" class="kid" style="display:none"><div class="small">That's fine – admission is not refused for this. Please apply for the child's Aadhaar (any Aadhaar centre or post office). In the documents step you <b>must</b> upload the <b>birth certificate</b> and the <b>father's or mother's Aadhaar card</b>. You can add the child's Aadhaar number here later, when it comes.</div>
     ${fld('c_eid', `Aadhaar enrolment ID ${opt2('(if you have already applied – the number on the enrolment slip)')}`, a.aadhaarEid, 'inputmode="numeric" placeholder="e.g. 1234/12345/12345"')}
     <div id="aadLater" style="display:none">${fld('c_aad2', "Child's Aadhaar number, when it comes (12 digits)", '', 'inputmode="numeric" maxlength="14" placeholder="1234 5678 9012" autocomplete="off"')}
-    <button class="btn small" id="saveAad" style="margin-top:8px">Save Aadhaar details</button><div class="small" id="aadMsg"></div></div></div>
+    <button class="btn small" id="saveAad" style="margin-top:8px">Save Aadhaar details</button><div class="small" id="aadMsg"></div></div></div></div>
     ${fld('c_emis', `EMIS number ${opt2('(if the child studied in Tamil Nadu)')}`, a.emis)}
   </section>
   <section class="card step" data-s="2">${sec(3, 'Parents')}
@@ -988,7 +1000,7 @@ async function viewApplication(k) {
     <div id="batch"></div>
     <p class="small muted" style="text-align:center;margin:12px 0">or one by one:</p>
     <div class="doclist">${DOC_LIST.map(docRow).join('')}</div>`
-    : `<p class="muted" style="margin:0 0 10px">Online upload opens soon. For now, please bring the originals with one photocopy each when you come for the Parents Meeting:</p><ul class="docs dots">${DOC_LIST.map((d) => `<li><b>${esc(d.l)}</b>${d.n ? `<span>${esc(d.n)}</span>` : ''}</li>`).join('')}</ul>`}
+    : `<p class="muted" style="margin:0 0 10px">Online upload opens soon. For now, please bring the originals with one photocopy each when you come for the Parents Meeting:</p><ul class="docs dots">${DOC_LIST.filter((d) => !d.fx).map((d) => `<li><b>${esc(d.l)}</b>${d.n ? `<span>${esc(d.n)}</span>` : ''}</li>`).join('')}</ul><p class="small">Foreign nationals: the passport, visa or OCI card, FRRO registration and a parent's passport instead of Aadhaar.</p>`}
   </section>
   <section class="card step" data-s="5">${sec(9, 'Check and submit')}
     <div id="summary"></div>
@@ -1012,7 +1024,9 @@ async function viewApplication(k) {
   const fillGrades = () => { const c = radio('a_camp') || 'SMART', cur = $('#a_grade').value || grade0; $('#a_grade').innerHTML = `<option value="">Select</option>${gradeOpts(c, cur)}`; };
   ['father', 'mother'].forEach((w) => $(`#${w}_na`).addEventListener('change', () => togg()));
   $('#c_noaad').addEventListener('change', () => togg());
-  const togg = () => { show($('#aadBox'), !$('#c_noaad').checked); show($('#noAadBox'), $('#c_noaad').checked); show($('#father_box'), !$('#father_na').checked); show($('#mother_box'), !$('#mother_na').checked); show($('#prevBox'), radio('p_on') === 'Yes'); show($('#sibWrap'), radio('a_only') === 'No'); show($('#healthBox'), radio('a_health') === 'Yes'); };
+  const togg = () => { const fx = radio('c_natT') === 'Foreign national'; show($('#fxBox'), fx); show($('#indBox'), !fx); show($('#aadAll'), !fx);
+    $$('.doc[data-d]').forEach((row) => { const d = DOC_LIST.find((x) => x.k === row.dataset.d); show(row, fx ? !d.ind : !d.fx); });
+    show($('#aadBox'), !$('#c_noaad').checked); show($('#noAadBox'), $('#c_noaad').checked); show($('#father_box'), !$('#father_na').checked); show($('#mother_box'), !$('#mother_na').checked); show($('#prevBox'), radio('p_on') === 'Yes'); show($('#sibWrap'), radio('a_only') === 'No'); show($('#healthBox'), radio('a_health') === 'Yes'); };
   $$('input[type=radio]').forEach((r) => r.addEventListener('change', togg)); togg();
   $$('input[name=a_camp]').forEach((r) => r.addEventListener('change', fillGrades)); fillGrades();
   const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
@@ -1055,7 +1069,7 @@ async function viewApplication(k) {
     const prev = radio('p_on') === 'Yes', health = radio('a_health') === 'Yes', g = radio('c_gender');
     return {
       campus: radio('a_camp'), grade: v('a_grade'),
-      childName: v('c_name'), dob: v('c_dob'), gender: g === 'Boy' ? 'Male' : g === 'Girl' ? 'Female' : g, nationality: v('c_nat'), state: v('c_state'), religion: v('c_rel'), community: v('c_comm'), caste: v('c_caste'), motherTongue: v('c_mt'), blood: v('c_blood'), noAadhaar: $('#c_noaad').checked, aadhaar: $('#c_noaad').checked ? '' : v('c_aad').replace(/\D/g, ''), aadhaar4: $('#c_noaad').checked ? '' : v('c_aad').replace(/\D/g, '').slice(-4), aadhaarEid: $('#c_noaad').checked ? v('c_eid') : '', emis: v('c_emis'),
+      childName: v('c_name'), dob: v('c_dob'), gender: g === 'Boy' ? 'Male' : g === 'Girl' ? 'Female' : g, foreign: radio('c_natT') === 'Foreign national', nationality: radio('c_natT') === 'Foreign national' ? v('c_country') : 'Indian', state: radio('c_natT') === 'Foreign national' ? '' : v('c_state'), passportNo: radio('c_natT') === 'Foreign national' ? v('c_pp').toUpperCase() : '', visaType: radio('c_natT') === 'Foreign national' ? v('c_visa') : '', passportExpiry: radio('c_natT') === 'Foreign national' ? v('c_ppx') : '', religion: v('c_rel'), community: v('c_comm'), caste: v('c_caste'), motherTongue: v('c_mt'), blood: v('c_blood'), noAadhaar: $('#c_noaad').checked, aadhaar: $('#c_noaad').checked || radio('c_natT') === 'Foreign national' ? '' : v('c_aad').replace(/\D/g, ''), aadhaar4: $('#c_noaad').checked ? '' : v('c_aad').replace(/\D/g, '').slice(-4), aadhaarEid: $('#c_noaad').checked ? v('c_eid') : '', emis: v('c_emis'),
       father: { na: $('#father_na').checked, name: v('father_name'), mobile: mobile10(v('father_mob')), qualification: v('father_qual'), occupation: v('father_occ'), income: v('father_inc'), office: v('father_off') },
       mother: { na: $('#mother_na').checked, name: v('mother_name'), mobile: mobile10(v('mother_mob')), qualification: v('mother_qual'), occupation: v('mother_occ'), income: v('mother_inc'), office: v('mother_off') },
       address: v('h_addr'), email: v('h_mail'), livesWith: radio('h_live'),
@@ -1073,7 +1087,7 @@ async function viewApplication(k) {
     step.querySelectorAll('.miss').forEach((el) => el.classList.remove('miss'));
     step.querySelectorAll('[data-req]').forEach((el) => { if (visible(el) && !String(el.value || '').trim()) bad(el, nameOf(el)); });
     step.querySelectorAll('[data-reqr]').forEach((el) => { if (visible(el) && !radio(el.dataset.reqr)) bad(el, el.dataset.name); });
-    if (i === 1 && !app.noAadhaar && app.aadhaar && !aadhaarOk(app.aadhaar)) bad($('#c_aad'), 'a correct 12-digit Aadhaar number (please check it again)');
+    if (i === 1 && !app.foreign && !app.noAadhaar && app.aadhaar && !aadhaarOk(app.aadhaar)) bad($('#c_aad'), 'a correct 12-digit Aadhaar number (please check it again)');
     if (i === 1 && app.noAadhaar && app.aadhaarEid && ![14, 28].includes(app.aadhaarEid.replace(/\D/g, '').length)) bad($('#c_eid'), 'the enrolment ID as on the slip (14 digits, or 28 with the date and time)');
     if (i === 2) {
       if (app.father.na && app.mother.na) need.push("at least one parent's details");
@@ -1081,8 +1095,8 @@ async function viewApplication(k) {
     }
     if (i === 3 && app.address && app.address.length < 15) bad($('#h_addr'), 'full residential address with PIN code');
     if (i === 5 && uploadOn()) {
-      DOC_LIST.filter((d) => d.req && !docs[d.k] && !(d.k === 'aadhaar' && app.noAadhaar)).forEach((d) => need.push(d.l));
-      if (!docs.fatherAadhaar && !docs.motherAadhaar) need.push("father's or mother's Aadhaar card");
+      DOC_LIST.filter((d) => d.req && !docs[d.k] && (app.foreign ? !d.ind : !d.fx) && !(d.k === 'aadhaar' && app.noAadhaar)).forEach((d) => need.push(d.l));
+      if (!app.foreign && !docs.fatherAadhaar && !docs.motherAadhaar) need.push("father's or mother's Aadhaar card");
     }
     return need;
   };
@@ -1407,7 +1421,7 @@ function printApplication(s) {
     .tick{width:70px}.sig{display:flex;justify-content:space-between;margin-top:40px}.sig div{border-top:1px solid #333;width:30%;text-align:center;padding-top:4px}small{color:#555}@media print{body{margin:10mm}}</style></head><body>
     <div class="hd"><img src="${location.origin}${location.pathname.replace(/[^/]*$/, '')}logo-full.png"><div><h1>Application for Admission 2027–28</h1><div>${esc(campusShort(a.campus || s.campus))} · Class: <b>${esc(a.grade || s.grade)}</b></div>
     <small>${s.admissionNo ? 'Admission No. <b>' + esc(s.admissionNo) + '</b> · ' : ''}Submitted ${esc(fmtDate(s.appSubmittedAt))}</small></div><div class="photo">Affix<br>passport<br>photo</div></div>
-    <h2>Child</h2><table>${r('Name (as in Aadhaar)', a.childName)}${r('Date of birth', a.dob)}${r('Gender', a.gender)}${r('Nationality / State', [a.nationality, a.state].filter(Boolean).join(' / '))}${r('Religion / Community / Caste', [a.religion, a.community, a.caste].filter(Boolean).join(' / '))}${r('Mother tongue', a.motherTongue)}${r('Blood group', a.blood)}${r('Aadhaar number', a.aadhaar ? fmtAadhaar(a.aadhaar) : a.noAadhaar ? 'Not yet available' + (a.aadhaarEid ? ' (Enrolment ID ' + a.aadhaarEid + ')' : '') : '')}${r('EMIS number', a.emis)}</table>
+    <h2>Child</h2><table>${r('Name (as in Aadhaar)', a.childName)}${r('Date of birth', a.dob)}${r('Gender', a.gender)}${r('Nationality / State', [a.nationality, a.state].filter(Boolean).join(' / '))}${r('Religion / Community / Caste', [a.religion, a.community, a.caste].filter(Boolean).join(' / '))}${r('Mother tongue', a.motherTongue)}${r('Blood group', a.blood)}${a.foreign ? r('Passport / Visa', `${a.passportNo || ''} · ${a.visaType || ''}${a.passportExpiry ? ' · valid till ' + a.passportExpiry : ''}`) : ''}${r('Aadhaar number', a.foreign ? 'Foreign national' : a.aadhaar ? fmtAadhaar(a.aadhaar) : a.noAadhaar ? 'Not yet available' + (a.aadhaarEid ? ' (Enrolment ID ' + a.aadhaarEid + ')' : '') : '')}${r('EMIS number', a.emis)}</table>
     <div class="two"><div><h2>Father</h2><table>${r('Name', f.name)}${r('Mobile', f.mobile)}${r('Education', f.qualification)}${r('Occupation', f.occupation)}${r('Monthly income', f.income)}${r('Workplace', f.office)}</table></div>
     <div><h2>Mother</h2><table>${r('Name', m.name)}${r('Mobile', m.mobile)}${r('Education', m.qualification)}${r('Occupation', m.occupation)}${r('Monthly income', m.income)}${r('Workplace', m.office)}</table></div></div>
     <h2>Home</h2><table>${r('Residential address', a.address)}${r('Email', a.email)}${r('Child lives with', a.livesWith)}</table>
@@ -1428,7 +1442,7 @@ function adminAppCard(s) {
   const line = (l, v) => (v ? `<tr><td class="muted">${l}</td><td>${esc(v)}</td></tr>` : '');
   const appHtml = a ? `<div class="scroll"><table>
     ${a.campus && (a.campus !== s.campus || (a.grade && a.grade !== s.grade)) ? `<tr><td class="muted">Applying to</td><td><b class="err" style="margin:0">${esc(campusShort(a.campus))} · ${esc(a.grade || '')}</b> (changed by parent)</td></tr>` : ''}
-    ${line('Name as per Aadhaar', a.childName)}${line('Date of birth', a.dob)}${line('Gender', a.gender)}${line('Community', a.community)}${line('Mother tongue', a.motherTongue)}${line('Blood group', a.blood)}${line('Aadhaar', a.aadhaar ? fmtAadhaar(a.aadhaar) : a.noAadhaar ? 'Not yet available' + (a.aadhaarEid ? ' · Enrolment ID ' + a.aadhaarEid : '') : a.aadhaar4 ? 'XXXX XXXX ' + a.aadhaar4 : '')}${line('EMIS', a.emis)}
+    ${line('Name as per Aadhaar', a.childName)}${line('Date of birth', a.dob)}${line('Gender', a.gender)}${line('Community', a.community)}${line('Mother tongue', a.motherTongue)}${line('Blood group', a.blood)}${a.foreign ? line('Nationality', `${a.nationality} · Passport ${a.passportNo || ''} · ${a.visaType || ''}${a.passportExpiry ? ' · valid till ' + a.passportExpiry : ''}`) : ''}${line('Aadhaar', a.foreign ? 'Foreign national – not needed' : a.aadhaar ? fmtAadhaar(a.aadhaar) : a.noAadhaar ? 'Not yet available' + (a.aadhaarEid ? ' · Enrolment ID ' + a.aadhaarEid : '') : a.aadhaar4 ? 'XXXX XXXX ' + a.aadhaar4 : '')}${line('EMIS', a.emis)}
     ${line('Father', [a.father?.name, a.father?.mobile, a.father?.occupation].filter(Boolean).join(' · '))}${line('Mother', [a.mother?.name, a.mother?.mobile, a.mother?.occupation].filter(Boolean).join(' · '))}
     ${line('Address', a.address)}${line('Previous school', [a.prevSchool, a.prevBoard, a.prevClass].filter(Boolean).join(' · '))}${line('Languages', [a.lang2, a.lang3].filter(Boolean).join(' / '))}${line('Siblings', a.siblings)}${line('Health', [a.disability, a.illness].filter(Boolean).join(' · '))}
   </table></div>${a.docs ? `<h3 class="h3">Documents</h3><div class="list">${DOC_LIST.map((d) => { const m = a.docs[d.k]; return `<div class="item"><div class="grow">${esc(d.l)}</div>${m ? `<a class="btn small ghost" href="${esc(m.url)}" target="_blank" rel="noopener">View ${esc(m.type || '')}</a>` : `<span class="pill ${d.req ? 'r' : ''}">Not uploaded</span>`}</div>`; }).join('')}</div>` : ''}` : '<p class="muted" style="margin:0">Parent has not filled the application form yet.</p>';
