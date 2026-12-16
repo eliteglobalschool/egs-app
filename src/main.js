@@ -600,7 +600,7 @@ const BLOOD = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Not known'];
 const DOCS = ["Child's birth certificate", "Child's Aadhaar card", "Father's and mother's Aadhaar card", 'Recent passport-size photo of the child', 'Transfer Certificate from the previous school (Grade 1 and above)', 'Last report card or progress report', 'Community certificate (if applicable)', 'Address proof (EB bill or rental agreement)'];
 const opt = (list, v) => list.map((o) => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('');
 const fld = (id, label, v = '', extra = '') => `<div><label for="${id}">${label}</label><input id="${id}" value="${esc(v)}" ${extra}></div>`;
-const sel = (id, label, list, v = '') => `<div><label for="${id}">${label}</label><select id="${id}"><option value="">Select</option>${opt(list, v)}</select></div>`;
+const sel = (id, label, list, v = '', extra = '') => `<div><label for="${id}">${label}</label><select id="${id}" ${extra}><option value="">Select</option>${opt(list, v)}</select></div>`;
 
 // ---------- public enquiry form (no login) ----------
 const seg = (name, opts, v = '') => `<div class="seg">${opts.map((o) => `<label><input type="radio" name="${name}" value="${esc(o)}" ${o === v ? 'checked' : ''}>${esc(o)}</label>`).join('')}</div>`;
@@ -730,7 +730,7 @@ const RELIGIONS = ['Hindu', 'Muslim', 'Christian', 'Jain', 'Sikh', 'Buddhist', '
 const TONGUES = ['Tamil', 'Telugu', 'Malayalam', 'Kannada', 'Urdu', 'Hindi', 'English', 'Other'];
 const INCOME = ['Below ₹25,000', '₹25,000 – ₹50,000', '₹50,000 – ₹1 lakh', 'Above ₹1 lakh', 'Prefer not to say'];
 const LANGS = ['Tamil', 'Hindi', 'French', 'Arabic'];
-const APP_STEPS = ['Child', 'Parents', 'Home & school', 'Other details', 'Documents & payment'];
+const APP_STEPS = ['Applying to', 'Child', 'Parents', 'Home & school', 'Other details', 'Documents & payment'];
 // Documents: req = must be uploaded before submitting (when upload is switched on)
 const DOC_LIST = [
   { k: 'photo', l: 'Passport-size photo of the child', n: 'Recent (last 6 months), plain light background, face clearly visible', req: true, photo: true },
@@ -906,10 +906,11 @@ async function viewApplication(k) {
   const mo = a.mother || (rel === 'Mother' ? { name: fam.parentName, mobile: fam.parentMobile } : rel === 'Father' ? { mobile: fam.phone2 } : {});
   const opt2 = (t) => `<span class="muted" style="font-weight:400">${t}</span>`;
   const sec = (n, t) => `<h2><span class="n">${n}</span>${t}</h2>`;
-  const parent = (w, o) => { const W = w === 'father' ? 'Father' : 'Mother'; return `<div class="kid"><b class="kidh">${W}</b>
-    <div class="grid2">${fld(`${w}_name`, `${W}'s full name`, o.name)}${fld(`${w}_mob`, 'Mobile', o.mobile, 'type="tel" inputmode="numeric" maxlength="14"')}
-    ${fld(`${w}_qual`, 'Education', o.qualification, 'placeholder="e.g. B.Com"')}${fld(`${w}_occ`, 'Occupation', o.occupation, 'placeholder="e.g. Business, Homemaker"')}
-    ${sel(`${w}_inc`, 'Monthly income', INCOME, o.income)}${fld(`${w}_off`, `Workplace ${opt2('(optional)')}`, o.office, 'placeholder="Company and area"')}</div></div>`; };
+  const R = '<b class="rq">*</b>';
+  const parent = (w, o) => { const W = w === 'father' ? 'Father' : 'Mother'; return `<div class="kid"><div class="row"><b class="kidh grow">${W}</b><label class="chk small" style="margin:0"><input type="checkbox" id="${w}_na" ${o.na ? 'checked' : ''}> Not applicable</label></div>
+    <div class="grid2" id="${w}_box">${fld(`${w}_name`, `${W}'s full name ${R}`, o.name, 'data-req')}${fld(`${w}_mob`, `Mobile ${R}`, o.mobile, 'type="tel" inputmode="numeric" maxlength="14" data-req')}
+    ${fld(`${w}_qual`, `Education ${R}`, o.qualification, 'placeholder="e.g. B.Com" data-req')}${fld(`${w}_occ`, `Occupation ${R}`, o.occupation, 'placeholder="e.g. Business, Homemaker" data-req')}
+    ${sel(`${w}_inc`, `Monthly income ${R}`, INCOME, o.income, 'data-req')}${fld(`${w}_off`, `Workplace ${opt2('(optional)')}`, o.office, 'placeholder="Company and area"')}</div></div>`; };
   const prevOn = a.prevAttending || (a.prevSchool || k.currentSchool ? 'Yes' : '');
   const onlyCh = a.onlyChild || (sibText ? 'No' : '');
   const g0 = a.gender || k.gender;
@@ -923,43 +924,46 @@ async function viewApplication(k) {
   <div class="wiz"><div class="in"><div class="wbar">${APP_STEPS.map((_, i) => `<i data-i="${i}"></i>`).join('')}</div><div class="wlab" id="wlab"></div></div></div>
   <div class="body app">
   <section class="card step" data-s="0">${sec(1, 'Applying to')}
-    <div class="pick">${['SMART', 'STAR'].map((c) => `<label><input type="radio" name="a_camp" value="${c}" ${c === camp0 ? 'checked' : ''}><b>${c === 'STAR' ? 'Star Campus' : 'Smart Campus'}</b><span>${c === 'STAR' ? 'Villivakkam · Pre-KG to Grade 5' : 'Madhavaram · Pre-KG to Grade 9'}</span></label>`).join('')}</div>
-    <div><label for="a_grade">Class applying for (2027–28)</label><select id="a_grade"></select></div>
-    <h2 style="margin-top:22px"><span class="n">2</span>About the child</h2>
-    ${fld('c_name', 'Full name as in Aadhaar', a.childName || k.name)}
-    ${fld('c_dob', 'Date of birth', a.dob || k.dob || '', 'type="date"')}<label>Boy or girl</label>${seg('c_gender', ['Boy', 'Girl'], g0 === 'Male' ? 'Boy' : g0 === 'Female' ? 'Girl' : g0)}
-    <div class="grid2 keep">${sel('c_rel', 'Religion', RELIGIONS, a.religion)}${sel('c_mt', 'Mother tongue', TONGUES, a.motherTongue)}</div>
-    <div class="grid2 keep">${sel('c_comm', 'Community', COMMUNITIES, a.community)}${fld('c_caste', `Caste ${opt2('(optional)')}`, a.caste)}</div>
-    <div class="grid2 keep">${fld('c_nat', 'Nationality', a.nationality || 'Indian')}${fld('c_state', 'State', a.state || 'Tamil Nadu')}</div>
-    <div class="grid2 keep">${sel('c_blood', 'Blood group', BLOOD, a.blood)}${fld('c_aad', 'Aadhaar last 4 digits', a.aadhaar4, 'inputmode="numeric" maxlength="4" placeholder="e.g. 4821"')}</div>
+    <div class="pick" data-reqr="a_camp" data-name="campus">${['SMART', 'STAR'].map((c) => `<label><input type="radio" name="a_camp" value="${c}" ${c === camp0 ? 'checked' : ''}><b>${c === 'STAR' ? 'Star Campus' : 'Smart Campus'}</b><span>${c === 'STAR' ? 'Villivakkam · Pre-KG to Grade 5' : 'Madhavaram · Pre-KG to Grade 9'}</span></label>`).join('')}</div>
+    <div><label for="a_grade">Class applying for (2027–28) ${R}</label><select id="a_grade" data-req></select></div>
+    ${fld('c_name', `Child's full name as in Aadhaar ${R}`, a.childName || k.name, 'data-req')}
+    ${fld('c_dob', `Date of birth ${R}`, a.dob || k.dob || '', 'type="date" data-req')}
+    <label>Boy or girl ${R}</label><div data-reqr="c_gender" data-name="boy or girl">${seg('c_gender', ['Boy', 'Girl'], g0 === 'Male' ? 'Boy' : g0 === 'Female' ? 'Girl' : g0)}</div>
+    <p class="small muted" style="margin:14px 0 0">${R} = must be filled in</p>
+  </section>
+  <section class="card step" data-s="1">${sec(2, 'About the child')}
+    <div class="grid2 keep">${sel('c_rel', `Religion ${R}`, RELIGIONS, a.religion, 'data-req')}${sel('c_mt', `Mother tongue ${R}`, TONGUES, a.motherTongue, 'data-req')}</div>
+    <div class="grid2 keep">${sel('c_comm', `Community ${R}`, COMMUNITIES, a.community, 'data-req')}${fld('c_caste', `Caste ${opt2('(optional)')}`, a.caste)}</div>
+    <div class="grid2 keep">${fld('c_nat', `Nationality ${R}`, a.nationality || 'Indian', 'data-req')}${fld('c_state', `State ${R}`, a.state || 'Tamil Nadu', 'data-req')}</div>
+    <div class="grid2 keep">${sel('c_blood', `Blood group ${R}`, BLOOD, a.blood, 'data-req')}${fld('c_aad', `Aadhaar last 4 digits ${R}`, a.aadhaar4, 'inputmode="numeric" maxlength="4" placeholder="e.g. 4821" data-req')}</div>
     ${fld('c_emis', `EMIS number ${opt2('(if the child studied in Tamil Nadu)')}`, a.emis)}
   </section>
-  <section class="card step" data-s="1">${sec(3, 'Parents')}
-    ${carried || '<p class="small muted" style="margin:0 0 4px">We have filled in what you gave us in the enquiry. Please check and complete.</p>'}
+  <section class="card step" data-s="2">${sec(3, 'Parents')}
+    ${carried || '<p class="small muted" style="margin:0 0 4px">We have filled in what you gave us in the enquiry. Please check and complete. If a parent is not part of the child\'s life, tick "Not applicable".</p>'}
     ${parent('father', fa)}${parent('mother', mo)}
   </section>
-  <section class="card step" data-s="2">${sec(4, 'Home')}${carried}
-    <label for="h_addr">Residential address</label><textarea id="h_addr" rows="3" placeholder="Door no., street, area, city, PIN code">${esc(a.address || fam.address || '')}</textarea>
+  <section class="card step" data-s="3">${sec(4, 'Home')}${carried}
+    <label for="h_addr">Residential address ${R}</label><textarea id="h_addr" rows="3" placeholder="Door no., street, area, city, PIN code" data-req>${esc(a.address || fam.address || '')}</textarea>
     ${fld('h_mail', `Email ${opt2('(optional)')}`, a.email || fam.email, 'type="email"')}
-    <label>The child lives with</label>${seg('h_live', ['Both parents', 'Mother', 'Father', 'Guardian'], a.livesWith)}
+    <label>The child lives with ${R}</label><div data-reqr="h_live" data-name="the child lives with">${seg('h_live', ['Both parents', 'Mother', 'Father', 'Guardian'], a.livesWith)}</div>
     <h2 style="margin-top:22px"><span class="n">5</span>Previous school</h2>
-    <label style="margin-top:0">Is the child going to a school or play school now?</label>${seg('p_on', ['Yes', 'No'], prevOn)}
+    <label style="margin-top:0">Is the child going to a school or play school now? ${R}</label><div data-reqr="p_on" data-name="going to school now">${seg('p_on', ['Yes', 'No'], prevOn)}</div>
     <div id="prevBox" class="kid" style="display:none">
-      ${fld('p_name', 'School name', a.prevSchool || k.currentSchool)}
-      <label>Board</label>${seg('p_board', ['CBSE', 'State Board', 'Matric', 'ICSE', 'Other'], a.prevBoard)}
-      <div class="grid2 keep">${sel('p_cls', 'Class now', GRADES, a.prevClass)}${fld('p_left', `Leaving date ${opt2('(if known)')}`, a.prevLeft, 'type="date"')}</div>
+      ${fld('p_name', `School name ${R}`, a.prevSchool || k.currentSchool, 'data-req')}
+      <label>Board ${R}</label><div data-reqr="p_board" data-name="board">${seg('p_board', ['CBSE', 'State Board', 'Matric', 'ICSE', 'Other'], a.prevBoard)}</div>
+      <div class="grid2 keep">${sel('p_cls', `Class now ${R}`, GRADES, a.prevClass, 'data-req')}${fld('p_left', `Leaving date ${opt2('(if known)')}`, a.prevLeft, 'type="date"')}</div>
     </div>
   </section>
-  <section class="card step" data-s="3">${sec(6, 'Languages')}
-    <div class="grid2 keep">${sel('a_l2', 'Second language', LANGS, a.lang2)}${sel('a_l3', `Third language ${opt2('(Grade 6+)')}`, LANGS, a.lang3)}</div>
+  <section class="card step" data-s="4">${sec(6, 'Languages')}
+    <div class="grid2 keep">${sel('a_l2', `Second language ${R}`, LANGS, a.lang2, 'data-req')}${sel('a_l3', `Third language ${opt2('(Grade 6+)')}`, LANGS, a.lang3)}</div>
     <h2 style="margin-top:22px"><span class="n">7</span>Family and health</h2>
-    <label style="margin-top:0">Is this your only child?</label>${seg('a_only', ['Yes', 'No'], onlyCh)}
-    <div id="sibWrap" style="display:none">${fld('a_sib', 'Brothers / sisters: name, class, school', a.siblings || sibText)}</div>
-    <label>Any disability, illness or allergy we should know about?</label>${seg('a_health', ['No', 'Yes'], healthOn || 'No')}
+    <label style="margin-top:0">Is this your only child? ${R}</label><div data-reqr="a_only" data-name="only child">${seg('a_only', ['Yes', 'No'], onlyCh)}</div>
+    <div id="sibWrap" style="display:none">${fld('a_sib', `Brothers / sisters: name, class, school ${R}`, a.siblings || sibText, 'data-req')}</div>
+    <label>Any disability, illness or allergy we should know about? ${R}</label>${seg('a_health', ['No', 'Yes'], healthOn || 'No')}
     <div id="healthBox" class="kid" style="display:none">${fld('a_dis', 'Disability or special need', a.disability !== 'None' ? a.disability : '')}${fld('a_ill', 'Illness, allergy or medicine', a.illness !== 'None' ? a.illness : '')}</div>
     <label for="a_reason">Why did you choose our school? ${opt2('(optional)')}</label><textarea id="a_reason" rows="2">${esc(a.reason || '')}</textarea>
   </section>
-  <section class="card step" data-s="4">${sec(8, 'Documents')}
+  <section class="card step" data-s="5">${sec(8, 'Documents')}
     ${uploadOn() ? `<div class="note" style="margin:0 0 12px"><b>Tip:</b> tap Upload, then <b>Take photo</b>. Keep the document flat in daylight with all four corners showing. JPG, PNG or PDF, up to 5 MB.</div>
     <label class="btn block gold multi">Upload several documents at once<input type="file" id="many" accept="image/jpeg,image/png,application/pdf" multiple></label>
     <div id="batch"></div>
@@ -967,7 +971,7 @@ async function viewApplication(k) {
     <div class="doclist">${DOC_LIST.map(docRow).join('')}</div>`
     : `<p class="muted" style="margin:0 0 10px">Online upload opens soon. For now, please bring the originals with one photocopy each when you come for the Parents Meeting:</p><ul class="docs dots">${DOC_LIST.map((d) => `<li><b>${esc(d.l)}</b>${d.n ? `<span>${esc(d.n)}</span>` : ''}</li>`).join('')}</ul>`}
   </section>
-  <section class="card step" data-s="4">${sec(9, 'Check and submit')}
+  <section class="card step" data-s="5">${sec(9, 'Check and submit')}
     <div id="summary"></div>
     <h3 class="h3">What happens next</h3>
     <ol class="tl small-tl">
@@ -987,7 +991,8 @@ async function viewApplication(k) {
   const v = (id) => ($('#' + id)?.value || '').trim();
   const show = (el, on) => el && (el.style.display = on ? '' : 'none');
   const fillGrades = () => { const c = radio('a_camp') || 'SMART', cur = $('#a_grade').value || grade0; $('#a_grade').innerHTML = `<option value="">Select</option>${gradeOpts(c, cur)}`; };
-  const togg = () => { show($('#prevBox'), radio('p_on') === 'Yes'); show($('#sibWrap'), radio('a_only') === 'No'); show($('#healthBox'), radio('a_health') === 'Yes'); };
+  ['father', 'mother'].forEach((w) => $(`#${w}_na`).addEventListener('change', () => togg()));
+  const togg = () => { show($('#father_box'), !$('#father_na').checked); show($('#mother_box'), !$('#mother_na').checked); show($('#prevBox'), radio('p_on') === 'Yes'); show($('#sibWrap'), radio('a_only') === 'No'); show($('#healthBox'), radio('a_health') === 'Yes'); };
   $$('input[type=radio]').forEach((r) => r.addEventListener('change', togg)); togg();
   $$('input[name=a_camp]').forEach((r) => r.addEventListener('change', fillGrades)); fillGrades();
   const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
@@ -1031,20 +1036,30 @@ async function viewApplication(k) {
     return {
       campus: radio('a_camp'), grade: v('a_grade'),
       childName: v('c_name'), dob: v('c_dob'), gender: g === 'Boy' ? 'Male' : g === 'Girl' ? 'Female' : g, nationality: v('c_nat'), state: v('c_state'), religion: v('c_rel'), community: v('c_comm'), caste: v('c_caste'), motherTongue: v('c_mt'), blood: v('c_blood'), aadhaar4: v('c_aad').replace(/\D/g, '').slice(-4), emis: v('c_emis'),
-      father: { name: v('father_name'), mobile: mobile10(v('father_mob')), qualification: v('father_qual'), occupation: v('father_occ'), income: v('father_inc'), office: v('father_off') },
-      mother: { name: v('mother_name'), mobile: mobile10(v('mother_mob')), qualification: v('mother_qual'), occupation: v('mother_occ'), income: v('mother_inc'), office: v('mother_off') },
+      father: { na: $('#father_na').checked, name: v('father_name'), mobile: mobile10(v('father_mob')), qualification: v('father_qual'), occupation: v('father_occ'), income: v('father_inc'), office: v('father_off') },
+      mother: { na: $('#mother_na').checked, name: v('mother_name'), mobile: mobile10(v('mother_mob')), qualification: v('mother_qual'), occupation: v('mother_occ'), income: v('mother_inc'), office: v('mother_off') },
       address: v('h_addr'), email: v('h_mail'), livesWith: radio('h_live'),
       prevAttending: radio('p_on'), prevSchool: prev ? v('p_name') : '', prevBoard: prev ? radio('p_board') : '', prevClass: prev ? v('p_cls') : '', prevLeft: prev ? v('p_left') : '',
       reason: v('a_reason'), lang2: v('a_l2'), lang3: v('a_l3'), onlyChild: radio('a_only'), siblings: radio('a_only') === 'No' ? v('a_sib') : '',
       healthIssue: radio('a_health'), disability: health ? v('a_dis') || 'None' : 'None', illness: health ? v('a_ill') || 'None' : 'None', declared: $('#decl').checked
     };
   };
-  const missing = (i, app) => {
-    const need = [];
-    if (i === 0) { if (!app.campus) need.push('campus'); if (!app.grade) need.push('class applying for'); if (!app.childName) need.push("child's name"); if (!app.dob) need.push('date of birth'); if (!app.gender) need.push('boy or girl'); }
-    if (i === 1 && !app.father.name && !app.mother.name) need.push("at least one parent's name");
-    if (i === 2) { if (!app.address) need.push('residential address'); if (app.prevAttending === 'Yes' && !app.prevSchool) need.push('school name'); }
-    if (i === 4 && uploadOn()) {
+  // Required fields: every visible field marked data-req (or radio group marked data-reqr) in that step must be filled
+  const missing = (i, app, mark = false) => {
+    const need = [], step = $(`.step[data-s="${i}"]`);
+    const visible = (el) => { for (let e = el; e && e !== step; e = e.parentElement) if (e.style.display === 'none') return false; return true; };
+    const nameOf = (el) => ((step.querySelector(`label[for="${el.id}"]`) || {}).textContent || el.id).replace('*', '').trim();
+    const bad = (el, txt) => { need.push(txt); if (mark) el.classList.add('miss'); };
+    step.querySelectorAll('.miss').forEach((el) => el.classList.remove('miss'));
+    step.querySelectorAll('[data-req]').forEach((el) => { if (visible(el) && !String(el.value || '').trim()) bad(el, nameOf(el)); });
+    step.querySelectorAll('[data-reqr]').forEach((el) => { if (visible(el) && !radio(el.dataset.reqr)) bad(el, el.dataset.name); });
+    if (i === 1 && app.aadhaar4 && app.aadhaar4.length !== 4) bad($('#c_aad'), 'Aadhaar last 4 digits (4 numbers)');
+    if (i === 2) {
+      if (app.father.na && app.mother.na) need.push("at least one parent's details");
+      ['father', 'mother'].forEach((w) => { const raw = v(`${w}_mob`); if (!app[w].na && raw && raw.replace(/\D/g, '').length < 10) bad($(`#${w}_mob`), `${w === 'father' ? "father's" : "mother's"} mobile (10 digits)`); });
+    }
+    if (i === 3 && app.address && app.address.length < 15) bad($('#h_addr'), 'full residential address with PIN code');
+    if (i === 5 && uploadOn()) {
       DOC_LIST.filter((d) => d.req && !docs[d.k]).forEach((d) => need.push(d.l));
       if (!docs.fatherAadhaar && !docs.motherAadhaar) need.push("father's or mother's Aadhaar card");
     }
@@ -1079,11 +1094,11 @@ async function viewApplication(k) {
   };
   $('#prev').onclick = () => (step ? go(step - 1) : viewAppIntro(k));
   $('#next').onclick = () => busy($('#next'), async () => {
-    const app = collect(), need = missing(step, app);
-    if (need.length) return ($('#err').textContent = 'Please fill in: ' + need.join(', ') + '.');
+    const app = collect(), need = missing(step, app, true);
+    if (need.length) { const f = $('.step .miss'); if (f) f.scrollIntoView({ block: 'center' }); return ($('#err').textContent = 'Please fill in: ' + need.join(', ') + '.'); }
     try {
       if (step < APP_STEPS.length - 1) { clearTimeout(timer); write(app, false).then(() => mark(' · Saved ✓')).catch(() => {}); return go(step + 1); }
-      for (let i = 0; i < APP_STEPS.length - 1; i++) { const n = missing(i, app); if (n.length) { go(i); return ($('#err').textContent = 'Please fill in: ' + n.join(', ') + '.'); } }
+      for (let i = 0; i < APP_STEPS.length - 1; i++) { const n = missing(i, app); if (n.length) { go(i); missing(i, app, true); return ($('#err').textContent = 'Please fill in: ' + n.join(', ') + '.'); } }
       if (!app.declared) return ($('#err').textContent = 'Please tick the declaration to submit.');
       clearTimeout(timer);
       if (payOn(app.campus)) { await write(app, false); return viewAppPay(k, app); }
