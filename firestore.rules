@@ -5,14 +5,22 @@ service cloud.firestore {
     function hasProfile() { return signedIn() && exists(/databases/$(db)/documents/users/$(request.auth.uid)); }
     function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
     function isAdmin() { return hasProfile() && me().role == 'admin'; }
-    function isStaff() { return hasProfile() && me().role in ['admin', 'teacher']; }
+    function isStaff() { return hasProfile() && me().role in ['admin', 'office', 'accounts', 'hr', 'teacher']; }
+    function hasRole(r) { return hasProfile() && me().role == r; }
+    // Admin office (Admin Managers, Asst. Admin): admissions and students of their own campus
+    function campusOk(c) { return me().get('campus', 'BOTH') in ['BOTH', c]; }
+    function canAdm(c) { return isAdmin() || (hasRole('office') && campusOk(c)); }
+    function isOfficeAny() { return isAdmin() || hasRole('office'); }
+    function isMoney() { return isAdmin() || hasRole('office') || hasRole('accounts'); }
     function myMobile() { return request.auth.token.email.split('@')[0]; }
     function myFamily() { return hasProfile() ? me().get('familyId', '') : ''; }
     function inviteOk(tok) {
       let inv = get(/databases/$(db)/documents/invites/$(tok)).data;
       return inv.used == false && inv.mobile == myMobile()
         && request.resource.data.role == inv.role
-        && request.resource.data.get('familyId', '') == inv.get('familyId', '');
+        && request.resource.data.get('familyId', '') == inv.get('familyId', '')
+        && request.resource.data.get('campus', '') == inv.get('campus', '')
+        && request.resource.data.get('staffRole', '') == inv.get('staffRole', '');
     }
 
     // The daily backup (Apps Script) has its own login that can only READ, never change anything
@@ -28,20 +36,31 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
-      allow list: if isAdmin();
+      allow list: if isAdmin() || hasRole('office') || hasRole('hr');
       allow create: if signedIn() && request.auth.uid == uid && request.resource.data.mobile == myMobile() && (
         (request.resource.data.role == 'admin'
           && !exists(/databases/$(db)/documents/config/setup)
           && existsAfter(/databases/$(db)/documents/config/setup))
         || (request.resource.data.get('invite', '') != '' && inviteOk(request.resource.data.invite))
       );
-      allow update: if isAdmin();
+      allow update: if isAdmin()
+        // the office links a parent's children to an existing login
+        || (hasRole('office') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['familyId']) && resource.data.get('familyId', '') == '');
+    }
+
+    // Staff list (from the Employee Master). HR can add people and give Teacher access only.
+    match /staff/{id} {
+      allow read: if isAdmin() || hasRole('hr') || hasRole('office');
+      allow write: if isAdmin() || (hasRole('hr') && request.resource.data.access in ['teacher', 'none']
+        && (resource == null || resource.data.get('access', 'none') in ['teacher', 'none']));
     }
 
     // Login links (random 32-character token = the secret)
     match /invites/{tok} {
       allow get: if true;
-      allow list, create, delete: if isAdmin();
+      allow list, delete: if isAdmin();
+      allow create: if isAdmin() || (hasRole('office') && request.resource.data.role == 'parent')
+        || (hasRole('hr') && request.resource.data.role == 'teacher');
       allow update: if isAdmin() || (signedIn() && resource.data.used == false && resource.data.mobile == myMobile()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'usedAt'])
         && request.resource.data.used == true);
@@ -51,32 +70,37 @@ service cloud.firestore {
       || (id in ['names', 'admission'] && !exists(/databases/$(db)/documents/config/setup)
           && existsAfter(/databases/$(db)/documents/config/setup)); }
     match /counters/{id} {
-      allow read, write: if isAdmin();
+      allow read, write: if isMoney();
       // application serial numbers can also be given by the Apps Script server login after an online payment
       allow read, write: if isBackup() && id.matches('app-.*');
     }
     // How many families booked each Interaction Slot (parents can only add or remove one)
     match /slotCounts/{id} {
       allow read: if signedIn();
-      allow create: if isAdmin() || (signedIn() && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == 1);
-      allow update: if isAdmin() || (signedIn() && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n >= 0
+      allow create: if isOfficeAny() || (signedIn() && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == 1);
+      allow update: if isOfficeAny() || (signedIn() && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n >= 0
         && (request.resource.data.n - resource.data.n == 1 || request.resource.data.n - resource.data.n == -1));
     }
 
     // Every admission number ever used (old and new) – guarantees no duplicates
     match /admissionNos/{no} {
-      allow read: if isAdmin();
-      allow create: if isAdmin();
-      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['withdrawn']);
+      allow read: if isOfficeAny();
+      allow create: if isOfficeAny();
+      allow update: if isOfficeAny() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['withdrawn']);
     }
 
     match /families/{fid} {
       allow read: if isStaff() || myFamily() == fid;
-      allow write: if isAdmin();
+      allow write: if isOfficeAny();
     }
     match /students/{sid} {
       allow read: if isStaff() || (signedIn() && myFamily() == resource.data.familyId);
-      allow create, delete: if isAdmin();
+      allow create: if canAdm(request.resource.data.campus);
+      allow delete: if isAdmin();
+      allow update: if canAdm(resource.data.campus) && canAdm(request.resource.data.campus);
+      // Accounts record fee payments only
+      allow update: if hasRole('accounts') && request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['appFee', 'advanceFee', 'payments', 'history', 'status', 'appSlNo', 'updated', 'appSubmitted', 'appSubmittedAt']);
       // Parents may: fill in the application (until documents are verified), report a UPI payment, and book their Interaction Slot
       // The Apps Script server login records online (Cashfree) payments, after checking them with Cashfree
       allow update: if isBackup() && request.resource.data.diff(resource.data).affectedKeys()
@@ -106,7 +130,8 @@ service cloud.firestore {
         && request.resource.data.mobile is string && request.resource.data.mobile.size() == 10
         && request.resource.data.parentName is string && request.resource.data.parentName.size() > 0 && request.resource.data.parentName.size() <= 80
         && request.resource.data.children is list && request.resource.data.children.size() >= 1 && request.resource.data.children.size() <= 5;
-      allow read, update, delete: if isAdmin();
+      allow read, update: if isOfficeAny();
+      allow delete: if isAdmin();
     }
   }
 }

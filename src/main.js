@@ -23,7 +23,35 @@ export const CAMPUSES = {
   STAR: 'Star Campus, Villivakkam'
 };
 const GRADES = ['Pre-KG', 'LKG', 'UKG', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9'];
-const GRADES_FOR = { SMART: GRADES, STAR: GRADES.slice(0, 8) }; // Star Campus: Pre-KG to Grade 5
+// Classes and sections that run (Settings → Classes). 2027-28: Star LKG–Grade 5, Smart Pre-KG–Grade 9.
+const DEFAULT_CLASSES = {
+  STAR: GRADES.slice(1, 8).map((g) => ({ g, s: ['A'], cap: 30 })),
+  SMART: GRADES.map((g) => ({ g, s: g === 'Grade 9' ? ['A', 'B'] : ['A'], cap: 30 })),
+};
+const classList = (c) => (S.classes && S.classes[c]) || DEFAULT_CLASSES[c] || [];
+const gradesFor = (c) => classList(c).map((x) => x.g);
+const sectionsFor = (c, g) => (classList(c).find((x) => x.g === g) || { s: ['A'] }).s;
+const GRADES_FOR = new Proxy({}, { get: (_, c) => gradesFor(c) });
+// Who can do what. admin = Management (everything) · office = Admin office (admissions & students of their campus)
+// accounts = fees · hr = staff list · teacher = class lists
+const ROLE_LABEL = { admin: 'Management (everything)', office: 'Admin office (admissions & students)', accounts: 'Accounts (fees)', hr: 'HR (staff)', teacher: 'Teacher (class lists)', none: 'No login' };
+const ROLE_SHORT = { admin: 'Management', office: 'Admin office', accounts: 'Accounts', hr: 'HR', teacher: 'Teacher', none: 'No login' };
+const STAFF_ROLES = ['admin', 'office', 'accounts', 'hr', 'teacher'];
+const myRole = () => S.profile?.role || '';
+const myCampus = () => (myRole() === 'admin' ? 'BOTH' : S.profile?.campus || 'BOTH');
+const campusOk = (c) => myCampus() === 'BOTH' || myCampus() === c;
+const canAdm = (c) => myRole() === 'admin' || (myRole() === 'office' && campusOk(c));
+function accessFor(desig) {
+  const d = String(desig || '').toUpperCase();
+  if (/PRINCIPAL|CORRESPONDENT|DIRECTOR/.test(d)) return 'admin';
+  if (/\bHR\b/.test(d)) return 'hr';
+  if (/ADMIN MANAGER|ASST\.? ?ADMIN|ADMIN INCHARGE/.test(d)) return 'office';
+  if (/ACCOUNT/.test(d)) return 'accounts';
+  if (/TEACHER|USTAD|COORDINATOR|HEAD OF DEPARTMENT|\bHOD\b|\bPET\b/.test(d)) return 'teacher';
+  return 'none';
+}
+const campusCode = (v) => (/both/i.test(v || '') ? 'BOTH' : /smart|madhav/i.test(v || '') ? 'SMART' : /star|villi/i.test(v || '') ? 'STAR' : 'BOTH');
+const campusName = (c) => (c === 'BOTH' ? 'Both' : c === 'SMART' ? 'Smart' : 'Star');
 const SOURCES = ['Facebook / Instagram ad', 'YouTube', 'Google search', 'School website', 'Friend or parent referral', 'Poster / hoarding', 'Newspaper', 'Walked past the school', 'Other'];
 const STATUS = ['Enquiry', 'Application submitted', 'Slot booked', 'Documents verified', 'Interaction done', 'Parents Meeting done', 'Admission Offered', 'Enrolment Confirmed'];
 const DEFAULT_NAMES = {
@@ -129,6 +157,8 @@ async function loadSettings() {
     if (ap.exists()) S.app = ap.data();
     const sl = await getDoc(doc(db, 'settings', 'slots'));
     if (sl.exists()) S.slots = sl.data();
+    const cl = await getDoc(doc(db, 'settings', 'classes'));
+    if (cl.exists()) S.classes = cl.data();
   } catch (e) { /* defaults are fine */ }
 }
 
@@ -158,11 +188,11 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 // Staff who are also parents use one login and switch between views.
-const isStaffRole = () => ['admin', 'teacher'].includes(S.profile?.role);
+const isStaffRole = () => STAFF_ROLES.includes(S.profile?.role);
 const canSwitch = () => isStaffRole() && !!S.profile?.familyId;
 function route() {
   const mode = sessionStorage.getItem('egs_mode');
-  if (isStaffRole() && !(canSwitch() && mode === 'parent')) return S.profile.role === 'admin' ? viewAdmin() : viewTeacher();
+  if (isStaffRole() && !(canSwitch() && mode === 'parent')) return S.profile.role === 'teacher' ? viewTeacher() : viewAdmin();
   return viewParent();
 }
 function switchTo(mode) { sessionStorage.setItem('egs_mode', mode); route(); }
@@ -238,6 +268,8 @@ async function viewInvite(tok) {
       const prof = { mobile: m, name: inv.name || '', role: inv.role, invite: tok, created: serverTimestamp() };
       if (inv.familyId) prof.familyId = inv.familyId;
       if (inv.staffRole) prof.staffRole = inv.staffRole;
+      if (inv.campus) prof.campus = inv.campus;
+      if (inv.staffId) prof.staffId = inv.staffId;
       b.set(doc(db, 'users', cred.user.uid), prof);
       b.update(doc(db, 'invites', tok), { used: true, usedAt: serverTimestamp() });
       await b.commit();
@@ -329,38 +361,128 @@ async function viewParent() {
 // ---------- teacher ----------
 function viewTeacher() {
   document.body.dataset.view = 'staff';
-  render(`<div class="wrap">${topBar(`Hello, ${(S.profile.name || '').split(' ')[0]}`, 'Elite Global School · Teacher', 'My children')}<div class="body">
-    <div class="card"><h2>Coming next</h2><p class="muted">Marking attendance, posting homework and your timetable will appear here in the next version.</p></div></div></div>`);
+  render(`<div class="wrap">${topBar(`Hello, ${(S.profile.name || '').split(' ')[0]}`, `Elite Global School · ${esc(S.profile.staffRole || 'Teacher')}`, 'My children')}<div class="body">
+    <div class="card"><h2>Class lists</h2><div class="row"><select id="tc" style="width:auto">${(myCampus() === 'BOTH' ? ['STAR', 'SMART'] : [myCampus()]).map((c) => `<option value="${c}">${campusName(c)} Campus</option>`).join('')}</select><select id="tg" style="width:auto"></select><select id="ts" style="width:auto"></select></div>
+    <div id="tl" style="margin-top:12px" class="muted">Loading…</div></div>
+    <div class="card"><h2>Coming next</h2><p class="muted" style="margin:0">Marking attendance, posting homework and your timetable will appear here in the next version.</p></div></div></div>`);
   bindOut();
+  let all = [];
+  const fillG = () => { $('#tg').innerHTML = gradesFor($('#tc').value).map((g) => `<option>${g}</option>`).join(''); fillS(); };
+  const fillS = () => { $('#ts').innerHTML = '<option value="">All sections</option>' + sectionsFor($('#tc').value, $('#tg').value).map((x) => `<option>${x}</option>`).join(''); draw(); };
+  const draw = () => {
+    const rows = all.filter((x) => x.campus === $('#tc').value && x.grade === $('#tg').value && (!$('#ts').value || x.section === $('#ts').value)).sort((a, b) => a.name.localeCompare(b.name));
+    $('#tl').innerHTML = rows.length ? `<div class="scroll"><table><tr><th>#</th><th>Name</th><th>Section</th><th>Admission No.</th></tr>${rows.map((x, n) => `<tr><td>${n + 1}</td><td>${esc(x.name)}</td><td>${esc(x.section || '–')}</td><td>${esc(x.admissionNo || '')}</td></tr>`).join('')}</table></div>` : '<span class="muted">No students in this class yet.</span>';
+  };
+  $('#tc').onchange = fillG; $('#tg').onchange = fillS; $('#ts').onchange = draw;
+  getDocs(query(collection(db, 'students'), where('status', '==', 'Enrolment Confirmed'))).then((snap) => { all = snap.docs.map((d) => ({ id: d.id, ...d.data() })); fillG(); }).catch((e) => { $('#tl').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; });
 }
 
 // ---------- admin ----------
-const ADMIN_TABS = [['enq', 'New enquiries'], ['students', 'Students'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
+const ALL_TABS = [['enq', 'New enquiries'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['enq', 'students', 'classes', 'add', 'old'], accounts: ['students', 'classes'], hr: ['staff'] };
+const tabsFor = () => ALL_TABS.filter((t) => (TABS_FOR[myRole()] || []).includes(t[0]));
 function viewAdmin() {
   document.body.dataset.view = 'staff';
-  render(`<div class="wrap">${topBar('Admin', `Elite Global School · ${S.profile.staffRole || 'Administrator'}`, 'My children')}
-    <div class="tabs"><div class="in">${ADMIN_TABS.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+  const tabs = tabsFor();
+  if (!tabs.some((t) => t[0] === S.tab)) S.tab = tabs[0][0];
+  const title = { admin: 'Admin', office: 'Admin office', accounts: 'Accounts', hr: 'HR' }[myRole()] || 'Staff';
+  render(`<div class="wrap">${topBar(title, `Elite Global School · ${S.profile.staffRole || ROLE_LABEL[myRole()] || ''}${myRole() !== 'admin' && S.profile.campus && S.profile.campus !== 'BOTH' ? ' · ' + campusName(S.profile.campus) + ' Campus' : ''}`, 'My children')}
+    <div class="tabs"><div class="in">${tabs.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <div class="body" id="pane"></div></div>`, true);
   bindOut();
   $$('.tabs button').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); }));
-  ({ enq: paneEnquiries, students: paneStudents, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ enq: paneEnquiries, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
+const STATUS_GROUPS = [['', 'All'], ['current', 'Studying (confirmed)'], ['progress', 'Admission in progress'], ['enquiry', 'Enquiry only'], ['closed', 'Not admitted / withdrawn']];
+function statusGroup(st) {
+  st = st || 'Enquiry';
+  if (st === 'Enrolment Confirmed') return 'current';
+  if (st === 'Enquiry') return 'enquiry';
+  if (['Admission could not be offered', 'Withdrawn'].includes(st)) return 'closed';
+  return 'progress';
+}
+async function loadStudents() {
+  const c = myCampus();
+  const q = c === 'BOTH' ? query(collection(db, 'students'), limit(5000)) : query(collection(db, 'students'), where('campus', '==', c), limit(5000));
+  return (await getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+function downloadCsv(name, rows) {
+  const csv = rows.map((r) => r.map((v) => { v = String(v ?? ''); return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
 async function paneStudents() {
   const pane = $('#pane');
-  pane.innerHTML = `<div class="card"><div class="row"><input id="q" class="grow" placeholder="Search name, mobile or admission no."><select id="fc" style="width:auto"><option value="">Both campuses</option>${Object.entries(CAMPUSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div><div class="card"><div class="list" id="list"><div class="muted">Loading…</div></div></div>`;
+  const camps = myCampus() === 'BOTH' ? Object.entries(CAMPUSES) : [[myCampus(), CAMPUSES[myCampus()]]];
+  pane.innerHTML = `<div class="card"><div class="row"><input id="q" class="grow" style="min-width:260px" placeholder="Search name, mobile or number">
+    <select id="fc" style="width:auto">${camps.length > 1 ? '<option value="">Both campuses</option>' : ''}${camps.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+    <select id="fg" style="width:auto"><option value="">All classes</option>${GRADES.map((g) => `<option>${g}</option>`).join('')}</select>
+    <select id="fs" style="width:auto"><option value="">All sections</option><option value="-">No section yet</option>${['A', 'B', 'C', 'D'].map((x) => `<option>${x}</option>`).join('')}</select>
+    <select id="ft" style="width:auto">${STATUS_GROUPS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+    <div class="row" style="margin-top:10px;align-items:center"><div id="cnt" class="grow small muted"></div><button class="btn ghost small" id="dl">Download (Excel / CSV)</button></div></div>
+    <div class="card"><div class="scroll"><table class="stu" id="list"><tr><td class="muted">Loading…</td></tr></table></div></div>`;
   let all = [];
-  try {
-    const snap = await getDocs(query(collection(db, 'students'), orderBy('created', 'desc'), limit(1000)));
-    all = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  } catch (e) { $('#list').innerHTML = `<div class="err">${esc(niceError(e))}</div>`; return; }
+  try { all = await loadStudents(); } catch (e) { $('#list').innerHTML = `<tr><td class="err">${esc(niceError(e))}</td></tr>`; return; }
+  all.sort((a, b) => (a.campus || '').localeCompare(b.campus || '') || GRADES.indexOf(a.grade) - GRADES.indexOf(b.grade) || (a.section || 'Z').localeCompare(b.section || 'Z') || (a.name || '').localeCompare(b.name || ''));
+  let rows = [];
   const draw = () => {
-    const q = $('#q').value.trim().toLowerCase(), c = $('#fc').value;
-    const rows = all.filter((s) => (!c || s.campus === c) && (!q || [s.name, s.parentMobile, s.admissionNo, s.parentName].join(' ').toLowerCase().includes(q)));
-    $('#list').innerHTML = rows.length ? rows.map((s) => `<div class="item" data-id="${s.id}"><div class="grow"><b>${esc(s.name)}</b><div class="muted small">${esc(s.grade)} · ${s.campus === 'SMART' ? 'Smart' : 'Star'} · ${esc(s.parentName || '')} ${esc(s.parentMobile || '')}${s.admissionNo ? ` · <b>${esc(s.admissionNo)}</b>` : ''}</div></div>${statusPill(s)}</div>`).join('') : '<div class="muted">No students yet. Use "Add family" to add one.</div>';
-    $$('#list .item').forEach((el) => (el.onclick = () => studentDetail(all.find((x) => x.id === el.dataset.id))));
+    const q = $('#q').value.trim().toLowerCase(), c = $('#fc').value, g = $('#fg').value, sc = $('#fs').value, t = $('#ft').value;
+    rows = all.filter((s) => (!c || s.campus === c) && (!g || s.grade === g) && (!sc || (sc === '-' ? !s.section : s.section === sc)) && (!t || statusGroup(s.status) === t)
+      && (!q || [s.name, s.parentMobile, s.admissionNo, s.parentName, s.appSlNo].join(' ').toLowerCase().includes(q)));
+    const by = {}; rows.forEach((s) => { const k = statusGroup(s.status); by[k] = (by[k] || 0) + 1; });
+    $('#cnt').innerHTML = `<b>${rows.length}</b> shown · ${STATUS_GROUPS.slice(1).map(([k, l]) => `${l}: <b>${by[k] || 0}</b>`).join(' · ')}`;
+    $('#list').innerHTML = rows.length ? `<tr><th>Adm. No.</th><th>Name</th><th>Class</th><th>Campus</th><th>Born</th><th>Parent</th><th>Mobile</th><th>Status</th></tr>` + rows.map((s) => `<tr data-id="${s.id}"><td>${esc(s.admissionNo || s.appSlNo || '–')}</td><td><b>${esc(s.name)}</b></td><td>${esc(s.grade || '')}${s.section ? ' – ' + esc(s.section) : ''}</td><td>${campusName(s.campus)}</td><td>${esc(fmtDob(s.dob))}</td><td>${esc(s.parentName || '')}</td><td>${esc(s.parentMobile || '')}</td><td>${statusPill(s)}</td></tr>`).join('')
+      : '<tr><td class="muted">No students match. Change the filters, or use "Add family" / "Add existing student".</td></tr>';
+    $$('#list tr[data-id]').forEach((el) => (el.onclick = () => studentDetail(all.find((x) => x.id === el.dataset.id))));
   };
-  $('#q').oninput = draw; $('#fc').onchange = draw; draw();
+  ['#q', '#fc', '#fg', '#fs', '#ft'].forEach((k) => ($(k).oninput = $(k).onchange = draw));
+  $('#dl').onclick = () => downloadCsv(`EGS students ${new Date().toISOString().slice(0, 10)}.csv`, [['Admission No', 'Application SL No', 'Name', 'Class', 'Section', 'Campus', 'Date of birth', 'Gender', 'Parent', 'Mobile', 'Status'],
+    ...rows.map((s) => [s.admissionNo, s.appSlNo, s.name, s.grade, s.section, campusName(s.campus), fmtDob(s.dob), s.gender || s.application?.gender, s.parentName, s.parentMobile, s.status || 'Enquiry'])]);
+  draw();
+}
+
+// ---------- Classes & sections ----------
+async function paneClasses() {
+  const pane = $('#pane'), edit = myRole() === 'admin';
+  const cls = { STAR: JSON.parse(JSON.stringify(classList('STAR'))), SMART: JSON.parse(JSON.stringify(classList('SMART'))) };
+  pane.innerHTML = '<div class="card muted">Loading…</div>';
+  let all = [];
+  try { all = await loadStudents(); } catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
+  const draw = () => {
+    pane.innerHTML = ['STAR', 'SMART'].filter(campusOk).map((c) => {
+      let tot = 0, totCap = 0, totOff = 0;
+      const body = cls[c].map((k, ki) => {
+        const secs = k.s.map((x) => {
+          const n = all.filter((s) => s.campus === c && s.grade === k.g && s.section === x && statusGroup(s.status) === 'current').length;
+          tot += n; totCap += Number(k.cap) || 0;
+          return `<span class="sec ${n >= k.cap ? 'full' : ''}">${esc(x)} <b>${n}</b>/${esc(k.cap)}${edit && k.s.length > 1 && !n ? ` <a href="#" data-rm="${c}|${ki}|${esc(x)}" title="Remove section">×</a>` : ''}</span>`;
+        }).join(' ');
+        const noSec = all.filter((s) => s.campus === c && s.grade === k.g && !k.s.includes(s.section) && statusGroup(s.status) === 'current').length;
+        const off = all.filter((s) => s.campus === c && s.grade === k.g && ['Admission Offered', 'Parents Meeting done', 'Interaction done'].includes(s.status)).length;
+        totOff += off; tot += noSec;
+        const seats = k.s.length * (Number(k.cap) || 0);
+        return `<tr><td><b>${esc(k.g)}</b></td><td>${secs}${noSec ? ` <span class="sec warn">No section <b>${noSec}</b></span>` : ''}${edit ? ` <a href="#" class="addsec" data-add="${c}|${ki}">+ Section</a>` : ''}</td>
+          <td>${edit ? `<input class="capin" data-cap="${c}|${ki}" value="${esc(k.cap)}" inputmode="numeric">` : esc(k.cap)}</td><td>${off || ''}</td><td><b>${Math.max(0, seats - (all.filter((s) => s.campus === c && s.grade === k.g && statusGroup(s.status) === 'current').length) - off)}</b></td>
+          ${edit ? `<td><a href="#" data-del="${c}|${ki}" title="Stop this class">Remove</a></td>` : ''}</tr>`;
+      }).join('');
+      const missing = GRADES.filter((g) => !cls[c].some((k) => k.g === g));
+      return `<div class="card"><h2>${esc(CAMPUSES[c])} <span class="fsum" style="display:inline">${tot} studying · ${totOff} in progress · ${totCap} places</span></h2>
+        <div class="scroll"><table><tr><th>Class</th><th>Sections (studying / places)</th><th>Places per section</th><th>Offered, not confirmed</th><th>Seats left</th>${edit ? '<th></th>' : ''}</tr>${body}</table></div>
+        ${edit && missing.length ? `<div class="row" style="margin-top:10px"><select data-newg="${c}" style="width:auto">${missing.map((g) => `<option>${g}</option>`).join('')}</select><button class="btn ghost small" data-addg="${c}">+ Add class</button></div>` : ''}</div>`;
+    }).join('') + (edit ? `<div class="card"><button class="btn" id="savecl">Save classes & sections</button> <span class="small muted">Sections and places are used for admissions, class lists and seats left. Students already studying are counted under the class and section saved on their record.</span></div>` : '');
+    if (!edit) return;
+    $$('[data-add]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const [c, i] = a.dataset.add.split('|'); const k = cls[c][i]; k.s.push(String.fromCharCode(65 + k.s.length)); draw(); }));
+    $$('[data-rm]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const [c, i, x] = a.dataset.rm.split('|'); cls[c][i].s = cls[c][i].s.filter((y) => y !== x); draw(); }));
+    $$('[data-del]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const [c, i] = a.dataset.del.split('|'); if (confirm(`Stop ${cls[c][i].g} at ${CAMPUSES[c]}? Parents will no longer be able to apply for it.`)) { cls[c].splice(i, 1); draw(); } }));
+    $$('[data-cap]').forEach((inp) => (inp.onchange = () => { const [c, i] = inp.dataset.cap.split('|'); cls[c][i].cap = Number(inp.value.replace(/\D/g, '')) || 0; }));
+    $$('[data-addg]').forEach((b) => (b.onclick = () => { const c = b.dataset.addg, g = $(`[data-newg="${c}"]`).value; cls[c].push({ g, s: ['A'], cap: 30 }); cls[c].sort((x, y) => GRADES.indexOf(x.g) - GRADES.indexOf(y.g)); draw(); }));
+    $('#savecl').onclick = () => busy($('#savecl'), async () => {
+      try { await setDoc(doc(db, 'settings', 'classes'), cls); S.classes = cls; toast('Classes and sections saved.'); draw(); } catch (e) { toast(niceError(e)); }
+    });
+  };
+  draw();
 }
 
 async function studentDetail(s) {
@@ -372,6 +494,7 @@ async function studentDetail(s) {
   const st = s.status || 'Enquiry';
   pane.innerHTML = `<div><button class="btn ghost small" id="back">← All students</button></div>
   <div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(s.name)}</h2><div class="muted">${esc(s.grade)} · ${esc(CAMPUSES[s.campus])}${s.dob ? ` · Born ${esc(fmtDob(s.dob))}` : ''}</div></div>${statusPill(s)}</div>
+  ${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}
   <p style="margin:10px 0 0">Application SL. No.: <b>${esc(s.appSlNo || (s.appFee ? '–' : 'After ₹500 is paid'))}</b> · Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
   <div class="row" style="margin-top:12px" id="acts">
     ${['Admission Offered', 'Enrolment Confirmed'].includes(st) ? '<button class="btn ghost small" data-w="withdraw">Mark withdrawn</button>' : ''}
@@ -385,6 +508,13 @@ async function studentDetail(s) {
   <div class="card" data-fold><h2>History <span class="fsum">${(s.history || []).length} entries</span></h2><div class="scroll"><table><tr><th>Date</th><th>What happened</th><th>By</th></tr>${hist || '<tr><td colspan="3" class="muted">No history yet.</td></tr>'}</table></div></div>`;
   $('#back').onclick = () => paneStudents();
   foldCards(pane);
+  if ($('#savesec')) {
+    $('#eg').onchange = () => { $('#es').innerHTML = '<option value="">Not given</option>' + opt(sectionsFor(s.campus, $('#eg').value), ''); };
+    $('#savesec').onclick = () => busy($('#savesec'), async () => {
+      const g = $('#eg').value, x = $('#es').value;
+      try { await updateDoc(doc(db, 'students', s.id), { grade: g, section: x, updated: serverTimestamp(), history: arrayUnion(historyEntry(`Class set to ${g}${x ? ' – ' + x : ''}`)) }); Object.assign(s, { grade: g, section: x }); toast('Saved.'); } catch (e) { toast(niceError(e)); }
+    });
+  }
   bindAdminApp(s);
   $('#inv').onclick = () => busy($('#inv'), () => makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: fam.parentMobile || s.parentMobile, familyId: s.familyId }, $('#invout'), [s.name, ...sibs.map((x) => x.name)].join(' & ')));
   const reload = async () => { const fresh = await getDoc(doc(db, 'students', s.id)); studentDetail({ id: s.id, ...fresh.data() }); };
@@ -456,12 +586,14 @@ async function makeInvite(inv, out, children = '') {
     const u = existing.docs[0], cur = u.data(), change = {};
     if (inv.role === 'parent') change.familyId = inv.familyId;
     else {
-      if (cur.role === 'parent' || (cur.role === 'teacher' && inv.role === 'admin')) change.role = inv.role;
+      if (cur.role !== inv.role) change.role = inv.role;
       if (inv.staffRole) change.staffRole = inv.staffRole;
+      if (inv.campus) change.campus = inv.campus;
+      if (inv.staffId) change.staffId = inv.staffId;
       if (inv.name && !cur.name) change.name = inv.name;
     }
     await updateDoc(doc(db, 'users', u.id), change);
-    const both = (inv.role === 'parent' && ['admin', 'teacher'].includes(cur.role)) || (inv.role !== 'parent' && !!cur.familyId);
+    const both = (inv.role === 'parent' && STAFF_ROLES.includes(cur.role)) || (inv.role !== 'parent' && !!cur.familyId);
     const what = inv.role === 'parent' ? 'Their children are now linked to their existing login.' : 'Staff access added to their existing login.';
     out.innerHTML = `<div class="note" style="margin-top:10px"><b>${esc(cur.name || m)} already has a login.</b> ${what} They use the same mobile number and PIN${both ? ', and switch between Staff view and My children at the top' : ''}.</div>`;
     return;
@@ -470,7 +602,7 @@ async function makeInvite(inv, out, children = '') {
   await setDoc(doc(db, 'invites', tok), { ...inv, mobile: m, used: false, created: serverTimestamp(), by: S.profile.id });
   const link = appLink(`invite=${tok}`);
   if (inv.role === 'parent') notifyWA('invite', { invite: tok, children });
-  const msg = `Dear ${inv.name || 'Parent'},\n\nWelcome to the Elite Global School app. Please tap the link below to set your 4-digit PIN. Your mobile number is your login ID.\n\n${link}\n\nPlease do not share this link.\n\n— Elite Global School`;
+  const msg = `Dear ${inv.name || 'Parent'},\n\nWelcome to the Elite Global School app${inv.role !== 'parent' ? ` (${ROLE_LABEL[inv.role] || 'staff'} login)` : ''}. Please tap the link below to set your 4-digit PIN. Your mobile number is your login ID.\n\n${link}\n\nPlease do not share this link.\n\n— Elite Global School`;
   out.innerHTML = `<div class="note" style="margin-top:10px"><b>Login link ready.</b> Send it to ${esc(m)} only.<div class="row" style="margin-top:8px">
     <a class="btn small" target="_blank" rel="noopener" href="https://wa.me/91${m}?text=${encodeURIComponent(msg)}">Send on WhatsApp</a>
     <button class="btn ghost small" id="cp">Copy link</button></div></div>`;
@@ -547,19 +679,135 @@ function paneOldStudent() {
   });
 }
 
+// ---------- Staff: imported from the Employee Master; each person gets a login with the right access ----------
+function parseCsv(text) {
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(cur); cur = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+    else cur += ch;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  return rows.filter((r) => r.some((c) => String(c).trim()));
+}
+function loadScript(src) { return new Promise((ok, no) => { if ([...document.scripts].some((x) => x.src === src)) return ok(); const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = () => no(new Error('Could not load the Excel reader. Save the file as CSV and try again.')); document.head.appendChild(t); }); }
+// Reads a CSV or Excel file into a list of objects keyed by simplified header (e.g. "Employee Name" → "employeename")
+async function readTable(file, sheetHint) {
+  let rows;
+  if (/\.xlsx?$/i.test(file.name)) {
+    await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+    const wb = window.XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: false });
+    const name = wb.SheetNames.find((n) => sheetHint && n.toLowerCase() === sheetHint.toLowerCase()) || wb.SheetNames[0];
+    rows = window.XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: '' });
+  } else rows = parseCsv(await file.text());
+  const hi = rows.findIndex((r) => r.filter((c) => String(c).trim()).length >= 3);
+  const head = rows[hi].map((h) => String(h).toLowerCase().replace(/[^a-z0-9]/g, ''));
+  return rows.slice(hi + 1).map((r) => Object.fromEntries(head.map((h, k) => [h, String(r[k] ?? '').trim()])));
+}
+const pick = (o, ...keys) => { for (const k of keys) if (o[k]) return o[k]; return ''; };
 async function paneStaff() {
-  const pane = $('#pane');
-  pane.innerHTML = `<div class="card"><h2>Invite a staff member</h2><div class="grid2">
-    <div><label>Name</label><input id="sn"></div><div><label>WhatsApp number</label><input id="sm" type="tel" inputmode="numeric" maxlength="14"></div>
-    <div><label>Login type</label><select id="sr"><option value="teacher">Teacher</option><option value="admin">Admin (sees everything)</option></select></div>
-    <div><label>Job title</label><input id="st" placeholder="e.g. Coordinator, Class teacher III-B"></div></div>
-    <button class="btn" id="go" style="margin-top:14px">Create login link</button><div id="out"></div></div>
-    <div class="card"><h2>People with a login</h2><div class="scroll"><table id="people"><tr><td class="muted">Loading…</td></tr></table></div></div>`;
-  $('#go').onclick = () => busy($('#go'), () => makeInvite({ role: $('#sr').value, staffRole: $('#st').value.trim(), name: $('#sn').value.trim(), mobile: $('#sm').value }, $('#out')).catch((e) => toast(niceError(e))));
-  try {
-    const snap = await getDocs(query(collection(db, 'users'), where('role', 'in', ['admin', 'teacher'])));
-    $('#people').innerHTML = `<tr><th>Name</th><th>Mobile</th><th>Login</th><th>Job</th></tr>` + snap.docs.map((d) => { const u = d.data(); return `<tr><td>${esc(u.name)}</td><td>${esc(u.mobile)}</td><td>${esc(u.role)}</td><td>${esc(u.staffRole || '')}</td></tr>`; }).join('');
-  } catch (e) { $('#people').innerHTML = `<tr><td class="err">${esc(niceError(e))}</td></tr>`; }
+  const pane = $('#pane'), isMgmt = myRole() === 'admin';
+  const grant = isMgmt ? Object.keys(ROLE_LABEL) : ['teacher', 'none'];
+  pane.innerHTML = `<div class="card" data-fold><h2>Import staff from the Employee Master <span class="fsum">Excel or CSV</span></h2>
+      <p class="muted small" style="margin:0">Choose the <b>Employee Master</b> file (Excel or CSV). Only names, designation, campus, mobile and email are read – never salary or bank details. Importing again updates the list and keeps the access you already set.</p>
+      <input type="file" id="sf" accept=".csv,.xlsx,.xls" style="margin-top:10px"><div id="sprev"></div></div>
+    <div class="card"><h2>Staff</h2><div class="row"><input id="sq" class="grow" placeholder="Search name, ID, designation or mobile">
+      <select id="sc" style="width:auto"><option value="">All campuses</option><option value="STAR">Star</option><option value="SMART">Smart</option><option value="BOTH">Both</option></select>
+      <select id="sa" style="width:auto"><option value="">All access</option>${Object.entries(ROLE_LABEL).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+      <select id="sl" style="width:auto"><option value="">Login: all</option><option value="no">No login yet</option><option value="yes">Has login</option></select></div>
+      <div class="row" style="margin-top:10px;align-items:center"><div id="scnt" class="grow small muted"></div><button class="btn small" id="bulk">Create login links for the ones shown without a login</button></div>
+      <div id="bout"></div>
+      <div class="scroll" style="margin-top:10px"><table id="stbl"><tr><td class="muted">Loading…</td></tr></table></div></div>
+    <div class="card" data-fold><h2>Add one person by hand <span class="fsum">not in the Employee Master</span></h2><div class="grid2">
+      <div><label>Name</label><input id="mn"></div><div><label>WhatsApp number</label><input id="mm" type="tel" inputmode="numeric" maxlength="14"></div>
+      <div><label>Access</label><select id="mr">${grant.filter((k) => k !== 'none').map((k) => `<option value="${k}">${ROLE_LABEL[k]}</option>`).join('')}</select></div>
+      <div><label>Campus</label><select id="mc"><option value="STAR">Star</option><option value="SMART">Smart</option><option value="BOTH">Both</option></select></div>
+      <div><label>Job title</label><input id="mt" placeholder="e.g. Coordinator"></div></div>
+      <button class="btn" id="go" style="margin-top:14px">Create login link</button><div id="out"></div></div>`;
+  foldCards(pane);
+  $('#go').onclick = () => busy($('#go'), () => makeInvite({ role: $('#mr').value, staffRole: $('#mt').value.trim(), name: $('#mn').value.trim(), mobile: $('#mm').value, campus: $('#mc').value }, $('#out')).catch((e) => toast(niceError(e))));
+  let staff = [], users = {};
+  const load = async () => {
+    staff = (await getDocs(collection(db, 'staff'))).docs.map((d) => ({ id: d.id, ...d.data() }));
+    users = {};
+    (await getDocs(query(collection(db, 'users'), where('role', 'in', STAFF_ROLES)))).docs.forEach((d) => { const u = d.data(); users[u.mobile] = u; });
+    staff.sort((a, b) => (a.active === false) - (b.active === false) || (a.campus || '').localeCompare(b.campus || '') || (a.name || '').localeCompare(b.name || ''));
+  };
+  let shown = [];
+  const draw = () => {
+    const q = $('#sq').value.trim().toLowerCase(), c = $('#sc').value, a = $('#sa').value, l = $('#sl').value;
+    shown = staff.filter((x) => x.active !== false && (!c || x.campus === c) && (!a || (x.access || 'none') === a) && (!l || (l === 'yes') === !!users[x.mobile])
+      && (!q || [x.name, x.empId, x.designation, x.mobile].join(' ').toLowerCase().includes(q)));
+    const withLogin = staff.filter((x) => users[x.mobile]).length;
+    $('#scnt').innerHTML = `<b>${shown.length}</b> shown · ${staff.filter((x) => x.active !== false).length} active staff · <b>${withLogin}</b> have a login`;
+    $('#stbl').innerHTML = shown.length ? `<tr><th>ID</th><th>Name</th><th>Designation</th><th>Campus</th><th>Mobile</th><th>Access</th><th>Login</th></tr>` + shown.map((x) => {
+      const u = users[x.mobile], acc = x.access || 'none', canSet = grant.includes(acc);
+      return `<tr><td>${esc(x.empId || '')}</td><td><b>${esc(x.name)}</b></td><td class="small">${esc(x.designation || '')}</td><td>${campusName(x.campus)}</td><td>${x.mobile ? esc(x.mobile) : '<span class="err" style="margin:0">missing</span>'}</td>
+        <td>${canSet ? `<select data-acc="${esc(x.id)}" style="width:auto;min-height:34px;padding:4px 8px">${grant.map((k) => `<option value="${k}" ${k === acc ? 'selected' : ''}>${ROLE_SHORT[k]}</option>`).join('')}</select>` : esc(ROLE_SHORT[acc])}</td>
+        <td>${u ? `<span class="pill g">Has login${u.role !== acc && acc !== 'none' ? ' · update' : ''}</span>` : ''}${acc !== 'none' && x.mobile && (!u || u.role !== acc) ? ` <button class="btn ghost small" data-inv="${esc(x.id)}">${u ? 'Update access' : 'Create link'}</button>` : ''}<div data-o="${esc(x.id)}"></div></td></tr>`;
+    }).join('') : '<tr><td class="muted">No staff yet. Import the Employee Master above.</td></tr>';
+    $$('[data-acc]').forEach((el) => (el.onchange = async () => {
+      const x = staff.find((y) => y.id === el.dataset.acc);
+      try { await updateDoc(doc(db, 'staff', x.id), { access: el.value, updated: serverTimestamp() }); x.access = el.value; toast(`${x.name}: ${ROLE_LABEL[el.value]}`); draw(); } catch (e) { toast(niceError(e)); }
+    }));
+    $$('[data-inv]').forEach((b) => (b.onclick = () => busy(b, () => invStaff(staff.find((y) => y.id === b.dataset.inv), $(`[data-o="${b.dataset.inv}"]`)))));
+  };
+  const invStaff = async (x, out) => {
+    try { await makeInvite({ role: x.access, staffRole: x.designation || '', name: x.name, mobile: x.mobile, campus: x.campus || 'BOTH', staffId: x.empId || x.id }, out); }
+    catch (e) { out.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; }
+  };
+  $('#bulk').onclick = () => busy($('#bulk'), async () => {
+    const todo = shown.filter((x) => (x.access || 'none') !== 'none' && x.mobile && !users[x.mobile]);
+    if (!todo.length) return toast('Everyone shown already has a login, or has "No login".');
+    if (!confirm(`Create login links for ${todo.length} people? You then send each link on WhatsApp with one tap.`)) return;
+    $('#bout').innerHTML = `<div class="note" style="margin-top:10px"><b>Login links</b> – tap "Send on WhatsApp" for each person.<div id="blist"></div></div>`;
+    for (const x of todo) {
+      const d = document.createElement('div'); d.className = 'bitem';
+      d.innerHTML = `<b>${esc(x.name)}</b> · ${esc(ROLE_LABEL[x.access])} · ${esc(x.mobile)}<div></div>`;
+      $('#blist').appendChild(d);
+      await invStaff(x, d.lastElementChild);
+    }
+  });
+  ['#sq', '#sc', '#sa', '#sl'].forEach((k) => ($(k).oninput = $(k).onchange = draw));
+  $('#sf').onchange = async () => {
+    const f = $('#sf').files[0]; if (!f) return;
+    $('#sprev').innerHTML = '<p class="muted">Reading…</p>';
+    try {
+      const rows = (await readTable(f, 'Employee Master')).map((o) => ({
+        empId: pick(o, 'employeeid', 'empid', 'id'), name: pick(o, 'employeename', 'name'), designation: pick(o, 'designation', 'jobtitle'),
+        campus: campusCode(pick(o, 'campus')), department: pick(o, 'department'), mobile: mobile10(pick(o, 'mobilenumber', 'mobile', 'phone')),
+        email: pick(o, 'officialemail', 'email'), active: !/inactive|left|no/i.test(pick(o, 'activestatus', 'active') || 'Active'), accessFile: pick(o, 'access'),
+      })).filter((r) => r.name);
+      if (!rows.length) throw new Error('No staff rows found. The first row must have headings like "Employee Name", "Designation", "Campus", "Mobile Number".');
+      const bad = rows.filter((r) => r.active && r.mobile.length !== 10);
+      const dup = Object.entries(rows.filter((r) => r.active && r.mobile).reduce((m, r) => ((m[r.mobile] = (m[r.mobile] || 0) + 1), m), {})).filter(([, n]) => n > 1).map(([m]) => m);
+      const acc = {}; rows.filter((r) => r.active).forEach((r) => { const a = r.accessFile || accessFor(r.designation); acc[a] = (acc[a] || 0) + 1; });
+      $('#sprev').innerHTML = `<div class="note" style="margin-top:10px"><b>${rows.length} people found</b> (${rows.filter((r) => r.active).length} active).<br>Suggested access: ${Object.entries(acc).map(([k, n]) => `${ROLE_LABEL[k] || k}: <b>${n}</b>`).join(' · ')}
+        ${bad.length ? `<br><span class="err" style="margin:0">No valid mobile (${bad.length}): ${bad.map((r) => esc(r.name)).join(', ')} – fix in the Employee Master; they can't get a login until then.</span>` : ''}
+        ${dup.length ? `<br><span class="err" style="margin:0">Same mobile for more than one person: ${dup.join(', ')}</span>` : ''}
+        <div style="margin-top:10px"><button class="btn small" id="simp">Import ${rows.length} people</button></div></div>`;
+      $('#simp').onclick = () => busy($('#simp'), async () => {
+        const have = Object.fromEntries(staff.map((x) => [x.id, x]));
+        for (let k = 0; k < rows.length; k += 400) {
+          const b = writeBatch(db);
+          rows.slice(k, k + 400).forEach((r) => {
+            const id = (r.empId || r.mobile || r.name).replace(/[^\w-]/g, '_');
+            const old = have[id], suggested = r.accessFile || accessFor(r.designation);
+            const access = !r.active ? 'none' : old && old.access ? old.access : grant.includes(suggested) ? suggested : 'none';
+            const { accessFile, ...rest } = r;
+            b.set(doc(db, 'staff', id), { ...rest, access, updated: serverTimestamp() }, { merge: true });
+          });
+          await b.commit();
+        }
+        toast(`${rows.length} staff imported.`); $('#sprev').innerHTML = ''; $('#sf').value = '';
+        await load(); draw();
+      });
+    } catch (e) { $('#sprev').innerHTML = `<p class="err">${esc(e.message || niceError(e))}</p>`; }
+  };
+  try { await load(); draw(); } catch (e) { $('#stbl').innerHTML = `<tr><td class="err">${esc(niceError(e))}</td></tr>`; }
 }
 
 function paneSettings() {

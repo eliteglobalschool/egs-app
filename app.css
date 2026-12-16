@@ -194,3 +194,15 @@ div.miss{outline:2px solid #B3261E;outline-offset:3px;border-radius:14px}
 .card.fold>h2:hover{color:#E8912D}
 .fsum{font-size:.82rem;font-weight:500;color:#6B7280}
 .card.fold:not(.closed) .fsum{display:none}
+
+/* student database, classes, staff */
+table.stu tr[data-id]{cursor:pointer}
+table.stu tr[data-id]:hover td{background:#F6F7FB}
+.sec{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:3px 8px;margin:2px 4px 2px 0;font-size:.85rem;background:#fff}
+.sec.full{border-color:#B3261E;color:#B3261E}.sec.warn{border-color:#E8912D;color:#9A5B00}
+.sec a{color:#B3261E;text-decoration:none;margin-left:4px}
+.addsec{font-size:.85rem;white-space:nowrap}
+.capin{width:70px!important;min-height:34px!important;padding:4px 8px!important}
+.bitem{padding:8px 0;border-bottom:1px solid var(--line)}
+
+[data-inv]{white-space:nowrap}
