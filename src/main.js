@@ -906,12 +906,24 @@ function viewPayAmount(k, balance, onPay) {
   });
 }
 
+// Passport-size copy of the child's photo (35 × 45 shape, centre crop) for the photo box on the printed form
+async function passportThumb(file) {
+  const bmp = await createImageBitmap(file);
+  const W = 280, H = 360, r = W / H;
+  let sw = bmp.width, sh = bmp.height, sx = 0, sy = 0;
+  if (sw / sh > r) { sw = sh * r; sx = (bmp.width - sw) / 2; } else { sh = sw / r; sy = Math.max(0, (bmp.height - sh) * 0.3); }
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(bmp, sx, sy, sw, sh, 0, 0, W, H);
+  return c.toDataURL('image/jpeg', 0.82);
+}
 async function uploadDoc(k, d, file) {
   const { blob, mime } = await prepareFile(file, !!d.photo);
   const data = await readAsBase64(blob);
   const out = await callScript({ action: 'upload', studentId: k.id, docKey: d.k, mime, data });
   const meta = { fileId: out.fileId, url: out.url, size: blob.size, type: mime === 'application/pdf' ? 'PDF' : 'Photo', at: new Date().toISOString() };
-  await updateDoc(doc(db, 'students', k.id), { [`application.docs.${d.k}`]: meta, appUpdated: serverTimestamp() });
+  const ch = { [`application.docs.${d.k}`]: meta, appUpdated: serverTimestamp() };
+  if (d.photo && /^image\//.test(file.type)) { try { ch['application.photoThumb'] = await passportThumb(file); } catch (e) { /* the box stays empty */ } }
+  await updateDoc(doc(db, 'students', k.id), ch);
   return meta;
 }
 
@@ -1454,7 +1466,7 @@ function applicationHtml(s, a, opts = {}) {
   const parent = (no, who, p) => p.na ? row(no, `Name of the ${who}`, 'Not applicable') :
     row(no, `Name of the ${who}`, v(p.name)) + sub('Qualification', v(p.qualification)) + sub('Contact Number', v(p.mobile)) + sub('Official Address', v(p.office)) + sub('Occupation', v(p.occupation)) + sub('Monthly Income', v(p.income));
   const uploaded = (k) => !!d[k];
-  const photoBox = opts.photoUrl ? `<img src="${esc(opts.photoUrl)}" alt="">` : uploaded('photo') ? '<small>Photo uploaded</small>' : '<small>Photo</small>';
+  const photoBox = /^data:image\/jpeg;base64,/.test(a.photoThumb || '') ? `<img src="${a.photoThumb}" alt="Photo">` : uploaded('photo') ? '<small>Photo uploaded</small>' : '<small>Paste a passport-size photo here</small>';
   const page1 = `<div class="sheet">
     <div class="head"><img src="${location.origin}${location.pathname.replace(/[^/]*$/, '')}logo-full.png" alt="Elite Global School">
       <div><div class="sn">${H.name}</div><div>${esc(H.sub())}</div><div>(Managed by V.M. YOOSUF EDUCATIONAL &amp; CHARITABLE TRUST)</div>
@@ -1511,7 +1523,7 @@ const APPDOC_CSS = `
 .appdoc .head img{width:120px;height:auto;max-height:70px;object-fit:contain}.appdoc .head>div{flex:1}.appdoc .sn{font-size:22px;font-weight:800;letter-spacing:.3px}
 .appdoc .tline{display:flex;justify-content:space-between;align-items:center;margin:14px 0 10px;font-weight:700}
 .appdoc .tt{border:1.5px solid #111;border-radius:6px;padding:3px 12px;font-size:16px}
-.appdoc .photo{position:absolute;right:34px;top:196px;width:96px;height:118px;border:1px solid #111;background:#fff;z-index:1;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.appdoc .photo{position:absolute;right:34px;top:196px;width:96px;height:123px;border:1px solid #111;background:#fff;z-index:1;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .appdoc .photo img{width:100%;height:100%;object-fit:cover}.appdoc .photo small{font-size:10px;color:#555;text-align:center}
 .appdoc .ft{width:100%;border-collapse:collapse}.appdoc .ft td{padding:5px 3px;vertical-align:top}
 .appdoc .ft tr:nth-child(-n+4) .vl{padding-right:112px}
