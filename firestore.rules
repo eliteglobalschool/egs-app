@@ -45,7 +45,7 @@ service cloud.firestore {
       );
       allow update: if isAdmin()
         // the office links a parent's children to an existing login
-        || (hasRole('office') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['familyId']) && resource.data.get('familyId', '') == '');
+        || ((hasRole('office') || isBackup()) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['familyId']) && resource.data.get('familyId', '') == '');
     }
 
     // Staff list (from the Employee Master). HR can add people and give Teacher access only.
@@ -60,7 +60,8 @@ service cloud.firestore {
       allow get: if true;
       allow list, delete: if isAdmin();
       allow create: if isAdmin() || (hasRole('office') && request.resource.data.role == 'parent')
-        || (hasRole('hr') && request.resource.data.role == 'teacher');
+        || (hasRole('hr') && request.resource.data.role == 'teacher')
+        || (isBackup() && request.resource.data.role == 'parent' && request.resource.data.familyId == request.resource.data.mobile);
       allow update: if isAdmin() || (signedIn() && resource.data.used == false && resource.data.mobile == myMobile()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used', 'usedAt'])
         && request.resource.data.used == true);
@@ -92,10 +93,14 @@ service cloud.firestore {
     match /families/{fid} {
       allow read: if isStaff() || myFamily() == fid;
       allow write: if isOfficeAny();
+      // the Apps Script server login turns a new online enquiry into a family (one per mobile)
+      allow create, update: if isBackup() && request.resource.data.parentMobile == fid;
     }
     match /students/{sid} {
       allow read: if isStaff() || (signedIn() && myFamily() == resource.data.familyId);
       allow create: if canAdm(request.resource.data.campus);
+      // ... and adds the enquiry's children
+      allow create: if isBackup() && request.resource.data.status == 'Enquiry' && request.resource.data.familyId == request.resource.data.parentMobile;
       allow delete: if isAdmin();
       allow update: if canAdm(resource.data.campus) && canAdm(request.resource.data.campus);
       // Accounts record fee payments only
@@ -127,8 +132,8 @@ service cloud.firestore {
     match /leads/{id} {
       allow read, create, update: if isOfficeAny();
       // the Apps Script server login copies new Meta / YouTube leads from the old sheet every 5 minutes
-      allow create: if isBackup() && request.resource.data.get('fromOldSheet', false) == true;
-      allow update: if isBackup() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ids', 'children', 'nextCall', 'againOn']);
+      allow create: if isBackup() && (request.resource.data.get('fromOldSheet', false) == true || request.resource.data.get('fromEnquiry', false) == true);
+      allow update: if isBackup() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ids', 'children', 'nextCall', 'againOn', 'stage', 'enquiry', 'campus', 'appLogin']);
       allow delete: if isAdmin();
     }
 
@@ -141,6 +146,9 @@ service cloud.firestore {
         && request.resource.data.children is list && request.resource.data.children.size() >= 1 && request.resource.data.children.size() <= 5;
       allow read, update: if isOfficeAny();
       allow delete: if isAdmin();
+      // the server login marks each enquiry once it has made the family and the login link
+      allow update: if isBackup() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'handledBy'])
+        && request.resource.data.status in ['accepted', 'junk'];
     }
   }
 }

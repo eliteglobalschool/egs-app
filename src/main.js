@@ -379,8 +379,8 @@ function viewTeacher() {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'New enquiries'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'students', 'classes', 'add', 'old'], accounts: ['students', 'classes'], hr: ['staff'] };
+const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'students', 'classes', 'add', 'old'], accounts: ['students', 'classes'], hr: ['staff'] };
 const tabsFor = () => ALL_TABS.filter((t) => (TABS_FOR[myRole()] || []).includes(t[0]));
 function viewAdmin() {
   document.body.dataset.view = 'staff';
@@ -999,9 +999,10 @@ function viewEnquiryForm() {
         heardFrom: t('src', 60), referredBy: t('rb', 80), visitPref: t('vp', 40), message: t('msg', 500),
         source: params.get('src') || 'Online form', status: 'new', created: serverTimestamp()
       });
-      done(`Dear ${esc(pn)}, thank you. Our admissions team will call you within one working day, and send you a link on WhatsApp to your parent account where you can fill in the full application.`);
+      done(`Dear ${esc(pn)}, thank you for your enquiry. <b>In a few minutes you will receive a WhatsApp message from Elite Global School (94980 70404) with your parent login link.</b> Open it, set a 4-digit PIN, and fill in the application form for your child. Our admissions team will also call you.`);
     } catch (e) { $('#err').textContent = niceError(e); }
   });
+  try { const pm = new URLSearchParams(location.search).get('m'); if (pm && /^\d{10}$/.test(pm) && $('#pm')) $('#pm').value = pm; } catch (e) {}
 }
 
 // ---------- office: new enquiries ----------
@@ -1059,7 +1060,7 @@ async function paneLeads() {
     <select id="lt" style="width:auto"><option value="">All callers</option>${callers.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
     <select id="lo" style="width:auto"><option value="">All sources</option>${sources.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
     <select id="ly" style="width:auto">${years.length ? '' : '<option value="">All years</option>'}${years.map((y) => `<option>${y}</option>`).join('')}<option value="">All years</option></select></div>
-    <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('lp')}<button class="btn ghost small" id="ladd">+ Add a lead</button><button class="btn ghost small" id="ldl">Download</button></div>
+    <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('lp')}<button class="btn ghost small" id="ladd">+ Add a lead</button><button class="btn ghost small" id="ldl">Download</button><button class="btn ghost small" id="lform" title="Copy the online enquiry form link">Enquiry form link</button><button class="btn small" id="lbulk">Give app login to Enquiry families</button></div>
     <div id="lcnt" class="small muted" style="margin-top:8px"></div><div id="laddbox"></div></div>
     <div class="card"><div class="scroll"><table class="stu" id="ll"></table></div></div>`;
   let rows = [];
@@ -1083,6 +1084,22 @@ async function paneLeads() {
     window.scrollTo({ top: 0 });
   };
   ['#lq', '#ls', '#lc', '#lt', '#lo', '#ly'].forEach((k) => ($(k).oninput = $(k).onchange = draw));
+  $('#lform').onclick = () => navigator.clipboard.writeText(appLink('form=enquiry')).then(() => toast('Enquiry form link copied.'));
+  $('#lbulk').onclick = () => busy($('#lbulk'), async () => {
+    const todo = all.filter((l) => ['Enquiry', 'Visited'].includes(l.stage) && !l.appLogin && l.mobile);
+    if (!todo.length) return toast('Every Enquiry family already has an app login.');
+    if (!confirm(`Create parent logins for ${todo.length} Enquiry families and send each one the login link on WhatsApp?`)) return;
+    $('#laddbox').innerHTML = `<div class="note" style="margin-top:10px"><b>Giving app logins…</b> <span id="bprog"></span><div id="blist"></div></div>`;
+    let n = 0;
+    for (const l of todo) {
+      const d = document.createElement('div'); d.className = 'bitem'; d.innerHTML = `<b>${esc(l.parentName || l.mobile)}</b> · ${esc(l.mobile)}<div></div>`;
+      $('#blist').appendChild(d);
+      try { await giveAppLogin(l, d.lastElementChild); n++; } catch (e) { d.lastElementChild.innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
+      $('#bprog').textContent = `${n} of ${todo.length}`;
+    }
+    $('#bprog').innerHTML = `<b>${n} done.</b> With WhatsApp switched on, each parent gets the login link automatically; you can also press "Send on WhatsApp" next to any name.`;
+    drawPage();
+  });
   $('#ldl').onclick = () => downloadCsv(`EGS leads ${todayIso()}.csv`, [['Date', 'Parent', 'Mobile', 'Children', 'Area', 'Campus', 'Source', 'Campaign', 'Caller', 'Calls', 'Last outcome', 'Next call', 'Stage', 'Reason', 'Remarks'],
     ...rows.map((l) => [l.leadDate?.slice(0, 10), l.parentName, l.mobile, (l.children || []).map((k) => `${k.name} (${k.grade})`).join('; '), l.area, l.campus, l.source, l.campaign, l.telecaller, l.callsMade, l.lastOutcome, l.nextCall, l.stage, l.reason, l.remarks])]);
   $('#ladd').onclick = () => {
@@ -1097,6 +1114,34 @@ async function paneLeads() {
   };
   draw();
 }
+// Lead → family + children + parent login link (the link goes on WhatsApp automatically when WhatsApp is on)
+async function giveAppLogin(l, out) {
+  const m = mobile10(l.mobile);
+  if (m.length !== 10) throw new Error('No valid mobile number.');
+  const e = l.enquiry || {};
+  const existing = (await getDocs(query(collection(db, 'students'), where('familyId', '==', m)))).docs.map((d) => (d.data().name || '').toLowerCase());
+  let kids = (l.children || []).filter((k) => k.name && k.name !== '?');
+  if (!kids.length) kids = [{ name: `Child of ${l.parentName || 'parent'}`, grade: (l.children || [])[0]?.grade || '' }];
+  const seen = new Set();
+  kids = kids.filter((k) => { const n = k.name.trim().toLowerCase(); if (seen.has(n)) return false; seen.add(n); return true; });
+  const b = writeBatch(db);
+  b.set(doc(db, 'families', m), { parentName: l.parentName || '', parentMobile: m, email: l.email || e.email || '', area: l.area || '', address: e.address || '', updated: serverTimestamp() }, { merge: true });
+  let added = 0;
+  kids.forEach((k) => {
+    if (existing.includes(k.name.trim().toLowerCase())) return;
+    const grade = GRADES.includes(k.grade) ? k.grade : '';
+    const campus = l.campus || 'SMART';
+    b.set(doc(collection(db, 'students')), { name: k.name.trim(), grade, campus, dob: e.dob || '', gender: e.gender || '', familyId: m, parentName: l.parentName || '', parentMobile: m,
+      status: 'Enquiry', source: l.source || 'Lead', fromLead: l.id, created: serverTimestamp(), history: [historyEntry('Parent login given from Leads & calls')] });
+    added++;
+  });
+  const today = todayIso();
+  b.update(doc(db, 'leads', l.id), { appLogin: today, stage: ['New', 'Not answered', 'Call back', 'Form sent', 'Lost'].includes(l.stage) ? 'Enquiry' : l.stage, updated: serverTimestamp() });
+  await b.commit();
+  l.appLogin = today; if (['New', 'Not answered', 'Call back', 'Form sent', 'Lost'].includes(l.stage)) l.stage = 'Enquiry';
+  await makeInvite({ role: 'parent', name: l.parentName || '', mobile: m, familyId: m }, out, kids.map((k) => k.name).join(' & '));
+  return added;
+}
 const admYear = (iso) => { const y = Number(iso.slice(0, 4)), m = Number(iso.slice(5, 7)), s = m >= 6 ? y + 1 : y; return `${s}-${String(s + 1).slice(2)}`; };
 function leadDetail(l, back) {
   const pane = $('#pane');
@@ -1108,7 +1153,9 @@ function leadDetail(l, back) {
     <div class="muted">${esc(l.mobile)}${l.email ? ' · ' + esc(l.email) : ''}${l.area ? ' · ' + esc(l.area) : ''}${l.campus ? ' · ' + campusName(l.campus) + ' Campus' : ''}</div>
     <div style="margin-top:6px">${kids ? `Children: <b>${kids}</b>` : ''}</div>
     <div class="small muted" style="margin-top:4px">${esc(l.source || '')}${l.campaign ? ' · ' + esc(l.campaign) : ''} · ${esc(shortDay(l.leadDate))}${l.telecaller ? ' · Caller: ' + esc(l.telecaller) : ''}${(l.ids || []).length ? ' · Old ref: ' + esc(l.ids.join(', ')) : ''}</div></div>
-    <div class="row"><a class="btn ghost small" href="tel:+91${esc(l.mobile)}">Call</a><a class="btn ghost small" target="_blank" rel="noopener" href="${esc(wa)}">Send form on WhatsApp</a></div></div>
+    <div class="row"><a class="btn ghost small" href="tel:+91${esc(l.mobile)}">Call</a><a class="btn ghost small" target="_blank" rel="noopener" href="${esc(wa)}">Send form on WhatsApp</a><button class="btn small" id="lgl">${l.appLogin ? 'Send app login again' : 'Give app login'}</button></div></div>
+    <div id="lglout"></div>
+    ${l.appLogin ? `<p class="small" style="margin:8px 0 0"><span class="pill g">App login given ${esc(l.appLogin)}</span></p>` : ''}
     ${l.remarks || l.notes ? `<p class="small" style="margin:10px 0 0">${esc([l.remarks, l.notes].filter(Boolean).join(' · '))}</p>` : ''}</div>
   <div class="card" data-fold="open"><h2>Record a call</h2><div class="grid2">
     <div><label for="co">What happened</label><select id="co">${OUTCOMES.map((o) => `<option>${esc(o[0])}</option>`).join('')}</select></div>
@@ -1122,13 +1169,19 @@ function leadDetail(l, back) {
   ${(l.messages || []).length ? `<div class="card" data-fold><h2>WhatsApp messages (old system) <span class="fsum">${l.messages.length}</span></h2>${l.messages.slice().reverse().map((m) => `<div class="bitem"><div class="small muted">${esc((m.at || '').slice(0, 10))} · ${esc(m.update || '')} · <b>${esc(m.status || '')}</b>${m.by ? ' · ' + esc(m.by) : ''}</div><div class="small" style="white-space:pre-wrap">${esc(m.text || '')}</div></div>`).join('')}</div>` : ''}`;
   foldCards(pane);
   $('#lback').onclick = () => (S.tab === 'enq' ? paneEnquiries() : paneLeads());
+  $('#lgl').onclick = () => busy($('#lgl'), async () => { try { await giveAppLogin(l, $('#lglout')); } catch (e) { toast(niceError(e)); } });
   $('#csave').onclick = () => busy($('#csave'), async () => {
     const o = OUTCOMES.find((x) => x[0] === $('#co').value), next = $('#cn').value;
     if (['Call back', 'Not answered'].includes(o[1]) && !next) return toast('Choose the next call date.');
     const call = { at: new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 19), by: S.profile.name || S.profile.mobile, outcome: o[0], note: $('#ct').value.trim(), next };
     const ch = { calls: arrayUnion(call), callsMade: (l.callsMade || 0) + 1, lastOutcome: o[0], nextCall: next, stage: l.stage === 'Applied' ? 'Applied' : o[1], reason: o[2] || '', telecaller: l.telecaller || S.profile.name || '', updated: serverTimestamp() };
     if ($('#cc').value) ch.campus = $('#cc').value;
-    try { await updateDoc(doc(db, 'leads', l.id), ch); Object.assign(l, ch, { calls: [...(l.calls || []), call] }); toast('Call saved.'); leadDetail(l, back); } catch (e) { toast(niceError(e)); }
+    try {
+      await updateDoc(doc(db, 'leads', l.id), ch); Object.assign(l, ch, { calls: [...(l.calls || []), call] });
+      if (o[1] === 'Form sent') { notifyWA('form', { mobile: l.mobile, name: l.parentName || 'Parent' }); toast('Call saved. The enquiry form link is being sent on WhatsApp.'); }
+      else toast('Call saved.');
+      leadDetail(l, back);
+    } catch (e) { toast(niceError(e)); }
   });
 }
 
