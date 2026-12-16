@@ -781,7 +781,7 @@ function viewAppIntro(k) {
     [N('confirmed'), 'Books and kits are given by 5 April 2027. School reopens on 7 April 2027.']
   ];
   document.body.dataset.view = 'parent';
-  render(`<div class="wrap">${topBar('Before you start', 'Application form · 2027–28')}<div class="body">
+  render(`<div class="wrap wide">${topBar('Before you start', 'Application form · 2027–28')}<div class="body"><div class="cols"><div>
   <section class="card applying"><div class="small muted">You are applying for</div>
     <div class="aname">${esc(k.name)}</div>
     <div class="arow"><span class="pill">${esc(grade)}</span><span class="pill gold">${esc(campusShort(camp))}</span></div>
@@ -790,6 +790,7 @@ function viewAppIntro(k) {
   <section class="card"><h2><span class="n">1</span>How admission works</h2>
     <ol class="tl">${steps.map(([t, d], i) => `<li class="${i === 0 ? 'now' : ''}"><b>${esc(t)}</b><span>${esc(d)}</span></li>`).join('')}</ol></section>
 
+  </div><div>
   <section class="card"><h2><span class="n">2</span>Documents you need</h2>
     <p class="small muted" style="margin:0 0 10px">${uploadOn() ? '<b>Upload</b> a clear photo or PDF of each at the end of the form. <b>Also bring</b> the originals with one photocopy each when you come for the Parents Meeting. We check the originals and give them back the same day.' : 'Bring the originals with one photocopy each to the campus. We check the originals and give them back the same day.'}</p>
     <ul class="docs dots">${DOC_LIST.filter((d) => !d.fx).map((d) => `<li><b>${esc(d.l)}</b>${d.req ? ' <span class="req">Required</span>' : ''}${d.n ? `<span>${esc(d.n)}</span>` : ''}</li>`).join('')}</ul>
@@ -806,7 +807,7 @@ function viewAppIntro(k) {
 
   <div class="note">Admission is given only on the basis of the child's age, documents and seat availability. Please read the <a href="https://www.eliteglobalschools.com/terms-and-conditions.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</div>
   <section class="card"><label class="decl" style="border:0;padding:0"><input id="ack" type="checkbox" ${started ? 'checked' : ''}><span>I have read and understood the admission steps above, and I have these documents ready.</span></label>
-  <div class="navrow"><button class="btn ghost" id="back">Back</button><button class="btn grow" id="go" ${started ? '' : 'disabled'}>${started ? 'Continue application' : 'Start application'}</button></div></section>
+  <div class="navrow"><button class="btn ghost" id="back">Back</button><button class="btn grow" id="go" ${started ? '' : 'disabled'}>${started ? 'Continue application' : 'Start application'}</button></div></section></div></div>
   </div></div>`);
   bindOut();
   $('#ack').onchange = () => ($('#go').disabled = !$('#ack').checked);
@@ -939,8 +940,8 @@ async function viewApplication(k) {
   const docRow = (d) => `<div class="doc" data-d="${d.k}"><div class="grow"><b>${esc(d.l)}</b>${d.req ? ' <span class="req">Required</span>' : ''}${d.n ? `<div class="small muted">${esc(d.n)}</div>` : ''}<div class="dstat small"></div></div>
     <label class="btn small ghost up">Upload<input type="file" accept="image/jpeg,image/png,application/pdf${d.photo ? '' : ''}" hidden></label></div>`;
   document.body.dataset.view = 'parent';
-  render(`<div class="wrap">${topBar('Application form', `${k.name} · 2027–28`)}
-  <div class="wiz"><div class="in"><div class="wbar">${APP_STEPS.map((_, i) => `<i data-i="${i}"></i>`).join('')}</div><div class="wlab" id="wlab"></div></div></div>
+  render(`<div class="wrap mid">${topBar('Application form', `${k.name} · 2027–28`)}
+  <div class="wiz"><div class="in"><div class="wbar">${APP_STEPS.map((_, i) => `<i data-i="${i}"></i>`).join('')}</div><div class="who"><span>Applying for</span> <b id="whoN">${esc(a.childName || k.name)}</b> · <b id="whoG">${esc(grade0 || '')}</b> · <b id="whoC">${esc(campusShort(camp0))}</b></div><div class="wlab" id="wlab"></div></div></div>
   <div class="body app">
   <section class="card step" data-s="0">${sec(1, 'Applying to')}
     <div class="pick" data-reqr="a_camp" data-name="campus">${['SMART', 'STAR'].map((c) => `<label><input type="radio" name="a_camp" value="${c}" ${c === camp0 ? 'checked' : ''}><b>${c === 'STAR' ? 'Star Campus' : 'Smart Campus'}</b><span>${c === 'STAR' ? 'Villivakkam · Pre-KG to Grade 5' : 'Madhavaram · Pre-KG to Grade 9'}</span></label>`).join('')}</div>
@@ -1029,6 +1030,9 @@ async function viewApplication(k) {
     show($('#aadBox'), !$('#c_noaad').checked); show($('#noAadBox'), $('#c_noaad').checked); show($('#father_box'), !$('#father_na').checked); show($('#mother_box'), !$('#mother_na').checked); show($('#prevBox'), radio('p_on') === 'Yes'); show($('#sibWrap'), radio('a_only') === 'No'); show($('#healthBox'), radio('a_health') === 'Yes'); };
   $$('input[type=radio]').forEach((r) => r.addEventListener('change', togg)); togg();
   $$('input[name=a_camp]').forEach((r) => r.addEventListener('change', fillGrades)); fillGrades();
+  const who = () => { $('#whoN').textContent = v('c_name') || k.name; $('#whoG').textContent = v('a_grade') || '–'; $('#whoC').textContent = campusShort(radio('a_camp') || camp0); };
+  ['c_name', 'a_grade'].forEach((id) => $('#' + id).addEventListener('input', who)); $('#a_grade').addEventListener('change', who);
+  $$('input[name=a_camp]').forEach((r) => r.addEventListener('change', who)); who();
   const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
   const drawDoc = (key) => { const row = $(`.doc[data-d="${key}"]`); if (!row) return; const m = docs[key];
     row.classList.toggle('done', !!m);

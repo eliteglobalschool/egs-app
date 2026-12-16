@@ -151,3 +151,15 @@ input.miss,select.miss,textarea.miss{border-color:#B3261E!important;background:#
 div.miss{outline:2px solid #B3261E;outline-offset:3px;border-radius:14px}
 .body.app input:disabled,.body.app select:disabled,.body.app textarea:disabled{background:#F3F5FA;color:#3A4260;opacity:1;cursor:default}
 .top #rf{min-width:38px;padding:0;font-size:18px;line-height:1;margin-right:6px}
+/* the child being applied for, pinned on every step */
+.who{font-size:13.5px;color:var(--ink);background:#FFF6E6;border:1px solid #F3D9A8;border-radius:10px;padding:6px 10px;margin:8px 0 2px}
+.who span{color:var(--muted)}.who b{color:var(--navy)}
+/* laptops: use the width */
+.mid .body,.mid .top>.in,.mid .wiz>.in{max-width:920px}
+@media(min-width:960px){
+  .cols{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;align-items:start}
+  .cols .card{margin-top:0;margin-bottom:16px}
+  .cols .tl li{padding-bottom:10px}.cols .tl li span{font-size:13px}
+  .cols .docs{grid-template-columns:1fr 1fr}
+  .wide .body{padding-top:18px}
+}
