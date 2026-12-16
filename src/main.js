@@ -944,8 +944,10 @@ async function viewApplication(k) {
     <div class="grid2 keep">${sel('c_blood', `Blood group ${R}`, BLOOD, a.blood, 'data-req')}<div></div></div>
     <div id="aadBox">${fld('c_aad', `Child's Aadhaar number (12 digits) ${R}`, fmtAadhaar(a.aadhaar), 'inputmode="numeric" maxlength="14" placeholder="1234 5678 9012" autocomplete="off" data-req')}</div>
     <label class="chk small" style="margin-top:8px"><input type="checkbox" id="c_noaad" ${a.noAadhaar ? 'checked' : ''}> The child does not have an Aadhaar card yet</label>
-    <div id="noAadBox" class="kid" style="display:none"><div class="small">That's fine – admission is not refused for this. Please apply for the child's Aadhaar (any Aadhaar centre or post office), and upload the birth certificate in the documents step.</div>
-    ${fld('c_eid', `Aadhaar enrolment ID ${opt2('(if you have already applied)')}`, a.aadhaarEid, 'placeholder="14 digits + date-time on the slip"')}</div>
+    <div id="noAadBox" class="kid" style="display:none"><div class="small">That's fine – admission is not refused for this. Please apply for the child's Aadhaar (any Aadhaar centre or post office). In the documents step you <b>must</b> upload the <b>birth certificate</b> and the <b>father's or mother's Aadhaar card</b>. You can add the child's Aadhaar number here later, when it comes.</div>
+    ${fld('c_eid', `Aadhaar enrolment ID ${opt2('(if you have already applied – the number on the enrolment slip)')}`, a.aadhaarEid, 'inputmode="numeric" placeholder="e.g. 1234/12345/12345"')}
+    <div id="aadLater" style="display:none">${fld('c_aad2', "Child's Aadhaar number, when it comes (12 digits)", '', 'inputmode="numeric" maxlength="14" placeholder="1234 5678 9012" autocomplete="off"')}
+    <button class="btn small" id="saveAad" style="margin-top:8px">Save Aadhaar details</button><div class="small" id="aadMsg"></div></div></div>
     ${fld('c_emis', `EMIS number ${opt2('(if the child studied in Tamil Nadu)')}`, a.emis)}
   </section>
   <section class="card step" data-s="2">${sec(3, 'Parents')}
@@ -1065,6 +1067,7 @@ async function viewApplication(k) {
     step.querySelectorAll('[data-req]').forEach((el) => { if (visible(el) && !String(el.value || '').trim()) bad(el, nameOf(el)); });
     step.querySelectorAll('[data-reqr]').forEach((el) => { if (visible(el) && !radio(el.dataset.reqr)) bad(el, el.dataset.name); });
     if (i === 1 && !app.noAadhaar && app.aadhaar && !aadhaarOk(app.aadhaar)) bad($('#c_aad'), 'a correct 12-digit Aadhaar number (please check it again)');
+    if (i === 1 && app.noAadhaar && app.aadhaarEid && ![14, 28].includes(app.aadhaarEid.replace(/\D/g, '').length)) bad($('#c_eid'), 'the enrolment ID as on the slip (14 digits, or 28 with the date and time)');
     if (i === 2) {
       if (app.father.na && app.mother.na) need.push("at least one parent's details");
       ['father', 'mother'].forEach((w) => { const raw = v(`${w}_mob`); if (!app[w].na && raw && raw.replace(/\D/g, '').length < 10) bad($(`#${w}_mob`), `${w === 'father' ? "father's" : "mother's"} mobile (10 digits)`); });
@@ -1124,6 +1127,18 @@ async function viewApplication(k) {
     $('.body.app').insertAdjacentHTML('afterbegin', `<div class="carried" style="margin-bottom:10px">🔒 <b>Submitted${k.appSubmittedAt ? ' on ' + esc(fmtDate(k.appSubmittedAt)) : ''}.</b> The form is locked. To correct anything, please contact the school office.${k.reuploadNote ? ' You can upload the document the office asked for in the last step.' : ''}</div>`);
     clearTimeout(timer);
     $('#later').style.display = 'none';
+    // Child had no Aadhaar when applying: the parent can add the enrolment ID or the Aadhaar number later
+    if (a.noAadhaar) {
+      ['c_eid', 'c_aad2'].forEach((id) => ($('#' + id).disabled = false));
+      $('#aadLater').style.display = '';
+      $('#saveAad').onclick = () => busy($('#saveAad'), async () => {
+        const n = $('#c_aad2').value.replace(/\D/g, ''), eid = $('#c_eid').value.trim();
+        if (n && !aadhaarOk(n)) return ($('#aadMsg').innerHTML = '<span class="err">Please check the Aadhaar number – it is not correct.</span>');
+        if (!n && eid && ![14, 28].includes(eid.replace(/\D/g, '').length)) return ($('#aadMsg').innerHTML = '<span class="err">Please type the enrolment ID as on the slip.</span>');
+        const ch = n ? { 'application.aadhaar': n, 'application.aadhaar4': n.slice(8), 'application.noAadhaar': false, 'application.aadhaarEid': eid } : { 'application.aadhaarEid': eid };
+        try { await updateDoc(doc(db, 'students', k.id), { ...ch, appUpdated: serverTimestamp() }); toast('Saved. Thank you.'); viewParent(); } catch (e) { $('#aadMsg').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
+      });
+    }
     $('#next').onclick = () => (step < APP_STEPS.length - 1 ? go(step + 1) : viewParent());
     const relabel = () => ($('#next').textContent = step < APP_STEPS.length - 1 ? 'Next' : 'Close');
     $('#next').addEventListener('click', relabel); $('#prev').addEventListener('click', relabel);
