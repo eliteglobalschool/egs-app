@@ -1336,11 +1336,21 @@ async function paneEnquiries() {
 }
 
 // ---------- parent: application form ----------
+// Fee offer shown to the parent BEFORE the ₹500 is paid, so they know what they save by acting early
+function offerBox(k) {
+  if (k.appFee) return '';
+  const camp = (k.application || {}).campus || k.campus, today = isoDay(new Date());
+  if (camp === 'SMART' && today <= FEE.waiverSmartTill)
+    return `<div class="offer"><b>🎉 ${esc(N('waiver'))} – save ₹25,000</b><br>Submit the application and pay the ₹500 application fee by <b>${esc(niceDay(FEE.waiverSmartTill))}</b>, and the ₹25,000 ${esc(N('enrolFee'))} for ${esc(k.name)} becomes <b>₹0</b>.</div>`;
+  if (today >= FEE.concessionFrom[camp] && today <= FEE.concessionTill)
+    return `<div class="offer"><b>🎉 ${esc(N('concession'))} – save ₹5,000</b><br>After the ₹500 application fee, pay the ₹10,000 ${esc(N('advanceFee'))} within <b>5 working days</b>, and the ${esc(N('enrolFee'))} is <b>₹20,000 instead of ₹25,000</b>. Offer open till ${esc(niceDay(FEE.concessionTill))}.</div>`;
+  return '';
+}
 function parentAppBox(k) {
   if (k.status !== 'Enquiry' && !k.appSubmitted) return '';
   if (k.appSubmitted && !k.appFee) return `<div class="note" style="margin-top:12px"><b>Application received.</b> ${k.application?.payment?.utr ? `Your ₹500 UPI payment (ref. ${esc(k.application.payment.utr)}) is being checked by the office. You'll get the receipt on WhatsApp.` : `Please pay the ${esc(N('appFee'))} of ₹500 at the campus office.`} <button class="btn ghost small" data-app="${k.id}" style="margin-left:6px">View application</button></div>`;
   if (k.appSubmitted) return '';
-  return `<div style="margin-top:12px"><button class="btn block" data-app="${k.id}">Fill application form</button></div>`;
+  return `${offerBox(k)}<div style="margin-top:12px"><button class="btn block" data-app="${k.id}">Fill application form</button></div>`;
 }
 // Aadhaar numbers carry a Verhoeff check digit: this catches typing mistakes
 const VD = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];

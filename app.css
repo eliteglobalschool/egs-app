@@ -241,3 +241,5 @@ table.stu tr[data-id]:hover td{background:#F6F7FB}
   .scroll.freeze{overflow:visible}
   table.stu tr:first-child th{position:sticky;top:calc(var(--toph,0px) + var(--tabsh,0px) + var(--filth,0px) - 2px);background:#fff;z-index:6;box-shadow:0 1px 0 var(--line)}
 }
+
+.offer{margin-top:12px;border:1px solid #EBAD65;background:#FFF7EA;border-radius:12px;padding:10px 14px;line-height:1.5}
