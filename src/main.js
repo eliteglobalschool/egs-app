@@ -422,19 +422,21 @@ async function paneStudents() {
     <select id="fg" style="width:auto"><option value="">All classes</option>${GRADES.map((g) => `<option>${g}</option>`).join('')}</select>
     <select id="fs" style="width:auto"><option value="">All sections</option><option value="-">No section yet</option>${['A', 'B', 'C', 'D'].map((x) => `<option>${x}</option>`).join('')}</select>
     <select id="ft" style="width:auto">${STATUS_GROUPS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
-    <div class="row" style="margin-top:10px;align-items:center"><div id="cnt" class="grow small muted"></div><button class="btn ghost small" id="dl">Download (Excel / CSV)</button></div></div>
+    <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('sp')}<button class="btn ghost small" id="dl">Download (Excel / CSV)</button></div><div id="cnt" class="small muted" style="margin-top:8px"></div></div>
     <div class="card"><div class="scroll"><table class="stu" id="list"><tr><td class="muted">Loading…</td></tr></table></div></div>`;
   let all = [];
   try { all = await loadStudents(); } catch (e) { $('#list').innerHTML = `<tr><td class="err">${esc(niceError(e))}</td></tr>`; return; }
   all.sort((a, b) => (a.campus || '').localeCompare(b.campus || '') || GRADES.indexOf(a.grade) - GRADES.indexOf(b.grade) || (a.section || 'Z').localeCompare(b.section || 'Z') || (a.name || '').localeCompare(b.name || ''));
   let rows = [];
-  const draw = () => {
+  const pg = pager('sp', () => drawPage());
+  const draw = () => { pg.reset(); drawPage(); };
+  const drawPage = () => {
     const q = $('#q').value.trim().toLowerCase(), c = $('#fc').value, g = $('#fg').value, sc = $('#fs').value, t = $('#ft').value;
     rows = all.filter((s) => (!c || s.campus === c) && (!g || s.grade === g) && (!sc || (sc === '-' ? !s.section : s.section === sc)) && (!t || statusGroup(s.status) === t)
       && (!q || [s.name, s.parentMobile, s.admissionNo, s.parentName, s.appSlNo].join(' ').toLowerCase().includes(q)));
     const by = {}; rows.forEach((s) => { const k = statusGroup(s.status); by[k] = (by[k] || 0) + 1; });
     $('#cnt').innerHTML = `<b>${rows.length}</b> shown · ${STATUS_GROUPS.slice(1).map(([k, l]) => `${l}: <b>${by[k] || 0}</b>`).join(' · ')}`;
-    $('#list').innerHTML = rows.length ? `<tr><th>Adm. No.</th><th>Name</th><th>Class</th><th>Campus</th><th>Born</th><th>Parent</th><th>Mobile</th><th>Status</th></tr>` + rows.map((s) => `<tr data-id="${s.id}"><td>${esc(s.admissionNo || s.appSlNo || '–')}</td><td><b>${esc(s.name)}</b></td><td>${esc(s.grade || '')}${s.section ? ' – ' + esc(s.section) : ''}</td><td>${campusName(s.campus)}</td><td>${esc(fmtDob(s.dob))}</td><td>${esc(s.parentName || '')}</td><td>${esc(s.parentMobile || '')}</td><td>${statusPill(s)}</td></tr>`).join('')
+    $('#list').innerHTML = rows.length ? `<tr><th>Adm. No.</th><th>Name</th><th>Class</th><th>Campus</th><th>Born</th><th>Parent</th><th>Mobile</th><th>Status</th></tr>` + pg.slice(rows).map((s) => `<tr data-id="${s.id}"><td>${esc(s.admissionNo || s.appSlNo || '–')}</td><td><b>${esc(s.name)}</b></td><td>${esc(s.grade || '')}${s.section ? ' – ' + esc(s.section) : ''}</td><td>${campusName(s.campus)}</td><td>${esc(fmtDob(s.dob))}</td><td>${esc(s.parentName || '')}</td><td>${esc(s.parentMobile || '')}</td><td>${statusPill(s)}</td></tr>`).join('')
       : '<tr><td class="muted">No students match. Change the filters, or use "Add family" / "Add existing student".</td></tr>';
     $$('#list tr[data-id]').forEach((el) => (el.onclick = () => studentDetail(all.find((x) => x.id === el.dataset.id))));
   };
@@ -1003,6 +1005,33 @@ function viewEnquiryForm() {
 }
 
 // ---------- office: new enquiries ----------
+// Page-by-page lists: 50 or 100 rows a page, controls at the top
+function pagerHtml(id) {
+  return `<div class="pager" id="${id}"><select data-ps style="width:auto">${[50, 100].map((n) => `<option value="${n}">${n} rows</option>`).join('')}</select>
+    <button class="btn ghost small" data-pv title="Previous page">‹</button><span data-pi class="small"></span><button class="btn ghost small" data-pn title="Next page">›</button></div>`;
+}
+function pager(id, redraw) {
+  let page = 0, size = Number(localStorage.getItem('egs_ps') || 50), total = 0;
+  const el = () => $('#' + id);
+  const pages = () => Math.max(1, Math.ceil(total / size));
+  const sync = () => {
+    const e = el(); if (!e) return;
+    $('[data-ps]', e).value = String(size);
+    $('[data-pi]', e).innerHTML = `Page <b>${page + 1}</b> of ${pages()}`;
+    $('[data-pv]', e).disabled = page <= 0; $('[data-pn]', e).disabled = page >= pages() - 1;
+  };
+  setTimeout(() => {
+    const e = el(); if (!e) return;
+    $('[data-ps]', e).onchange = (ev) => { size = Number(ev.target.value); localStorage.setItem('egs_ps', size); page = 0; redraw(); };
+    $('[data-pv]', e).onclick = () => { if (page > 0) { page--; redraw(); } };
+    $('[data-pn]', e).onclick = () => { if (page < pages() - 1) { page++; redraw(); } };
+  });
+  return {
+    reset() { page = 0; },
+    slice(rows) { total = rows.length; if (page > pages() - 1) page = pages() - 1; sync(); return rows.slice(page * size, page * size + size); },
+  };
+}
+
 // ---------- Leads & calls (Meta ads, register, phone) – includes everything brought over from the old admissions sheet ----------
 const OUTCOMES = [
   ['Interested – send form link', 'Form sent'], ['Interested – make enquiry now', 'Enquiry'], ['Call back later', 'Call back'], ['Not answered', 'Not answered'],
@@ -1030,10 +1059,13 @@ async function paneLeads() {
     <select id="lt" style="width:auto"><option value="">All callers</option>${callers.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
     <select id="lo" style="width:auto"><option value="">All sources</option>${sources.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
     <select id="ly" style="width:auto">${years.length ? '' : '<option value="">All years</option>'}${years.map((y) => `<option>${y}</option>`).join('')}<option value="">All years</option></select></div>
-    <div class="row" style="margin-top:10px;align-items:center"><div id="lcnt" class="grow small muted"></div><button class="btn ghost small" id="ladd">+ Add a lead</button><button class="btn ghost small" id="ldl">Download</button></div><div id="laddbox"></div></div>
+    <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('lp')}<button class="btn ghost small" id="ladd">+ Add a lead</button><button class="btn ghost small" id="ldl">Download</button></div>
+    <div id="lcnt" class="small muted" style="margin-top:8px"></div><div id="laddbox"></div></div>
     <div class="card"><div class="scroll"><table class="stu" id="ll"></table></div></div>`;
   let rows = [];
-  const draw = () => {
+  const pg = pager('lp', () => drawPage());
+  const draw = () => { pg.reset(); drawPage(); };
+  const drawPage = () => {
     const q = $('#lq').value.trim().toLowerCase(), st = $('#ls').value, c = $('#lc').value, t = $('#lt').value, o = $('#lo').value, y = $('#ly').value, td = todayIso();
     rows = all.filter((l) => (!st || (st === 'due' ? l.nextCall && l.nextCall <= td && !['Lost', 'Junk', 'Applied'].includes(l.stage) : l.stage === st))
       && (!c || (c === '-' ? !l.campus : l.campus === c)) && (!t || l.telecaller === t) && (!o || l.source === o) && (!y || l.year === y)
@@ -1041,12 +1073,14 @@ async function paneLeads() {
     rows.sort((a, b) => (st === 'due' ? (a.nextCall || '').localeCompare(b.nextCall || '') : (b.leadDate || '').localeCompare(a.leadDate || '')));
     const by = {}; rows.forEach((l) => (by[l.stage] = (by[l.stage] || 0) + 1));
     $('#lcnt').innerHTML = `<b>${rows.length}</b> families · ${STAGES.filter((x) => by[x]).map((x) => `${x}: <b>${by[x]}</b>`).join(' · ')}`;
-    $('#ll').innerHTML = rows.length ? `<tr><th>Date</th><th>Parent</th><th>Mobile</th><th>Child · class</th><th>Area</th><th>Source</th><th>Calls</th><th>Next call</th><th>Stage</th></tr>` + rows.slice(0, 500).map((l) => `<tr data-id="${esc(l.id)}">
+    const shown = pg.slice(rows);
+    $('#ll').innerHTML = rows.length ? `<tr><th>Date</th><th>Parent</th><th>Mobile</th><th>Child · class</th><th>Area</th><th>Source</th><th>Calls</th><th>Next call</th><th>Stage</th></tr>` + shown.map((l) => `<tr data-id="${esc(l.id)}">
       <td>${esc(shortDay(l.leadDate))}</td><td><b>${esc(l.parentName || '–')}</b></td><td>${esc(l.mobile)}</td><td class="small">${(l.children || []).map((k) => `${esc(k.name || '?')} · ${esc(k.grade || '')}`).join('<br>')}</td>
       <td class="small">${esc(l.area || '')}</td><td class="small">${esc(l.source || '')}</td><td>${l.callsMade || 0}</td><td>${l.nextCall && !['Lost', 'Junk'].includes(l.stage) ? `<span class="${l.nextCall <= td ? 'err' : ''}" style="margin:0">${esc(shortDay(l.nextCall))}</span>` : ''}</td>
-      <td><span class="pill ${STAGE_PILL[l.stage] || ''}">${esc(l.stage)}</span>${l.reason ? `<div class="small muted">${esc(l.reason)}</div>` : ''}</td></tr>`).join('') + (rows.length > 500 ? '<tr><td colspan="9" class="muted">Showing the first 500 – use the filters to narrow down.</td></tr>' : '')
+      <td><span class="pill ${STAGE_PILL[l.stage] || ''}">${esc(l.stage)}</span>${l.reason ? `<div class="small muted">${esc(l.reason)}</div>` : ''}</td></tr>`).join('')
       : '<tr><td class="muted">No leads match.</td></tr>';
     $$('#ll tr[data-id]').forEach((el) => (el.onclick = () => leadDetail(all.find((x) => x.id === el.dataset.id), () => { draw(); })));
+    window.scrollTo({ top: 0 });
   };
   ['#lq', '#ls', '#lc', '#lt', '#lo', '#ly'].forEach((k) => ($(k).oninput = $(k).onchange = draw));
   $('#ldl').onclick = () => downloadCsv(`EGS leads ${todayIso()}.csv`, [['Date', 'Parent', 'Mobile', 'Children', 'Area', 'Campus', 'Source', 'Campaign', 'Caller', 'Calls', 'Last outcome', 'Next call', 'Stage', 'Reason', 'Remarks'],
@@ -1069,7 +1103,7 @@ function leadDetail(l, back) {
   const formLink = appLink('form=enquiry');
   const kids = (l.children || []).map((k) => `${esc(k.name || '?')} – ${esc(k.grade || '')}`).join(', ');
   const wa = `https://wa.me/91${l.mobile}?text=${encodeURIComponent(`Assalamu Alaikum ${l.parentName || ''},\n\nThank you for your interest in Elite Global School. Please fill in this short enquiry form and we will contact you for the next steps:\n${formLink}\n\n— Elite Global School`)}`;
-  pane.innerHTML = `<div><button class="btn ghost small" id="lback">← All leads</button></div>
+  pane.innerHTML = `<div><button class="btn ghost small" id="lback">← Back</button></div>
   <div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(l.parentName || 'Parent')} <span class="pill ${STAGE_PILL[l.stage] || ''}">${esc(l.stage)}</span>${l.reason ? ` <span class="small muted">${esc(l.reason)}</span>` : ''}</h2>
     <div class="muted">${esc(l.mobile)}${l.email ? ' · ' + esc(l.email) : ''}${l.area ? ' · ' + esc(l.area) : ''}${l.campus ? ' · ' + campusName(l.campus) + ' Campus' : ''}</div>
     <div style="margin-top:6px">${kids ? `Children: <b>${kids}</b>` : ''}</div>
@@ -1087,7 +1121,7 @@ function leadDetail(l, back) {
   <div class="card" data-fold="open"><h2>Calls <span class="fsum">${(l.calls || []).length}</span></h2>${(l.calls || []).length ? `<div class="scroll"><table><tr><th>When</th><th>By</th><th>What happened</th><th>Note</th><th>Next</th></tr>${l.calls.slice().reverse().map((c) => `<tr><td class="small">${esc((c.at || '').replace('T', ' ').slice(0, 16))}</td><td>${esc(c.by || '')}</td><td>${esc(c.outcome || '')}</td><td class="small">${esc(c.note || '')}</td><td class="small">${esc(c.next || '')}</td></tr>`).join('')}</table></div>` : '<p class="muted" style="margin:0">No calls yet.</p>'}</div>
   ${(l.messages || []).length ? `<div class="card" data-fold><h2>WhatsApp messages (old system) <span class="fsum">${l.messages.length}</span></h2>${l.messages.slice().reverse().map((m) => `<div class="bitem"><div class="small muted">${esc((m.at || '').slice(0, 10))} · ${esc(m.update || '')} · <b>${esc(m.status || '')}</b>${m.by ? ' · ' + esc(m.by) : ''}</div><div class="small" style="white-space:pre-wrap">${esc(m.text || '')}</div></div>`).join('')}</div>` : ''}`;
   foldCards(pane);
-  $('#lback').onclick = () => { paneLeads(); };
+  $('#lback').onclick = () => (S.tab === 'enq' ? paneEnquiries() : paneLeads());
   $('#csave').onclick = () => busy($('#csave'), async () => {
     const o = OUTCOMES.find((x) => x[0] === $('#co').value), next = $('#cn').value;
     if (['Call back', 'Not answered'].includes(o[1]) && !next) return toast('Choose the next call date.');
@@ -1157,7 +1191,15 @@ async function paneEnquiries() {
   const formLink = appLink('form=enquiry');
   pane.innerHTML = `<div class="card"><div class="row"><div class="grow"><b>Online enquiry form</b><div class="small muted" style="word-break:break-all">${esc(formLink)}</div></div>
     <button class="btn ghost small" id="cpf">Copy link</button><a class="btn ghost small" href="${esc(formLink)}" target="_blank" rel="noopener">Open</a></div></div>
-    <div class="card"><h2>New enquiries</h2><div class="list" id="list"><div class="muted">Loading…</div></div></div>`;
+    <div class="card"><h2>New enquiries (online form)</h2><div class="list" id="list"><div class="muted">Loading…</div></div></div>
+    <div class="card"><h2>Enquiries from calls and the old system <span class="fsum" style="display:inline" id="oecnt"></span></h2><p class="muted small" style="margin:0 0 8px">Families at the <b>Enquiry</b> or <b>Visited</b> stage in Leads & calls. Click one to see the full details and record a call.</p><div class="list" id="oel"><div class="muted">Loading…</div></div></div>`;
+  loadLeads().then((ls) => {
+    const camp = myCampus();
+    const rows = ls.filter((l) => ['Enquiry', 'Visited'].includes(l.stage) && (camp === 'BOTH' || !l.campus || l.campus === camp)).sort((a, b) => (b.enquiry?.date || b.leadDate || '').localeCompare(a.enquiry?.date || a.leadDate || ''));
+    $('#oecnt').textContent = rows.length;
+    $('#oel').innerHTML = rows.length ? rows.map((l) => `<div class="item" data-lid="${esc(l.id)}" style="cursor:pointer"><div class="grow"><b>${esc(l.parentName || 'Parent')}</b> · ${esc(l.mobile)}<div class="muted small">${(l.children || []).map((k) => `${esc(k.name || '?')} (${esc(k.grade || '')})`).join(', ')}${l.area ? ' · ' + esc(l.area) : ''}${l.campus ? ' · ' + campusName(l.campus) : ''} · ${esc(l.enquiry?.date || (l.leadDate || '').slice(0, 10))}${l.enquiry?.id ? ' · ' + esc(l.enquiry.id) : ''}</div></div><span class="pill g">${esc(l.stage)}</span></div>`).join('') : '<div class="muted">None.</div>';
+    $$('#oel [data-lid]').forEach((el) => (el.onclick = () => leadDetail(rows.find((x) => x.id === el.dataset.lid), () => paneEnquiries())));
+  }).catch((e) => { $('#oel').innerHTML = `<div class="err">${esc(niceError(e))}</div>`; });
   $('#cpf').onclick = () => navigator.clipboard.writeText(formLink).then(() => toast('Form link copied.'));
   let rows = [];
   try {
