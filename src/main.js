@@ -1259,9 +1259,11 @@ async function paneEnquiries() {
   const pane = $('#pane');
   const formLink = appLink('form=enquiry');
   pane.innerHTML = '<div class="card muted">Loading…</div>';
-  let leads = [], studs = [], users = [];
+  let leads = [], studs = [], users = [], fresh = [];
   try {
     [leads, studs] = await Promise.all([loadLeads(), loadStudents()]);
+    fresh = (await getDocs(query(collection(db, 'enquiries'), where('status', '==', 'new'), limit(200)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+    fresh.sort((a, b) => (b.created?.seconds || 0) - (a.created?.seconds || 0));
     users = (await getDocs(query(collection(db, 'users'), where('role', '==', 'parent')))).docs.map((d) => d.data());
   } catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
   const camp = myCampus();
@@ -1296,6 +1298,10 @@ async function paneEnquiries() {
     <div class="list" id="${id}">${rows.length ? rows.map((r) => row(r, extra && extra(r))).join('') : '<div class="muted">Nobody here.</div>'}</div></div>`;
   pane.innerHTML = `<div class="card"><div class="row"><div class="grow"><b>Online enquiry form</b><div class="small muted" style="word-break:break-all">${esc(formLink)}</div></div>
       <button class="btn ghost small" id="cpf">Copy link</button><a class="btn ghost small" href="${esc(formLink)}" target="_blank" rel="noopener">Open</a></div></div>
+    <div class="card" data-fold="open"><h2>New online enquiries <span class="pill ${fresh.length ? 'y' : ''}">${fresh.length}</span></h2><p class="muted small" style="margin:0 0 8px">Just filled in on the online form. Within 5 minutes the app adds them to Leads & calls and sends the login link by itself. You can also press <b>Accept + login link</b> now.</p>
+      <div class="list">${fresh.length ? fresh.map((r) => `<div class="item"><div class="grow"><b>${esc(r.parentName)}</b> · ${esc(r.mobile)}${r.area ? ' · ' + esc(r.area) : ''}
+        <div class="small muted">${(r.children || []).map((c) => `${esc(c.name)} (${esc(c.grade)}, ${campusName(c.campus)})`).join(', ')} · ${esc(fmtDate(r.created))}${r.heardFrom ? ' · ' + esc(r.heardFrom) : ''}${r.transport === 'Yes' ? ' · Transport' : ''}${r.message ? ' · “' + esc(r.message) + '”' : ''}</div><div data-eo></div></div>
+        <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(r.mobile)}">Call</a><button class="btn small" data-acc="${esc(r.id)}">Accept + login link</button><button class="btn ghost small" data-junk="${esc(r.id)}">Not genuine</button></div></div>`).join('') : '<div class="muted">No new online enquiries.</div>'}</div></div>
     ${sec('f1', '1 · Form link sent – enquiry not filled', 'The caller sent the enquiry form link, but the parent has not filled it yet. Call and help them fill it.', g1)}
     ${sec('f0', '1b · Enquiry received – no app login yet', 'These families made an enquiry but have not been given a parent login. Press "Give app login" (or the button in Leads & calls to do all at once).', g0, () => '<button class="btn ghost small" data-again>Give app login</button>')}
     ${sec('f2', '2 · Login link sent – parent has not signed in', 'The parent got the login link but has not set a PIN yet. Call them, or send the link again.', g2, () => '<button class="btn ghost small" data-again>Send link again</button>')}
@@ -1303,6 +1309,24 @@ async function paneEnquiries() {
     ${sec('f4', '4 · Application submitted – ₹500 not paid', 'The form is submitted but the application fee has not come in.', g4)}`;
   foldCards(pane);
   $('#cpf').onclick = () => navigator.clipboard.writeText(formLink).then(() => toast('Form link copied.'));
+  $$('[data-junk]').forEach((b) => (b.onclick = () => busy(b, async () => { try { await updateDoc(doc(db, 'enquiries', b.dataset.junk), { status: 'junk', handledBy: S.profile.name || '' }); paneEnquiries(); } catch (e) { toast(niceError(e)); } })));
+  $$('[data-acc]').forEach((b) => (b.onclick = () => busy(b, async () => {
+    const r = fresh.find((x) => x.id === b.dataset.acc), out = $('[data-eo]', b.closest('.item'));
+    try {
+      const m = mobile10(r.mobile), kids = (r.children || []).filter((c) => c.name);
+      const l0 = leadBy[m] || {};
+      const enq = { id: r.id, date: todayIso(), address: r.address || '', landmark: r.landmark || '', relation: r.relation || '', email: r.email || '', heardFrom: r.heardFrom || '', referredBy: r.referredBy || '',
+        sibling: r.sibling || '', transport: r.transport || '', visitPref: r.visitPref || '', message: r.message || '', dob: kids[0]?.dob || '', gender: kids[0]?.gender || '', currentSchool: kids[0]?.currentSchool || '' };
+      const lead = { mobile: m, parentName: r.parentName || l0.parentName || '', email: r.email || l0.email || '', area: r.area || l0.area || '', campus: kids[0]?.campus || l0.campus || '',
+        children: [...(l0.children || []).filter((k) => k.name && k.name !== '?' && !kids.some((c) => c.name.toLowerCase() === k.name.toLowerCase())), ...kids.map((c) => ({ name: c.name, grade: c.grade || '' }))],
+        stage: 'Enquiry', enquiry: enq, nextCall: todayIso(), ids: [...new Set([...(l0.ids || []), r.id])], updated: serverTimestamp() };
+      if (!leadBy[m]) Object.assign(lead, { source: 'Online form', leadDate: new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 19), year: admYear(todayIso()), callsMade: 0, calls: [], reason: '' });
+      await setDoc(doc(db, 'leads', m), lead, { merge: true });
+      await updateDoc(doc(db, 'enquiries', r.id), { status: 'accepted', handledBy: S.profile.name || '' });
+      await giveAppLogin({ id: m, ...l0, ...lead }, out);
+      b.disabled = true; b.textContent = 'Done';
+    } catch (e) { toast(niceError(e)); }
+  })));
   $$('.fu').forEach((el) => {
     const m = el.dataset.m, sid = el.dataset.s, l = leadBy[m];
     $('[data-open]', el).onclick = () => { if (l) leadDetail(l, () => paneEnquiries()); else studentDetail(studs.find((x) => x.id === sid)); };
