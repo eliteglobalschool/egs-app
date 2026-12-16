@@ -214,3 +214,11 @@ table.stu tr[data-id]:hover td{background:#F6F7FB}
 .fb{background:#EEF0F6;border-radius:6px;height:22px;overflow:hidden}.fb span{display:block;height:100%;background:linear-gradient(90deg,#253469,#3B4F95);border-radius:6px}
 .cols2{display:grid;grid-template-columns:1fr 1fr;gap:16px}.cols2 .card{margin-top:0}
 @media (max-width:800px){.cols2{grid-template-columns:1fr}.fun{grid-template-columns:1fr;gap:4px}}
+
+/* filter bars stay on screen while the list scrolls */
+.card.filters{position:sticky;top:calc(var(--toph,0px) + var(--tabsh,0px));z-index:12;padding:12px 14px;box-shadow:0 6px 16px rgba(36,51,106,.10)}
+.card.filters h2{margin-bottom:8px}
+.card.filters .row{flex-wrap:wrap;gap:8px}
+.card.filters .row>select{flex:0 1 auto;min-height:40px;padding-top:6px;padding-bottom:6px}
+.card.filters .row>input{min-height:40px;flex:1 1 200px}
+@media (max-width:700px){.card.filters{position:static}}

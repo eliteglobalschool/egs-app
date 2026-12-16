@@ -320,6 +320,7 @@ function bindOut() {
   const hm = $('#home'); if (hm) hm.onclick = (e) => { e.preventDefault(); window.scrollTo(0, 0); route(); }; // logo = home
   // keep the step bar of the form just under the fixed header
   const top = $('.top'); if (top) document.documentElement.style.setProperty('--toph', top.offsetHeight + 'px');
+  const tb = $('.tabs'); document.documentElement.style.setProperty('--tabsh', (tb ? tb.offsetHeight : 0) + 'px');
   const sw = $('#sw');
   if (sw) sw.onclick = () => switchTo(document.body.dataset.view === 'parent' ? 'staff' : 'parent');
 }
@@ -416,7 +417,7 @@ function downloadCsv(name, rows) {
 async function paneStudents() {
   const pane = $('#pane');
   const camps = myCampus() === 'BOTH' ? Object.entries(CAMPUSES) : [[myCampus(), CAMPUSES[myCampus()]]];
-  pane.innerHTML = `<div class="card"><div class="row"><input id="q" class="grow" style="min-width:260px" placeholder="Search name, mobile or number">
+  pane.innerHTML = `<div class="card filters"><div class="row"><input id="q" class="grow" style="min-width:260px" placeholder="Search name, mobile or number">
     <select id="fc" style="width:auto">${camps.length > 1 ? '<option value="">Both campuses</option>' : ''}${camps.map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
     <select id="fg" style="width:auto"><option value="">All classes</option>${GRADES.map((g) => `<option>${g}</option>`).join('')}</select>
     <select id="fs" style="width:auto"><option value="">All sections</option><option value="-">No section yet</option>${['A', 'B', 'C', 'D'].map((x) => `<option>${x}</option>`).join('')}</select>
@@ -714,7 +715,7 @@ async function paneStaff() {
   pane.innerHTML = `<div class="card" data-fold><h2>Import staff from the Employee Master <span class="fsum">Excel or CSV</span></h2>
       <p class="muted small" style="margin:0">Choose the <b>Employee Master</b> file (Excel or CSV). Only names, designation, campus, mobile and email are read – never salary or bank details. Importing again updates the list and keeps the access you already set.</p>
       <input type="file" id="sf" accept=".csv,.xlsx,.xls" style="margin-top:10px"><div id="sprev"></div></div>
-    <div class="card"><h2>Staff</h2><div class="row"><input id="sq" class="grow" placeholder="Search name, ID, designation or mobile">
+    <div class="card filters"><h2>Staff</h2><div class="row"><input id="sq" class="grow" placeholder="Search name, ID, designation or mobile">
       <select id="sc" style="width:auto"><option value="">All campuses</option><option value="STAR">Star</option><option value="SMART">Smart</option><option value="BOTH">Both</option></select>
       <select id="sa" style="width:auto"><option value="">All access</option>${Object.entries(ROLE_LABEL).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
       <select id="sl" style="width:auto"><option value="">Login: all</option><option value="no">No login yet</option><option value="yes">Has login</option></select></div>
@@ -1023,7 +1024,7 @@ async function paneLeads() {
   const callers = [...new Set(all.map((l) => l.telecaller).filter(Boolean))].sort();
   const sources = [...new Set(all.map((l) => l.source).filter(Boolean))].sort();
   const years = [...new Set(all.map((l) => l.year).filter(Boolean))].sort().reverse();
-  pane.innerHTML = `<div class="card"><div class="row"><input id="lq" class="grow" style="min-width:220px" placeholder="Search name, mobile, child or area">
+  pane.innerHTML = `<div class="card filters"><div class="row"><input id="lq" class="grow" style="min-width:220px" placeholder="Search name, mobile, child or area">
     <select id="ls" style="width:auto"><option value="">All stages</option><option value="due">Due for a call today</option>${STAGES.map((x) => `<option>${x}</option>`).join('')}</select>
     <select id="lc" style="width:auto"><option value="">Any campus</option><option value="SMART">Smart</option><option value="STAR">Star</option><option value="-">Not decided</option></select>
     <select id="lt" style="width:auto"><option value="">All callers</option>${callers.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
