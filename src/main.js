@@ -742,7 +742,7 @@ const LANGS = ['Tamil', 'Hindi', 'French', 'Arabic'];
 const APP_STEPS = ['Applying to', 'Child', 'Parents', 'Home & school', 'Other details', 'Documents & payment'];
 // Documents: req = must be uploaded before submitting (when upload is switched on)
 const DOC_LIST = [
-  { k: 'photo', l: 'Passport-size photo of the child', n: 'Recent (last 6 months), plain light background, face clearly visible', req: true, photo: true },
+  { k: 'photo', l: 'Passport-size photo of the child', n: 'Recent, plain light background', req: true, photo: true },
   { k: 'birth', l: "Child's birth certificate", req: true },
   { k: 'aadhaar', l: "Child's Aadhaar card", n: 'Front side', req: true, ind: true },
   { k: 'fatherAadhaar', l: "Father's Aadhaar card", n: "Father's or mother's is needed", ind: true },
@@ -752,7 +752,7 @@ const DOC_LIST = [
   { k: 'frro', l: 'FRRO registration / Residential Permit', n: 'If staying in India more than 180 days', fx: true },
   { k: 'parentPassport', l: "Father's or mother's passport", n: 'Photo page', req: true, fx: true },
   { k: 'address', l: 'Address proof', n: 'EB bill, rental agreement or gas bill', req: true },
-  { k: 'tc', l: 'Transfer Certificate (TC)', n: 'Grade 1 and above. If not issued yet, upload it later' },
+  { k: 'tc', l: 'Transfer Certificate (TC)', n: 'Grade 1 and above; can be uploaded later' },
   { k: 'report', l: 'Last report card', n: 'If the child went to school' },
   { k: 'community', l: 'Community certificate', n: 'If applicable', ind: true }
 ];
@@ -768,47 +768,45 @@ const payOn = (c) => cfOn() || !!upiFor(c || 'SMART');
 function viewAppIntro(k) {
   const a = k.application || {};
   const camp = a.campus || k.campus, grade = a.grade || k.grade;
-  const started = !!k.application;
+  const started = !!k.application, online = payOn(camp);
   const steps = [
-    ['Application – form, documents and ₹500', `Fill this form (about 10–15 minutes; it saves as you type), upload the documents, and pay the ${N('appFee')} of ₹500${payOn(camp) ? ' online' : ' at the campus office'}. That day is Day 0.`],
-    [`${N('reservation')} – 5 working days`, `From Day 0 you have 5 working days (Sundays not counted) to pay the ${N('advanceFee')} of ₹10,000 and get the ${N('concession')}: the ${N('enrolFee')} becomes ₹20,000 instead of ₹25,000. Smart Campus applications by 31 Jan 2027: ${N('enrolFee')} ₹0.`],
-    ['Documents verified', 'The office checks the documents you uploaded. If anything is unclear, we ask you to upload it again.'],
-    [N('slot'), 'You choose a date and time in the app.'],
-    [N('assessment'), 'About 2 hours with your child, so our teachers understand their level and can plan support.'],
-    [N('parentsMeeting'), 'With the Principal and Vice Principal, the same day or the next working day. Please bring the originals of the uploaded documents with one photocopy each.'],
-    [N('offered'), "Decided on the child's age, documents and seat availability. You get the admission number on WhatsApp."],
-    ['Balance fees', `Pay the balance of the ${N('enrolFee')} by 5 March 2027, or within 3 working days of the offer, whichever is later.`],
-    [N('confirmed'), 'Books and kits are given by 5 April 2027. School reopens on 7 April 2027.']
+    `<b>Application</b> – fill this form, upload the documents and pay the ${N('appFee')} of ₹500${online ? ' online' : ' at the campus office'}. That day is Day 0.`,
+    `<b>${N('reservation')}</b> – 5 working days (Sundays not counted) to pay the ₹10,000 ${N('advanceFee')} for the ${N('concession')} (${N('enrolFee')} ₹20,000 instead of ₹25,000).`,
+    `<b>Documents verified</b> – the office checks your uploads and asks again if anything is unclear.`,
+    `<b>${N('slot')}</b> – choose a date and time in the app.`,
+    `<b>${N('assessment')}</b> – about 2 hours with your child. It is not an entrance test.`,
+    `<b>${N('parentsMeeting')}</b> – with the Principal and Vice Principal. Bring the originals of the uploaded documents.`,
+    `<b>${N('offered')}</b> – decided on age, documents and seats; admission number sent on WhatsApp.`,
+    `<b>Balance fees</b> – by 5 March 2027, or within 3 working days of the offer.`,
+    `<b>${N('confirmed')}</b> – books and kits by 5 April 2027; school reopens 7 April 2027.`
   ];
+  const docLine = (d) => `<li>${esc(d.l)}${d.req ? ' <b class="rq">*</b>' : ''}${d.n ? ` <span class="muted">– ${esc(d.n)}</span>` : ''}</li>`;
   document.body.dataset.view = 'parent';
-  render(`<div class="wrap wide">${topBar('Before you start', 'Application form · 2027–28')}<div class="body"><div class="cols"><div>
-  <section class="card applying"><div class="small muted">You are applying for</div>
-    <div class="aname">${esc(k.name)}</div>
-    <div class="arow"><span class="pill">${esc(grade)}</span><span class="pill gold">${esc(campusShort(camp))}</span></div>
-    <p class="small muted" style="margin:8px 0 0">Wrong campus or class? You can change it in step 1 of the form.</p></section>
-
-  <section class="card"><h2><span class="n">1</span>How admission works</h2>
-    <ol class="tl">${steps.map(([t, d], i) => `<li class="${i === 0 ? 'now' : ''}"><b>${esc(t)}</b><span>${esc(d)}</span></li>`).join('')}</ol></section>
-
-  </div><div>
-  <section class="card"><h2><span class="n">2</span>Documents you need</h2>
-    <p class="small muted" style="margin:0 0 10px">${uploadOn() ? '<b>Upload</b> a clear photo or PDF of each at the end of the form. <b>Also bring</b> the originals with one photocopy each when you come for the Parents Meeting. We check the originals and give them back the same day.' : 'Bring the originals with one photocopy each to the campus. We check the originals and give them back the same day.'}</p>
-    <ul class="docs dots">${DOC_LIST.filter((d) => !d.fx).map((d) => `<li><b>${esc(d.l)}</b>${d.req ? ' <span class="req">Required</span>' : ''}${d.n ? `<span>${esc(d.n)}</span>` : ''}</li>`).join('')}</ul>
-    <p class="small" style="margin:12px 0 0"><b>Foreign nationals:</b> instead of Aadhaar, bring the child's passport, visa or OCI card, FRRO registration (if staying more than 180 days) and a parent's passport.</p></section>
-
-  ${uploadOn() ? `<section class="card"><h2><span class="n">3</span>Photo and file rules</h2>
-    <ul class="rules">
-      <li><b>Files accepted:</b> photo (JPG or PNG) or PDF. One file per document, up to 5 MB.</li>
-      <li><b>Take the photo in daylight,</b> with the document flat on a table, all four corners showing and the writing sharp and easy to read.</li>
-      <li><b>Size:</b> at least 1000 pixels on the shorter side. Any phone camera from the last few years is fine. Don't use screenshots or photos forwarded on WhatsApp – they are too blurred.</li>
-      <li><b>Child's photo:</b> passport style, at least 600 × 600 pixels, plain light background, face clearly visible.</li>
-      <li>We shrink big photos automatically, so you don't need to resize anything.</li>
-    </ul></section>` : ''}
-
-  <div class="note">Admission is given only on the basis of the child's age, documents and seat availability. Please read the <a href="https://www.eliteglobalschools.com/terms-and-conditions.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</div>
-  <section class="card"><label class="decl" style="border:0;padding:0"><input id="ack" type="checkbox" ${started ? 'checked' : ''}><span>I have read and understood the admission steps above, and I have these documents ready.</span></label>
-  <div class="navrow"><button class="btn ghost" id="back">Back</button><button class="btn grow" id="go" ${started ? '' : 'disabled'}>${started ? 'Continue application' : 'Start application'}</button></div></section></div></div>
-  </div></div>`);
+  render(`<div class="wrap flat">${topBar('Before you start', 'Application form · 2027–28')}<div class="body">
+  <div class="panel">
+    <div class="ph">Application for Admission 2027–28</div>
+    <div class="pbody center-txt">
+      <div class="pkid">${esc(k.name)} <span>·</span> ${esc(grade)} <span>·</span> ${esc(campusShort(camp))}</div>
+      <div class="small muted">Wrong campus or class? You can change it in step 1 of the form.</div>
+    </div>
+    <div class="ph">How admission works</div>
+    <ol class="plist">${steps.map((t) => `<li>${t}</li>`).join('')}</ol>
+    <div class="ph">Keep these documents ready</div>
+    <div class="pbody"><p class="small" style="margin:0 0 6px">${uploadOn() ? 'Upload a clear photo or PDF of each in the form, and bring the originals with one photocopy each to the Parents Meeting.' : 'Bring the originals with one photocopy each to the Parents Meeting.'} <b class="rq">*</b> = required</p>
+      <ul class="plist two">${DOC_LIST.filter((d) => !d.fx).map(docLine).join('')}</ul>
+      <p class="small" style="margin:6px 0 0"><b>Foreign nationals:</b> instead of Aadhaar – child's passport, visa or OCI card, FRRO registration (if staying more than 180 days) and a parent's passport.</p></div>
+    ${uploadOn() ? `<div class="ph">Photo and file rules</div>
+    <ul class="plist">
+      <li><b>Files:</b> photo (JPG or PNG) or PDF, one per document, up to 5 MB. Large photos are reduced automatically.</li>
+      <li><b>Documents:</b> flat on a table, in daylight, all four corners showing, at least 1000 pixels on the shorter side. No WhatsApp-forwarded photos.</li>
+      <li><b>Child's photo:</b> passport style, plain light background, face clearly visible, at least 600 × 600 pixels.</li>
+    </ul>` : ''}
+    <div class="hl">Admission is given only on the basis of the child's age, documents and seat availability. The ${esc(N('appFee'))} of ₹500 is not refundable. Please read the <a href="https://www.eliteglobalschools.com/terms-and-conditions.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</div>
+    <div class="pbody">
+      <label class="decl big"><input id="ack" type="checkbox" ${started ? 'checked' : ''}><span>I have read and accept the above admission process, documents and Terms &amp; Conditions.</span></label>
+      <div class="navrow"><button class="btn ghost" id="back">Back</button><button class="btn grow" id="go" ${started ? '' : 'disabled'}>${started ? 'Continue application' : 'Start application'}</button></div>
+    </div>
+  </div></div></div>`);
   bindOut();
   $('#ack').onchange = () => ($('#go').disabled = !$('#ack').checked);
   $('#back').onclick = () => viewParent();

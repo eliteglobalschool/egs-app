@@ -163,3 +163,18 @@ div.miss{outline:2px solid #B3261E;outline-offset:3px;border-radius:14px}
   .cols .docs{grid-template-columns:1fr 1fr}
   .wide .body{padding-top:18px}
 }
+/* flat "Before you start" page (wide on laptops) */
+.flat .body,.flat .top>.in{max-width:1100px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-top:14px}
+.panel .ph{background:var(--navy);color:#fff;text-align:center;font-weight:700;font-size:16px;padding:10px 14px}
+.panel .pbody{padding:12px 18px}
+.center-txt{text-align:center}
+.pkid{font-size:20px;font-weight:800;color:var(--navy);margin-bottom:2px}.pkid span{color:var(--gold)}
+.plist{margin:0;padding:10px 18px 10px 40px;display:grid;gap:7px;font-size:14.5px;line-height:1.45}
+.pbody .plist{padding:4px 0 4px 22px}
+.plist b{color:var(--navy)}
+.plist.two{grid-template-columns:1fr}
+@media(min-width:900px){.plist.two{grid-template-columns:1fr 1fr;column-gap:28px}}
+.hl{background:#FFF1C2;border-top:1px solid #F3D9A8;border-bottom:1px solid #F3D9A8;padding:10px 18px;font-weight:600;font-size:14.5px;text-align:center}
+.hl a{color:var(--navy)}
+.decl.big{border:0;padding:4px 0;font-size:16px;font-weight:700;color:var(--navy)}
