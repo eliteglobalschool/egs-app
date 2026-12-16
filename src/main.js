@@ -24,7 +24,7 @@ export const CAMPUSES = {
 const GRADES = ['Pre-KG', 'LKG', 'UKG', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9'];
 const GRADES_FOR = { SMART: GRADES, STAR: GRADES.slice(0, 8) }; // Star Campus: Pre-KG to Grade 5
 const SOURCES = ['Facebook / Instagram ad', 'YouTube', 'Google search', 'School website', 'Friend or parent referral', 'Poster / hoarding', 'Newspaper', 'Walked past the school', 'Other'];
-const STATUS = ['Enquiry', 'Application submitted', 'Documents verified', 'Slot booked', 'Interaction done', 'Parents Meeting done', 'Admission Offered', 'Enrolment Confirmed'];
+const STATUS = ['Enquiry', 'Application submitted', 'Slot booked', 'Documents verified', 'Interaction done', 'Parents Meeting done', 'Admission Offered', 'Enrolment Confirmed'];
 const DEFAULT_NAMES = {
   appFee: 'Application & Registration Fee',
   enrolFee: 'Enrolment Fee',
@@ -34,7 +34,7 @@ const DEFAULT_NAMES = {
   kitFee: 'Kit Fee',
   tuitionFee: 'Tuition Fee',
   transport: 'Transport Charges',
-  assessment: 'Student Interaction & Diagnostic Assessment',
+  assessment: 'Student Interaction',
   slot: 'Interaction Slot',
   parentsMeeting: 'Parents Meeting',
   offered: 'Admission Offered',
@@ -105,6 +105,7 @@ async function loadSettings() {
   try {
     const n = await getDoc(doc(db, 'settings', 'names'));
     if (n.exists()) S.names = { ...DEFAULT_NAMES, ...n.data() };
+    if (/Diagnostic/i.test(S.names.assessment || '')) S.names.assessment = DEFAULT_NAMES.assessment; // renamed 16 Dec 2026
     const a = await getDoc(doc(db, 'settings', 'admission'));
     if (a.exists()) S.admission = { ...DEFAULT_ADMISSION, ...a.data() };
     const ap = await getDoc(doc(db, 'settings', 'app'));
@@ -294,7 +295,7 @@ async function viewParent() {
       <div class="row"><div class="grow"><div style="font-size:18px;font-weight:700">${esc(k.name)}</div>
       <div class="muted small">${esc(k.grade)} · ${esc(CAMPUSES[k.campus] || '')}${k.admissionNo ? ` · Adm. No. <b>${esc(k.admissionNo)}</b>` : ''}</div></div>${statusPill(k)}</div>
       ${['Withdrawn', 'Admission could not be offered'].includes(k.status) ? '' : stepsHtml(k)}
-      ${k.reuploadNote && k.status === 'Application submitted' ? `<div class="note" style="margin-top:12px"><b>Please upload again:</b> ${esc(k.reuploadNote)} <button class="btn ghost small" data-app="${k.id}" data-form="1">Open form</button></div>` : ''}
+      ${k.reuploadNote && ['Application submitted', 'Slot booked'].includes(k.status) ? `<div class="note" style="margin-top:12px"><b>Please upload again:</b> ${esc(k.reuploadNote)} <button class="btn ghost small" data-app="${k.id}" data-form="1">Open form</button></div>` : ''}
       ${parentNext(k)}</div>`).join('') +
       `<div class="note">Coming soon in this app: attendance, homework, timetable and circulars.</div>`;
     $$('[data-app]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.app); return k.appSubmitted && !k.appUnlocked && !k.reuploadNote && b.dataset.form !== '1' ? viewAppPreview(k, k.application || {}) : k.appSubmitted ? viewApplication(k) : viewAppIntro(k); }));
@@ -779,10 +780,10 @@ function viewAppIntro(k) {
   const steps = [
     `<b>Application</b> – fill this form, upload the documents and pay the ${N('appFee')} of ₹500${online ? ' online' : ' at the campus office'}. That day is Day 0.`,
     `<b>${N('reservation')}</b> – 5 working days (Sundays not counted) to pay the ₹10,000 ${N('advanceFee')} for the ${N('concession')} (${N('enrolFee')} ₹20,000 instead of ₹25,000).`,
-    `<b>Documents verified</b> – the office checks your uploads and asks again if anything is unclear.`,
-    `<b>${N('slot')}</b> – choose a date and time in the app.`,
+    `<b>${N('slot')}</b> – choose a date and time in the app, right after paying the ₹500.`,
+    `<b>Documents verified</b> – on that day, bring the originals with one photocopy each; the office checks them against your uploads.`,
     `<b>${N('assessment')}</b> – about 2 hours with your child. It is not an entrance test.`,
-    `<b>${N('parentsMeeting')}</b> – with the Principal and Vice Principal. Bring the originals of the uploaded documents.`,
+    `<b>${N('parentsMeeting')}</b> – with the Principal and Vice Principal, the same day or the next working day.`,
     `<b>${N('offered')}</b> – decided on age, documents and seats; admission number sent on WhatsApp.`,
     `<b>Balance fees</b> – by 5 March 2027, or within 3 working days of the offer.`,
     `<b>${N('confirmed')}</b> – books and kits by 5 April 2027; school reopens 7 April 2027.`
@@ -1014,7 +1015,7 @@ async function viewApplication(k) {
     <ol class="tl small-tl">
       <li class="now"><b>Check, submit and pay ₹500</b><span>${payOn(radio('a_camp') || camp0) ? (cfOn() ? 'Online on the next screen – UPI, card or net banking.' : 'Online by UPI, on the next screen.') : 'At the campus office.'} That day is Day 0.</span></li>
       <li><b>${esc(N('reservation'))}</b><span>5 working days to pay the ₹10,000 ${esc(N('advanceFee'))} for the ${esc(N('concession'))}.</span></li>
-      <li><b>Documents verified → ${esc(N('slot'))}</b><span>You choose a date and time in the app.</span></li>
+      <li><b>${esc(N('slot'))}</b><span>Choose a date and time in the app straight away. Bring the original documents on that day.</span></li>
       <li><b>${esc(N('assessment'))} and ${esc(N('parentsMeeting'))}</b><span>Then ${esc(N('offered'))}, balance fees and ${esc(N('confirmed'))}.</span></li>
     </ol>
     <div class="note"><b>Please bring</b> the originals of the documents you uploaded, with one photocopy each, when you come for the ${esc(N('parentsMeeting'))}.</div>
@@ -1183,7 +1184,7 @@ async function viewApplication(k) {
 // =====================================================================
 // Admission process 2027–28 (in this order):
 // 1 Application (form + documents + ₹500) → 2 Reservation Period (₹10,000 Advance Enrolment Fee, 5 working days)
-// → 3 Documents verified → 4 Interaction Slot → 5 Student Interaction & Diagnostic Assessment → 6 Parents Meeting
+// → 3 Interaction Slot (straight after the ₹500) → 4 Documents verified (originals, on the interaction day) → 5 Student Interaction → 6 Parents Meeting
 // → 7 Admission Offered (+ admission number) → 8 Balance fees → 9 Enrolment Confirmed
 // =====================================================================
 const FEE = {
@@ -1220,8 +1221,8 @@ function feeInfo(s) {
 }
 const STEP_KEYS = [
   ['Application submitted', () => 'Application, documents and ₹500 paid'],
-  ['Documents verified', () => 'Documents verified'],
   ['Slot booked', () => N('slot')],
+  ['Documents verified', () => 'Documents verified (originals)'],
   ['Interaction done', () => N('assessment')],
   ['Parents Meeting done', () => N('parentsMeeting')],
   ['Admission Offered', () => N('offered')],
@@ -1285,9 +1286,8 @@ function parentNext(k) {
   else if (pp.advance && !k.advanceFee) out += box(`Your ₹10,000 payment (ref. ${esc(pp.advance.utr)}) is being checked by the office.`);
   else if (k.advanceFee) out += box(`✓ ${esc(N('advanceFee'))} ₹${esc(k.advanceFee.amount)} received.${f.advOnTime && f.canConcession ? ` ${esc(N('concession'))} applied.` : ''}`, 'carried');
   // next step
-  if (st === 'Application submitted') out += box('The office is checking your documents. If anything is unclear, we will ask you to upload it again.');
-  if (st === 'Documents verified') out += box(`<b>Next: choose your ${esc(N('slot'))}</b> for the ${esc(N('assessment'))} and the ${esc(N('parentsMeeting'))}.<button class="btn block" data-slot="${k.id}" style="margin-top:10px">Choose a date and time</button>`);
-  if (['Slot booked', 'Interaction done'].includes(st) && k.slot) out += box(`<b>${esc(N('slot'))}:</b> ${esc(niceDay(k.slot.date))}, ${esc(k.slot.time)} at ${esc(campusShort(k.campus))}. Please bring the original documents with one photocopy each.${st === 'Slot booked' && !(k.slotChanges > 0) ? `<button class="btn ghost small" data-slot="${k.id}" style="margin-top:8px">Change the slot (once)</button>` : ''}`);
+  if (st === 'Application submitted') out += box(`<b>Next: choose your ${esc(N('slot'))}</b> for the ${esc(N('assessment'))} and the ${esc(N('parentsMeeting'))}. Please bring the original documents with one photocopy each on that day.<button class="btn block" data-slot="${k.id}" style="margin-top:10px">Choose a date and time</button>`);
+  if (['Slot booked', 'Documents verified', 'Interaction done'].includes(st) && k.slot) out += box(`<b>${esc(N('slot'))}:</b> ${esc(niceDay(k.slot.date))}, ${esc(k.slot.time)} at ${esc(campusShort(k.campus))}. Please bring the original documents with one photocopy each.${st === 'Slot booked' && !(k.slotChanges > 0) ? `<button class="btn ghost small" data-slot="${k.id}" style="margin-top:8px">Change the slot (once)</button>` : ''}`);
   if (st === 'Parents Meeting done') out += box('Thank you for meeting us. The school will send you the admission decision on WhatsApp.');
   if (st === 'Admission Offered') {
     out += box(`<b>${esc(N('offered'))}.</b> Admission No. <b>${esc(k.admissionNo || '')}</b>.<br>${esc(N('enrolFee'))}: ₹${f.enrol.toLocaleString('en-IN')}${f.advPaid ? ` · paid ₹${f.advPaid.toLocaleString('en-IN')}` : ''} · <b>balance ₹${f.balance.toLocaleString('en-IN')}</b>, due by <b>${esc(niceDay(f.due))}</b>. Tuition, kit (optional) and transport fees as per the fee schedule.
@@ -1379,13 +1379,14 @@ function officeSteps(s) {
     h += rec('adv', N('advanceFee'), FEE.advance, pp.advance);
   }
   if (f.waiver && s.appFee) h += `<p class="small" style="margin:0 0 6px"><b>${esc(N('waiver'))}</b>: ${esc(N('enrolFee'))} ₹0 (₹500 paid ${esc(niceDay(f.day0))}).</p>`;
-  if (st === 'Application submitted') {
+  if (st === 'Application submitted') h += '<p class="small muted">Waiting for the parent to choose an Interaction Slot.</p>';
+  if (st === 'Slot booked') {
+    h += `<p style="margin:0 0 8px">${esc(N('slot'))}: <b>${esc(niceDay(s.slot?.date))}, ${esc(s.slot?.time || '')}</b>. On that day, check the originals against the uploads.</p>`;
     const d = (s.application || {}).docs || {};
-    h += `<div class="kid"><b class="kidh">Document verification</b><div class="small muted">Open each document, compare with the form, then tick.</div>${DOC_LIST.filter((x) => d[x.k]).map((x) => `<label class="chk"><input type="checkbox" data-dv="${x.k}" ${(s.docCheck || {})[x.k] ? 'checked' : ''}> ${esc(x.l)} <a href="${esc(d[x.k].url)}" target="_blank" rel="noopener">View</a></label>`).join('') || '<div class="small">No documents uploaded.</div>'}
+    h += `<div class="kid"><b class="kidh">Document verification</b><div class="small muted">Compare each original the parent brought with the uploaded copy and the form, then tick.</div>${DOC_LIST.filter((x) => d[x.k]).map((x) => `<label class="chk"><input type="checkbox" data-dv="${x.k}" ${(s.docCheck || {})[x.k] ? 'checked' : ''}> ${esc(x.l)} <a href="${esc(d[x.k].url)}" target="_blank" rel="noopener">View</a></label>`).join('') || '<div class="small">No documents uploaded.</div>'}
       <div class="row" style="margin-top:8px"><button class="btn small" data-a="docsok">Documents verified</button><button class="btn ghost small" data-a="docsredo">Ask parent to re-upload</button></div></div>`;
   }
-  if (st === 'Documents verified') h += '<p class="small muted">Waiting for the parent to choose an Interaction Slot.</p>';
-  if (st === 'Slot booked') h += `<p style="margin:0 0 8px">${esc(N('slot'))}: <b>${esc(niceDay(s.slot?.date))}, ${esc(s.slot?.time || '')}</b></p><button class="btn small" data-a="interdone">${esc(N('assessment'))} done</button>`;
+  if (st === 'Documents verified') h += `<p style="margin:0 0 8px">${esc(N('slot'))}: <b>${esc(niceDay(s.slot?.date))}, ${esc(s.slot?.time || '')}</b></p><button class="btn small" data-a="interdone">${esc(N('assessment'))} done</button>`;
   if (st === 'Interaction done') h += `<button class="btn small" data-a="meetdone">${esc(N('parentsMeeting'))} done</button>`;
   if (st === 'Parents Meeting done') h += `<div class="row"><button class="btn small" data-a="offer">${esc(N('offered'))} + give number</button><button class="btn ghost small" data-a="notoffered">${esc(N('notOffered'))}</button></div><p class="small muted">Admission is decided only on age, documents and seat availability.</p>`;
   if (st === 'Admission Offered') {
@@ -1455,7 +1456,7 @@ function applicationHtml(s, a, opts = {}) {
   const uploaded = (k) => !!d[k];
   const photoBox = opts.photoUrl ? `<img src="${esc(opts.photoUrl)}" alt="">` : uploaded('photo') ? '<small>Photo uploaded</small>' : '<small>Photo</small>';
   const page1 = `<div class="sheet">
-    <div class="head"><img src="${location.origin}${location.pathname.replace(/[^/]*$/, '')}logo-mark.png" alt="">
+    <div class="head"><img src="${location.origin}${location.pathname.replace(/[^/]*$/, '')}logo-full.png" alt="Elite Global School">
       <div><div class="sn">${H.name}</div><div>${esc(H.sub())}</div><div>(Managed by V.M. YOOSUF EDUCATIONAL &amp; CHARITABLE TRUST)</div>
       <div>${esc(H.addr)}</div><div>Ph. : ${H.ph}, Email ID : info@eliteglobalschools.com, www.eliteglobalschools.com</div></div></div>
     <div class="tline"><span>SL. No. ${esc(opts.slNo || '')}</span><span class="tt">APPLICATION FORM 2027–28</span><span>Admission No. <b>${esc(s.admissionNo || '')}</b></span></div>
@@ -1507,7 +1508,7 @@ const APPDOC_CSS = `
 .appdoc{font-family:'Times New Roman',Georgia,serif;color:#111;font-size:13.5px}
 .appdoc .sheet{background:#fff;border:1px solid #cfd5e3;max-width:794px;margin:0 auto 16px;padding:28px 34px;position:relative;box-sizing:border-box}
 .appdoc .head{display:flex;gap:14px;align-items:flex-start;text-align:center;font-family:Arial,sans-serif;font-size:11.5px;line-height:1.45}
-.appdoc .head img{width:58px;height:58px;object-fit:contain}.appdoc .head>div{flex:1}.appdoc .sn{font-size:22px;font-weight:800;letter-spacing:.3px}
+.appdoc .head img{width:120px;height:auto;max-height:70px;object-fit:contain}.appdoc .head>div{flex:1}.appdoc .sn{font-size:22px;font-weight:800;letter-spacing:.3px}
 .appdoc .tline{display:flex;justify-content:space-between;align-items:center;margin:14px 0 10px;font-weight:700}
 .appdoc .tt{border:1.5px solid #111;border-radius:6px;padding:3px 12px;font-size:16px}
 .appdoc .photo{position:absolute;right:34px;top:196px;width:96px;height:118px;border:1px solid #111;background:#fff;z-index:1;display:flex;align-items:center;justify-content:center;overflow:hidden}

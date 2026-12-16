@@ -80,7 +80,7 @@ service cloud.firestore {
         && request.resource.data.status in ['Enquiry', 'Application submitted', 'Documents verified', 'Slot booked', 'Interaction done', 'Parents Meeting done', 'Admission Offered'];
       allow update: if isAdmin() || (signedIn() && myFamily() == resource.data.familyId && (
         // the form: editable until submitted; after that locked (only documents can be re-uploaded) unless the office unlocks it
-        (resource.data.status in ['Enquiry', 'Application submitted']
+        (resource.data.status in ['Enquiry', 'Application submitted', 'Slot booked']
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['application', 'appUpdated', 'appSubmitted', 'appSubmittedAt', 'appUnlocked'])
           && request.resource.data.get('appUnlocked', false) == false
           && (resource.data.get('appSubmitted', false) == false || resource.data.get('appUnlocked', false) == true
@@ -89,7 +89,7 @@ service cloud.firestore {
               || (resource.data.application.get('noAadhaar', false) == true
                   && request.resource.data.application.diff(resource.data.application).affectedKeys().hasOnly(['docs', 'aadhaar', 'aadhaar4', 'aadhaarEid', 'noAadhaar']))))
         || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['parentPay', 'appUpdated'])
-        || (resource.data.status in ['Documents verified', 'Slot booked'] && request.resource.data.status == 'Slot booked'
+        || (resource.data.status in ['Application submitted', 'Slot booked'] && request.resource.data.status == 'Slot booked'
           && request.resource.data.get('slotChanges', 0) <= 1
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slot', 'slotChanges', 'status', 'appUpdated']))
       ));
