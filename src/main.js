@@ -2433,7 +2433,7 @@ function receiptFor(k, x, rcs) {
 function paidListHtml(k) {
   const list = paymentsOf(k);
   if (!list.length) return '';
-  return `<div class="paid"><div class="row" style="align-items:center"><b class="grow">Payments &amp; receipts</b>${list.length > 1 ? `<button class="linkbtn small" data-rcall="${k.id}">All receipts</button>` : ''}</div>
+  return `<div class="paid"><div class="row" style="align-items:center"><b class="grow">Payments &amp; receipts <span class="small muted" style="font-weight:400">· fee questions: <a href="mailto:accounts@eliteglobalschools.com">accounts@eliteglobalschools.com</a></span></b>${list.length > 1 ? `<button class="linkbtn small" data-rcall="${k.id}">All receipts</button>` : ''}</div>
     ${list.map((x, i) => `<div class="prow"><span>✓ ${esc(KIND_NAME(x.kind))} <b>${rupees(x.rec.amount)}</b> · ${esc(fmtDate(x.rec.at))}${x.rec.rno ? ` · <span class="small muted">${esc(x.rec.rno)}</span>` : ''}</span><button class="btn ghost small" data-rc="${k.id}|${i}">Receipt</button></div>`).join('')}</div>`;
 }
 // Office / accounts: write the payment on the child's record AND its receipt (the receipt number goes on both)
@@ -2468,7 +2468,7 @@ function receiptHtml(r) {
       <tr><td><b>Total</b></td><td style="text-align:right"><b>${Number(r.amount).toLocaleString('en-IN')}.00</b></td></tr></table>
     <p>Rupees <b>${esc(inWords(r.amount))} Only</b></p>
     <p>Paid by: <b>${esc(prettyMode(r.mode))}</b>${r.ref ? ` · Ref.: ${esc(r.ref)}` : ''}${r.by && r.by !== 'Cashfree' ? ` · Received by: ${esc(r.by)}` : ''}</p>
-    <p class="s">This is a computer-generated receipt and does not need a signature. For any question, contact the school office or info@eliteglobalschools.com.</p></div>`;
+    <p class="s">This is a computer-generated receipt and does not need a signature. For any question about fees, write to accounts@eliteglobalschools.com or contact the school office.</p></div>`;
 }
 const RECEIPT_CSS = `body{font-family:Arial,sans-serif;color:#111;margin:0;padding:16px;background:#eef1f7}.rc{max-width:720px;margin:0 auto;background:#fff;padding:28px 32px;border:1px solid #ccc}
 .rch{display:flex;gap:16px;align-items:center;border-bottom:2px solid #24336A;padding-bottom:12px}.rch img{width:110px}.rch b{font-size:17px;color:#24336A}.s{font-size:12px;color:#444;margin-top:2px}
