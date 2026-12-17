@@ -271,3 +271,27 @@ table.stu tr[data-id]:hover td{background:#F6F7FB}
 .slotrow input{width:auto;min-height:38px;padding:4px 8px}.slotrow .sc{width:72px}.slotrow>span{align-self:center}.slotrow .linkbtn{align-self:center;text-decoration:none;color:#B3261E}
 .slotrow .sd{width:150px}.slotrow .sa,.slotrow .sb{width:118px}.slotrow .sc{width:64px}
 select[data-acc]{padding-right:30px!important}
+
+/* ===== Admin menu: side menu on computers, one neat scrolling bar on phones (17 Dec) ===== */
+.adm{display:grid;grid-template-columns:232px minmax(0,1fr);gap:22px;max-width:1440px;margin:0 auto;padding:0 18px;align-items:start}
+.adm>.body{padding-left:0;padding-right:0;max-width:none;width:auto;margin:0}
+.side{position:sticky;top:calc(var(--toph,0px) + 16px);margin-top:16px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 2px 10px rgba(36,51,106,.05);max-height:calc(100vh - var(--toph,0px) - 32px);overflow:auto}
+.sg+.sg{margin-top:6px;padding-top:6px;border-top:1px solid #EEF0F6}
+.sgh{font-size:10.5px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;color:#9AA1B6;padding:8px 10px 4px}
+.side button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;font:inherit;font-size:14px;font-weight:600;color:#3E4763;padding:9px 10px;border-radius:10px;cursor:pointer;text-align:left;position:relative}
+.side button svg{flex:0 0 auto;color:#8A93AD}
+.side button:hover{background:#F4F6FB;color:var(--navy,#24336A)}
+.side button.on{background:#EEF1F9;color:var(--navy,#24336A);font-weight:700}
+.side button.on svg{color:var(--navy,#24336A)}
+.side button.on::before{content:'';position:absolute;left:-10px;top:8px;bottom:8px;width:4px;border-radius:0 4px 4px 0;background:var(--gold,#E8912D)}
+@media (max-width:899px){
+  .adm{display:block;padding:0}
+  .adm>.body{padding:0 14px}
+  .side{position:sticky;top:var(--toph,0px);z-index:15;margin:0;border-radius:0;border:0;border-bottom:1px solid var(--line);box-shadow:none;display:flex;gap:6px;overflow-x:auto;padding:8px 12px;max-height:none;scrollbar-width:none}
+  .side::-webkit-scrollbar{display:none}
+  .sg{display:contents}.sgh{display:none}
+  .side button{width:auto;white-space:nowrap;flex:0 0 auto;padding:7px 12px;border-radius:999px;border:1px solid var(--line);font-size:13px}
+  .side button.on{background:var(--navy,#24336A);color:#fff;border-color:var(--navy,#24336A)}
+  .side button.on svg{color:#fff}.side button.on::before{display:none}
+}
+body[data-view=staff] .top>.in{max-width:1440px}

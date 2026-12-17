@@ -447,6 +447,22 @@ function viewTeacher() {
 // ---------- admin ----------
 const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['pay', 'Payments'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
 const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'pay', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['staff'] };
+// Side menu (computers) / scrolling bar (phones), grouped
+const NAV_GROUPS = [['Admissions', ['dash', 'leads', 'enq']], ['Students', ['students', 'classes', 'add', 'old']], ['Finance', ['pay']], ['School', ['staff', 'settings']]];
+const NAV_LABEL = { dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
+const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const NAV_ICON = {
+  dash: ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+  leads: ic('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>'),
+  enq: ic('<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'),
+  pay: ic('<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>'),
+  students: ic('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'),
+  classes: ic('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'),
+  add: ic('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>'),
+  old: ic('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M16 11l2 2 4-4"/>'),
+  staff: ic('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2.5"/><path d="M5.5 17a3.5 3.5 0 0 1 7 0M15 9h3M15 13h3"/>'),
+  settings: ic('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+};
 const tabsFor = () => ALL_TABS.filter((t) => (TABS_FOR[myRole()] || []).includes(t[0]));
 function viewAdmin() {
   document.body.dataset.view = 'staff';
@@ -454,10 +470,13 @@ function viewAdmin() {
   if (!tabs.some((t) => t[0] === S.tab)) S.tab = tabs[0][0];
   const title = { admin: 'Admin', office: 'Admin office', calldesk: 'Call desk', accounts: 'Accounts', hr: 'HR' }[myRole()] || 'Staff';
   render(`<div class="wrap">${topBar(title, `Elite Global School · ${S.profile.staffRole || ROLE_LABEL[myRole()] || ''}${myRole() !== 'admin' && S.profile.campus && S.profile.campus !== 'BOTH' ? ' · ' + campusName(S.profile.campus) + ' Campus' : ''}`, 'My children')}
-    <div class="tabs"><div class="in">${tabs.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-    <div class="body" id="pane"></div></div>`, true);
+    <div class="adm"><nav class="side" aria-label="Menu">${NAV_GROUPS.map(([g, keys]) => { const items = tabs.filter((t) => keys.includes(t[0])); return items.length ? `<div class="sg"><div class="sgh">${g}</div>${items.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${NAV_ICON[k] || ''}<span>${NAV_LABEL[k] || l}</span></button>`).join('')}</div>` : ''; }).join('')}</nav>
+    <div class="body" id="pane"></div></div></div>`, true);
   bindOut();
-  $$('.tabs button').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); }));
+  const side = $('.side');
+  document.documentElement.style.setProperty('--tabsh', (innerWidth < 900 ? side.offsetHeight : 0) + 'px');
+  if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
+  $$('.side button').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
   ({ pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
@@ -678,6 +697,18 @@ async function makeInvite(inv, out, children = '') {
   await setDoc(doc(db, 'invites', tok), { ...inv, mobile: m, used: false, created: serverTimestamp(), by: S.profile.id });
   const link = appLink(`invite=${tok}`);
   if (inv.role === 'parent') notifyWA('invite', { invite: tok, children });
+  else {
+    // Staff: the login link goes to their EMAIL only (not WhatsApp)
+    out.innerHTML = '<p class="small muted" style="margin:6px 0 0">Emailing the login link…</p>';
+    try {
+      const r = await callScript({ action: 'staffMail', invite: tok });
+      out.innerHTML = `<div class="note" style="margin-top:8px">✓ Login link emailed to <b>${esc(r.email)}</b>. <button class="linkbtn small" id="cp">Copy link</button></div>`;
+    } catch (e) {
+      out.innerHTML = `<div class="note" style="margin-top:8px"><span class="err" style="margin:0">Not emailed: ${esc(e.message)}</span> You can copy the link and give it to ${esc(inv.name || m)} yourself. <button class="btn ghost small" id="cp">Copy link</button></div>`;
+    }
+    $('#cp', out).onclick = () => navigator.clipboard.writeText(link).then(() => toast('Link copied.'));
+    return;
+  }
   const msg = `Dear ${inv.name || 'Parent'},\n\nWelcome to the Elite Global School app${inv.role !== 'parent' ? ` (${ROLE_LABEL[inv.role] || 'staff'} login)` : ''}. Please tap the link below to set your 4-digit PIN. Your mobile number is your login ID.\n\n${link}\n\nPlease do not share this link.\n\n— Elite Global School`;
   out.innerHTML = `<div class="note" style="margin-top:10px"><b>Login link ready.</b> Send it to ${esc(m)} only.<div class="row" style="margin-top:8px">
     <a class="btn small" target="_blank" rel="noopener" href="https://wa.me/91${m}?text=${encodeURIComponent(msg)}">Send on WhatsApp</a>
@@ -798,14 +829,14 @@ async function paneStaff() {
       <select id="sc" style="width:auto"><option value="">All campuses</option><option value="STAR">Star</option><option value="SMART">Smart</option><option value="BOTH">Both</option></select>
       <select id="sa" style="width:auto"><option value="">All access</option>${Object.entries(ROLE_LABEL).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
       <select id="sl" style="width:auto"><option value="">Login: all</option><option value="no">No login yet</option><option value="yes">Has login</option></select></div>
-      <div class="row" style="margin-top:10px;align-items:center"><div id="scnt" class="grow small muted"></div><button class="btn small" id="bulk">Create login links for the ones shown without a login</button></div>
+      <div class="row" style="margin-top:10px;align-items:center"><div id="scnt" class="grow small muted"></div><button class="btn small" id="bulk">Email login links to everyone shown without a login</button></div>
       <div id="bout"></div></div>
     <div class="card"><div class="scroll freeze"><table class="stu" id="stbl"><tr><td class="muted">Loading…</td></tr></table></div></div>
     <div class="card" data-fold><h2>Add one person by hand <span class="fsum">not in the Employee Master</span></h2><div class="grid2">
       <div><label>Name</label><input id="mn"></div><div><label>WhatsApp number</label><input id="mm" type="tel" inputmode="numeric" maxlength="14"></div>
       <div><label>Access</label><select id="mr">${grant.filter((k) => k !== 'none').map((k) => `<option value="${k}">${ROLE_LABEL[k]}</option>`).join('')}</select></div>
       <div><label>Campus</label><select id="mc"><option value="STAR">Star</option><option value="SMART">Smart</option><option value="BOTH">Both</option></select></div>
-      <div><label>Job title</label><input id="mt" placeholder="e.g. Coordinator"></div></div>
+      <div><label>Job title</label><input id="mt" placeholder="e.g. Coordinator"></div><div><label>Email (the login link is sent here)</label><input id="me" type="email"></div></div>
       <button class="btn" id="go" style="margin-top:14px">Create login link</button><div id="out"></div></div>`;
   foldCards(pane);
   freezeBar(pane);
@@ -814,7 +845,7 @@ async function paneStaff() {
     try { const r = await callScript({ action: 'staffSync' }); if (!r.ok) throw new Error(r.error || 'Could not sync'); toast(`Staff list updated: ${r.total} people (${r.added} new).`); paneStaff(); }
     catch (e) { $('#ssyncout').innerHTML = `<span class="err">${esc(e.message || niceError(e))}</span>`; }
   });
-  $('#go').onclick = () => busy($('#go'), () => makeInvite({ role: $('#mr').value, staffRole: $('#mt').value.trim(), name: $('#mn').value.trim(), mobile: $('#mm').value, campus: $('#mc').value }, $('#out')).catch((e) => toast(niceError(e))));
+  $('#go').onclick = () => busy($('#go'), () => makeInvite({ role: $('#mr').value, staffRole: $('#mt').value.trim(), name: $('#mn').value.trim(), mobile: $('#mm').value, campus: $('#mc').value, email: $('#me').value.trim() }, $('#out')).catch((e) => toast(niceError(e))));
   let staff = [], users = {};
   const load = async () => {
     staff = (await getDocs(collection(db, 'staff'))).docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -833,23 +864,27 @@ async function paneStaff() {
       const u = users[x.mobile], acc = x.access || 'none', canSet = grant.includes(acc);
       return `<tr><td>${esc(x.empId || '')}</td><td><b>${esc(x.name)}</b></td><td class="small">${esc(x.designation || '')}</td><td>${campusName(x.campus)}</td><td>${x.mobile ? esc(x.mobile) : '<span class="err" style="margin:0">missing</span>'}</td>
         <td>${canSet ? `<select data-acc="${esc(x.id)}" style="width:auto;min-height:34px;padding:4px 8px">${grant.map((k) => `<option value="${k}" ${k === acc ? 'selected' : ''}>${ROLE_SHORT[k]}</option>`).join('')}</select>` : esc(ROLE_SHORT[acc])}</td>
-        <td>${u ? `<span class="pill g">Has login${u.role !== acc && acc !== 'none' ? ' · update' : ''}</span>` : ''}${acc !== 'none' && x.mobile && (!u || u.role !== acc) ? ` <button class="btn ghost small" data-inv="${esc(x.id)}">${u ? 'Update access' : 'Create link'}</button>` : ''}<div data-o="${esc(x.id)}"></div></td></tr>`;
+        <td>${u ? `<span class="pill g">Has login${u.role !== acc && acc !== 'none' ? ' · update' : ''}</span>` : ''}${!u && x.invitedAt ? `<span class="small muted">Link emailed ${esc(dmy(x.invitedAt))}</span>` : ''}${acc !== 'none' && x.mobile && (!u || u.role !== acc) ? ` <button class="btn ghost small" data-inv="${esc(x.id)}">${u ? 'Update access' : x.invitedAt ? 'Email again' : 'Email login link'}</button>` : ''}${!x.email && !u && acc !== 'none' ? '<div class="small err" style="margin:0">no email</div>' : ''}<div data-o="${esc(x.id)}"></div></td></tr>`;
     }).join('') : '<tr><td class="muted">No staff yet. Import the Employee Master above.</td></tr>';
     $$('[data-acc]').forEach((el) => (el.onchange = async () => {
       const x = staff.find((y) => y.id === el.dataset.acc);
-      try { await updateDoc(doc(db, 'staff', x.id), { access: el.value, updated: serverTimestamp() }); x.access = el.value; toast(`${x.name}: ${ROLE_LABEL[el.value]}`); draw(); } catch (e) { toast(niceError(e)); }
+      try {
+        await updateDoc(doc(db, 'staff', x.id), { access: el.value, updated: serverTimestamp() }); x.access = el.value; toast(`${x.name}: ${ROLE_LABEL[el.value]}`); draw();
+        // new access and no login yet → the login link is emailed straight away
+        if (el.value !== 'none' && x.mobile && !users[x.mobile] && !x.invitedAt && x.email) { const o = $(`[data-o="${x.id}"]`); if (o) await invStaff(x, o); }
+      } catch (e) { toast(niceError(e)); }
     }));
     $$('[data-inv]').forEach((b) => (b.onclick = () => busy(b, () => invStaff(staff.find((y) => y.id === b.dataset.inv), $(`[data-o="${b.dataset.inv}"]`)))));
   };
   const invStaff = async (x, out) => {
-    try { await makeInvite({ role: x.access, staffRole: x.designation || '', name: x.name, mobile: x.mobile, campus: x.campus || 'BOTH', staffId: x.empId || x.id }, out); }
+    try { await makeInvite({ role: x.access, staffRole: x.designation || '', name: x.name, mobile: x.mobile, campus: x.campus || 'BOTH', staffId: x.empId || x.id, email: x.email || '' }, out); x.invitedAt = new Date().toISOString(); }
     catch (e) { out.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; }
   };
   $('#bulk').onclick = () => busy($('#bulk'), async () => {
-    const todo = shown.filter((x) => (x.access || 'none') !== 'none' && x.mobile && !users[x.mobile]);
+    const todo = shown.filter((x) => (x.access || 'none') !== 'none' && x.mobile && !users[x.mobile] && !x.invitedAt);
     if (!todo.length) return toast('Everyone shown already has a login, or has "No login".');
-    if (!confirm(`Create login links for ${todo.length} people? You then send each link on WhatsApp with one tap.`)) return;
-    $('#bout').innerHTML = `<div class="note" style="margin-top:10px"><b>Login links</b> – tap "Send on WhatsApp" for each person.<div id="blist"></div></div>`;
+    if (!confirm(`Email login links to ${todo.length} people? (Only to their email address – not WhatsApp.)`)) return;
+    $('#bout').innerHTML = `<div class="note" style="margin-top:10px"><b>Emailing login links…</b><div id="blist"></div></div>`;
     for (const x of todo) {
       const d = document.createElement('div'); d.className = 'bitem';
       d.innerHTML = `<b>${esc(x.name)}</b> · ${esc(ROLE_LABEL[x.access])} · ${esc(x.mobile)}<div></div>`;
