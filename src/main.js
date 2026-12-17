@@ -165,6 +165,8 @@ async function loadSettings() {
     if (ap.exists()) S.app = ap.data();
     const sl = await getDoc(doc(db, 'settings', 'slots'));
     if (sl.exists()) S.slots = sl.data();
+    const spl = await getDoc(doc(db, 'settings', 'slotPlan'));
+    if (spl.exists()) S.slotPlan = spl.data();
     const cl = await getDoc(doc(db, 'settings', 'classes'));
     if (cl.exists()) S.classes = cl.data();
   } catch (e) { /* defaults are fine */ }
@@ -448,13 +450,14 @@ function viewTeacher() {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['pay', 'Payments'], ['rec', 'Recruitment'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'pay', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['rec', 'staff'] };
+const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['pay', 'Payments'], ['rec', 'Recruitment'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'slots', 'pay', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['rec', 'staff'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Admissions', ['dash', 'leads', 'enq']], ['Students', ['students', 'classes', 'add', 'old']], ['Finance', ['pay']], ['Recruitment', ['rec']], ['School', ['staff', 'settings']]];
-const NAV_LABEL = { rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
+const NAV_GROUPS = [['Admissions', ['dash', 'leads', 'enq', 'slots']], ['Students', ['students', 'classes', 'add', 'old']], ['Finance', ['pay']], ['Recruitment', ['rec']], ['School', ['staff', 'settings']]];
+const NAV_LABEL = { slots: 'Interaction Slots', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
 const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const NAV_ICON = {
+  slots: ic('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M8 13h3M8 17h6"/>'),
   rec: ic('<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2 13h20"/>'),
   dash: ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
   leads: ic('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>'),
@@ -482,7 +485,7 @@ function viewAdmin() {
   document.documentElement.style.setProperty('--tabsh', (innerWidth < 900 ? side.offsetHeight : 0) + 'px');
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
-  ({ rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 const STATUS_GROUPS = [['', 'All'], ['current', 'Studying (confirmed)'], ['progress', 'Admission in progress'], ['enquiry', 'Enquiry only'], ['closed', 'Not admitted / withdrawn']];
@@ -2273,18 +2276,208 @@ function tickCountdowns() {
 const payAdvance = (k) => cfOn() ? cfPay(k, 'advance').catch((e) => toast(e.message || niceError(e))) : viewPay(k, { amount: FEE.advance, title: N('advanceFee'), onDone: async (p) => { await claimPay(k, 'advance', p); toast('Thank you. The office will check and send the receipt.'); viewParent(); } });
 const payBalance = (k) => { const f = feeInfo(k); if (cfOn()) return viewPayAmount(k, f.balance, (amt) => cfPay(k, 'balance', amt)); viewPay(k, { amount: f.balance, title: `${N('enrolFee')} – balance`, onDone: async (p) => { await claimPay(k, 'balance', p); toast('Thank you. The office will check and send the receipt.'); viewParent(); } }); };
 
+// ---------- Interaction Slot plan (17 Dec 2026) ----------
+// Mon Smart · Tue Star · Wed Smart · Thu Star · Fri Smart · Sat Star (only when opened). No Sundays, no TN public holidays, no closed periods.
+// Each day has a level: Normal (3 families), Busy (8), Very busy (children write together; families meet one after another).
+// Heavier levels open only when the approvers (Vice Principal and Principal) approve. The server asks them by email 2 days ahead at 6 pm.
+const TN_HOLIDAYS = ['2026-12-25', '2027-01-01', '2027-01-15', '2027-01-16', '2027-01-17', '2027-01-22', '2027-01-26', '2027-03-10', '2027-03-26', '2027-04-07', '2027-04-14', '2027-04-19', '2027-05-01', '2027-05-17', '2027-06-15', '2027-08-15', '2027-08-25', '2027-09-04', '2027-10-02', '2027-10-08', '2027-10-09', '2027-10-28', '2027-12-25'];
+const SLOT_LEVELS = ['normal', 'busy', 'group'];
+const SLOT_PLAN_DEFAULT = {
+  start: '2026-12-21',
+  days: { 1: 'SMART', 2: 'STAR', 3: 'SMART', 4: 'STAR', 5: 'SMART', 6: 'STAR' },
+  satOnRequest: true,                                  // Saturdays open only when approved
+  closed: [{ from: '2026-12-25', to: '2027-01-03', why: 'Break – Vice Principal away' }],
+  holidays: TN_HOLIDAYS,
+  levels: {
+    normal: { name: 'Normal', times: ['09:00', '09:30', '10:00'], cap: 1 },
+    busy: { name: 'Busy', times: ['09:00', '09:20', '09:40', '10:00', '10:20', '10:40', '13:00', '13:20'], cap: 1 },
+    group: { name: 'Very busy – children write together', times: ['09:00'], cap: 12 },
+  },
+  steps: [['Written activity', 45], ['Paper checked by the teacher', 15], ['Vice Principal', 20], ['Principal', 20], ['Admission office', 20]],
+  dayLevel: {},                                        // 'yyyy-mm-dd' → 'normal' | 'busy' | 'group' | 'off'
+  approvers: [],                                       // [{ uid, name, email }]
+  waitLimit: 10,                                       // families waiting to book before asking for more slots
+  daysAhead: 21,                                       // how far ahead parents can book
+};
+const slotPlan = () => { const p = { ...SLOT_PLAN_DEFAULT, ...(S.slotPlan || {}) }; p.levels = { ...SLOT_PLAN_DEFAULT.levels, ...(p.levels || {}) }; return p; };
+const addDaysIso = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const wdayOf = (iso) => new Date(iso + 'T12:00:00Z').getUTCDay();
+const hm2min = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+const min2t12 = (n) => { let h = Math.floor(n / 60), m = n % 60; const ap = h < 12 ? 'am' : 'pm'; h = h % 12 || 12; return `${h}:${String(m).padStart(2, '0')} ${ap}`; };
+const stayMins = (p) => p.steps.reduce((a, s) => a + Number(s[1] || 0), 0);
+// Which campus (if any) holds slots on this date, and why not
+function slotDay(iso, p = slotPlan()) {
+  if (iso < p.start) return { campus: '', why: 'Before the start date' };
+  const w = wdayOf(iso);
+  if (w === 0) return { campus: '', why: 'Sunday' };
+  if ((p.holidays || []).includes(iso)) return { campus: '', why: 'Public holiday' };
+  const cl = (p.closed || []).find((c) => iso >= c.from && iso <= c.to);
+  if (cl) return { campus: '', why: cl.why || 'Closed' };
+  const campus = p.days[w] || '';
+  if (!campus) return { campus: '', why: 'No slots this weekday' };
+  let level = p.dayLevel[iso] || (w === 6 && p.satOnRequest ? 'off' : 'normal');
+  if (level === 'off') return { campus, level: 'off', why: w === 6 ? 'Saturday – opens only when approved' : 'Closed for this day' };
+  return { campus, level };
+}
+// Slots made from the plan for one campus between two dates
+function planSlots(campus, from, to, p = slotPlan()) {
+  const out = [];
+  for (let d = from; d <= to; d = addDaysIso(d, 1)) {
+    const day = slotDay(d, p);
+    if (day.campus !== campus || !day.level || day.level === 'off') continue;
+    const L = p.levels[day.level]; if (!L) continue;
+    L.times.forEach((t) => {
+      const a = hm2min(t);
+      out.push({ id: `${campus}_${d}_${t.replace(':', '')}`, date: d, arrive: t, level: day.level, cap: Number(L.cap) || 1,
+        time: `Arrive ${min2t12(a)} · until about ${min2t12(a + stayMins(p) + (day.level === 'group' ? 40 : 0))}` });
+    });
+  }
+  return out;
+}
+// Everything a parent can book: the plan's slots plus any one-off slots added by hand in Settings
+function allSlots(campus, from, to) {
+  const extra = ((S.slots || {})[campus] || []).filter((x) => x.date >= from && x.date <= to);
+  const ids = new Set(extra.map((x) => x.id));
+  return [...planSlots(campus, from, to).filter((x) => !ids.has(x.id)), ...extra].sort((a, b) => (a.date + (a.arrive || a.time)).localeCompare(b.date + (b.arrive || b.time)));
+}
+// Each family's timetable for the day: written activity, then the Vice Principal, Principal and office one family after another
+function daySchedule(list, p = slotPlan()) {
+  const st = p.steps, write = Number(st[0][1]) + Number(st[1][1]);
+  let free = 0;
+  return list.slice().sort((a, b) => (a.slot.arrive || '').localeCompare(b.slot.arrive || '') || String(a.slot.at || '').localeCompare(String(b.slot.at || ''))).map((s) => {
+    const arrive = hm2min(s.slot.arrive || (/(\d{1,2}):(\d{2})\s*(am|pm)/i.exec(s.slot.time || '') ? (() => { const m = /(\d{1,2}):(\d{2})\s*(am|pm)/i.exec(s.slot.time); let h = Number(m[1]) % 12; if (/pm/i.test(m[3])) h += 12; return `${h}:${m[2]}`; })() : '09:00'));
+    const meet = Math.max(arrive + write, free);
+    const vp = [meet, meet + Number(st[2][1])], pr = [vp[1], vp[1] + Number(st[3][1])], of = [pr[1], pr[1] + Number(st[4][1])];
+    free = vp[1];
+    return { s, arrive, write: [arrive, arrive + Number(st[0][1])], vp, pr, of };
+  });
+}
+
+async function loadSlotPlan() { try { const d = await getDoc(doc(db, 'settings', 'slotPlan')); S.slotPlan = d.exists() ? d.data() : {}; } catch (e) { S.slotPlan = S.slotPlan || {}; } }
+
+// ---------- Staff page: Interaction Slots ----------
+async function paneSlots() {
+  const pane = $('#pane'); pane.innerHTML = '<p class="muted">Loading…</p>';
+  await loadSlotPlan();
+  const p = slotPlan(), isAdm = myRole() === 'admin', me = auth.currentUser?.uid;
+  const [studs, cntSnap, reqSnap] = await Promise.all([loadStudents(), getDocs(collection(db, 'slotCounts')).catch(() => ({ docs: [] })), getDocs(collection(db, 'slotRequests')).catch(() => ({ docs: [] }))]);
+  const counts = {}; cntSnap.docs.forEach((d) => (counts[d.id] = d.data().n || 0));
+  const reqs = reqSnap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((r) => r.status === 'pending' && r.date >= todayIso()).sort((a, b) => a.date.localeCompare(b.date));
+  const td = todayIso(), to = addDaysIso(td, p.daysAhead);
+  const camps = myCampus() === 'BOTH' ? ['SMART', 'STAR'] : [myCampus()];
+  const live = studs.filter((s) => !s.existing && !['Withdrawn', 'Not offered'].includes(s.status));
+  const demand = camps.map((c) => {
+    const waiting = live.filter((s) => s.campus === c && s.status === 'Application submitted' && s.appFee).length;
+    const sl = allSlots(c, addDaysIso(td, 1), to), free = sl.reduce((a, x) => a + Math.max(0, x.cap - (counts[x.id] || 0)), 0);
+    const nf = sl.find((x) => (counts[x.id] || 0) < x.cap);
+    const days = nf ? Math.round((Date.parse(nf.date) - Date.parse(td)) / 864e5) : null;
+    const hot = waiting > free || waiting >= p.waitLimit || (days !== null && days > 5);
+    return { c, waiting, free, nf, days, hot };
+  });
+  const lvlName = (l) => (l === 'off' ? 'Closed' : p.levels[l]?.name || l);
+  // calendar of the coming days
+  const cal = [];
+  for (let d = td; d <= to; d = addDaysIso(d, 1)) {
+    const day = slotDay(d, p);
+    if (!day.campus || !camps.includes(day.campus)) { if (day.why && !['Sunday', 'Before the start date', 'No slots this weekday'].includes(day.why) && wdayOf(d) !== 0) cal.push({ d, day }); continue; }
+    const sl = allSlots(day.campus, d, d), booked = live.filter((s) => s.slot?.date === d && s.campus === day.campus && s.status !== 'Application submitted').length;
+    cal.push({ d, day, places: sl.reduce((a, x) => a + x.cap, 0), booked });
+  }
+  pane.innerHTML = `
+  <div class="card"><h2>${esc(N('slot'))}s – demand</h2><div class="kpis">${demand.map((x) => `<div class="kpi ${x.hot ? 'hot' : ''}" style="${x.hot ? 'border-color:#E0A0A0;background:#FDF0EF' : ''}"><div class="small muted">${campusName(x.c)}</div>
+    <b style="font-size:26px">${x.waiting}</b><div class="small">waiting to book (₹500 paid)</div><div class="small">${x.free} places free in the next ${p.daysAhead} days</div>
+    <div class="small">${x.nf ? `Next free: <span style="font-weight:700">${esc(dmy(x.nf.date))}</span>${x.days !== null ? ` (${x.days} day${x.days === 1 ? '' : 's'} away)` : ''}` : '<b>No free places</b>'}</div>
+    ${x.hot ? `<div class="small" style="color:#B3261E;margin-top:4px"><span style="font-weight:700">More slots needed</span> – the app will ask ${p.approvers.length ? esc(p.approvers.map((a) => a.name).join(' and ')) : 'the approvers'} to approve a busier day.</div>` : '<div class="small" style="color:#1F7A45;margin-top:4px">Enough slots</div>'}</div>`).join('')}</div></div>
+  ${reqs.length ? `<div class="card" data-fold="open"><h2>Waiting for approval <span class="pill y">${reqs.length}</span></h2><div class="list">${reqs.map((r) => { const done = r.approvals || {}; return `<div class="item"><div class="grow"><b>${esc(dmy(r.date))}</b> · ${campusName(r.campus)} → <b>${esc(lvlName(r.level))}</b>
+      <div class="small muted">${esc(r.reason || '')}</div><div class="small">Approved by: ${Object.values(done).length ? esc(Object.values(done).join(', ')) : 'nobody yet'}${p.approvers.length ? ` · needs ${esc(p.approvers.map((a) => a.name).join(' and '))}` : ''}</div></div>
+      ${isAdm && (!p.approvers.length || p.approvers.some((a) => a.uid === me)) && !done[me] ? `<div class="row" style="gap:6px"><select data-rl="${esc(r.id)}" style="width:auto">${SLOT_LEVELS.map((l) => `<option value="${l}" ${l === r.level ? 'selected' : ''}>${esc(lvlName(l))}</option>`).join('')}</select><button class="btn small" data-ok="${esc(r.id)}">Approve</button><button class="btn ghost small" data-no="${esc(r.id)}">Not this day</button></div>` : ''}</div>`; }).join('')}</div></div>` : ''}
+  <div class="card" data-fold="open"><h2>Coming days</h2><div class="scroll"><table><tr><th>Date</th><th>Campus</th><th>Level</th><th>Booked</th><th></th></tr>
+    ${cal.map(({ d, day, places, booked }) => `<tr><td class="nowrap">${esc(dmy(d))}</td><td>${day.campus ? campusShort(day.campus) : ''}</td>
+      <td>${day.level && day.level !== 'off' ? (isAdm ? `<select data-dl="${d}" style="width:auto">${[...SLOT_LEVELS, 'off'].map((l) => `<option value="${l}" ${l === day.level ? 'selected' : ''}>${esc(lvlName(l))}</option>`).join('')}</select>` : esc(lvlName(day.level))) : `<span class="muted">${esc(day.why || 'Closed')}</span>${isAdm && day.campus ? ` <button class="linkbtn" data-open1="${d}">Open this day</button>` : ''}`}</td>
+      <td>${places ? `${booked} of ${places}` : ''}</td><td>${booked ? `<button class="btn ghost small" data-sheet="${d}|${day.campus}">Day sheet</button>` : ''}</td></tr>`).join('')}</table></div>
+    <p class="small muted" style="margin:8px 0 0">${isAdm ? 'Changing a level here opens it straight away (you are approving it yourself). ' : ''}A day already booked keeps its booked families even if the level is lowered.</p></div>
+  ${isAdm ? planSettingsHtml(p) : ''}`;
+  foldCards(pane);
+  const savePlan = async (ch) => { const v = { ...(S.slotPlan || {}), ...ch }; await setDoc(doc(db, 'settings', 'slotPlan'), v); S.slotPlan = v; };
+  const openDay = async (date, campus, level) => {
+    await savePlan({ dayLevel: { ...(p.dayLevel || {}), [date]: level } });
+    if (level !== 'off') callScript({ action: 'slotsOpen', campus, date }).then((r) => r.sent && toast(`${r.sent} waiting famil${r.sent === 1 ? 'y' : 'ies'} told that slots are open.`)).catch(() => {});
+  };
+  $$('[data-dl]').forEach((s) => (s.onchange = () => busy(s, async () => { try { await openDay(s.dataset.dl, slotDay(s.dataset.dl, p).campus, s.value); toast('Saved.'); paneSlots(); } catch (e) { toast(niceError(e)); } })));
+  $$('[data-open1]').forEach((b) => (b.onclick = () => busy(b, async () => { try { await openDay(b.dataset.open1, slotDay(b.dataset.open1, p).campus, 'normal'); toast('Day opened.'); paneSlots(); } catch (e) { toast(niceError(e)); } })));
+  $$('[data-sheet]').forEach((b) => (b.onclick = () => { const [d, c] = b.dataset.sheet.split('|'); printDaySheet(d, c, live.filter((s) => s.slot?.date === d && s.campus === c && s.status !== 'Application submitted'), p); }));
+  $$('[data-no]').forEach((b) => (b.onclick = () => busy(b, async () => { try { await updateDoc(doc(db, 'slotRequests', b.dataset.no), { status: 'declined', by: S.profile.name || '', at: serverTimestamp() }); toast('Noted – that day stays as it is.'); paneSlots(); } catch (e) { toast(niceError(e)); } })));
+  $$('[data-ok]').forEach((b) => (b.onclick = () => busy(b, async () => {
+    const r = reqs.find((x) => x.id === b.dataset.ok), level = $(`[data-rl="${r.id}"]`).value;
+    try {
+      const approvals = { ...(r.approvals || {}), [me]: S.profile.name || 'Approver' };
+      const all = !p.approvers.length || p.approvers.every((a) => approvals[a.uid]);
+      await updateDoc(doc(db, 'slotRequests', r.id), { approvals, level, ...(all ? { status: 'approved', at: serverTimestamp() } : {}) });
+      if (all) { await openDay(r.date, r.campus, level); toast('Approved – the slots are open and waiting parents are told.'); }
+      else toast('Approved. The slots open when the other approver approves too.');
+      paneSlots();
+    } catch (e) { toast(niceError(e)); }
+  })));
+  if (isAdm) bindPlanSettings(p, savePlan);
+}
+
+function planSettingsHtml(p) {
+  const lv = (k) => `<div><label>${esc(p.levels[k].name)} – arrival times (comma separated, 24-hour)</label><input data-lt="${k}" value="${esc(p.levels[k].times.join(', '))}"><label>Families per time</label><input data-lc="${k}" type="number" min="1" value="${esc(p.levels[k].cap)}"></div>`;
+  return `<div class="card" data-fold><h2>Slot plan settings <span class="fsum">days, levels, holidays, approvers</span></h2>
+    <div class="grid2"><div><label>Start date</label><input type="date" id="pps" value="${esc(p.start)}"></div><div><label>Ask for more slots when this many families are waiting</label><input type="number" id="ppw" min="1" value="${esc(p.waitLimit)}"></div></div>
+    <label>Campus by weekday</label><div class="row">${[1, 2, 3, 4, 5, 6].map((w) => `<div><div class="small muted">${WDAY[w]}</div><select data-wd="${w}" style="width:auto">${['', 'SMART', 'STAR'].map((c) => `<option value="${c}" ${p.days[w] === c ? 'selected' : ''}>${c ? campusShort(c) : 'None'}</option>`).join('')}</select></div>`).join('')}</div>
+    <label style="margin-top:8px"><input type="checkbox" id="ppsat" ${p.satOnRequest ? 'checked' : ''}> Saturdays open only when approved</label>
+    <div class="grid2">${SLOT_LEVELS.map(lv).join('')}</div>
+    <label>Closed periods (one per line: from, to, reason – e.g. 2026-12-25, 2027-01-03, Break)</label><textarea id="ppc" rows="3">${esc((p.closed || []).map((c) => `${c.from}, ${c.to}, ${c.why || ''}`).join('\n'))}</textarea>
+    <label>Holidays (dates, comma separated)</label><textarea id="pph" rows="3">${esc((p.holidays || []).join(', '))}</textarea>
+    <label>Approvers (both must approve a busier day) – choose up to 2</label><div class="row" id="ppa"></div>
+    <button class="btn small" id="ppsave" style="margin-top:12px">Save the slot plan</button></div>`;
+}
+async function bindPlanSettings(p, savePlan) {
+  let admins = [];
+  try { admins = (await getDocs(query(collection(db, 'users'), where('role', '==', 'admin')))).docs.map((d) => ({ uid: d.id, ...d.data() })); } catch (e) { /* ignore */ }
+  const box = $('#ppa'); if (!box) return;
+  box.innerHTML = [0, 1].map((i) => `<select data-ap="${i}" style="width:auto"><option value="">—</option>${admins.map((a) => `<option value="${esc(a.uid)}" ${p.approvers[i]?.uid === a.uid ? 'selected' : ''}>${esc(a.name || a.mobile)}</option>`).join('')}</select><input data-ape="${i}" placeholder="Email" style="width:220px" value="${esc(p.approvers[i]?.email || '')}">`).join('');
+  $('#ppsave').onclick = () => busy($('#ppsave'), async () => {
+    try {
+      const days = {}; $$('[data-wd]').forEach((s) => (days[s.dataset.wd] = s.value));
+      const levels = {}; SLOT_LEVELS.forEach((k) => { const times = $(`[data-lt="${k}"]`).value.split(/[,\s]+/).filter(Boolean).map((t) => t.padStart(5, '0'));
+        if (!times.length || times.some((t) => !/^\d\d:\d\d$/.test(t))) throw new Error(`Check the times for ${p.levels[k].name} (like 09:00, 09:30).`); levels[k] = { ...p.levels[k], times: times.sort(), cap: Number($(`[data-lc="${k}"]`).value) || 1 }; });
+      const closed = $('#ppc').value.split('\n').map((l) => l.split(',').map((x) => x.trim())).filter((x) => /^\d{4}-\d\d-\d\d$/.test(x[0]) && /^\d{4}-\d\d-\d\d$/.test(x[1])).map((x) => ({ from: x[0], to: x[1], why: x.slice(2).join(', ') }));
+      const holidays = $('#pph').value.split(/[,\s]+/).filter((x) => /^\d{4}-\d\d-\d\d$/.test(x));
+      const approvers = [0, 1].map((i) => { const u = $(`[data-ap="${i}"]`).value, a = admins.find((x) => x.uid === u); return a ? { uid: u, name: a.name || a.mobile, email: $(`[data-ape="${i}"]`).value.trim() } : null; }).filter(Boolean);
+      await savePlan({ start: $('#pps').value || p.start, waitLimit: Number($('#ppw').value) || 10, days, satOnRequest: $('#ppsat').checked, levels, closed, holidays, approvers });
+      toast('Slot plan saved.'); paneSlots();
+    } catch (e) { toast(e.message || niceError(e)); }
+  });
+}
+
+function printDaySheet(date, campus, list, p) {
+  const rows = daySchedule(list, p), fm = (r) => `${min2t12(r[0])} – ${min2t12(r[1])}`;
+  const w = window.open('', '_blank'); if (!w) return toast('Please allow pop-ups for this site.');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Day sheet ${esc(dmy(date))}</title><style>body{font-family:Arial,sans-serif;margin:20px;color:#1c2333}h1{font-size:20px;margin:0}table{border-collapse:collapse;width:100%;margin-top:12px;font-size:13px}th,td{border:1px solid #c9cfdb;padding:6px 8px;text-align:left;vertical-align:top}th{background:#eef1f7}.bar button{background:#24336A;color:#fff;border:0;border-radius:8px;padding:9px 14px;cursor:pointer}@media print{.bar{display:none}}</style></head><body>
+    <div class="bar"><button onclick="window.print()">Print</button></div>
+    <h1>${esc(N('slot'))}s – ${esc(dmy(date))} · ${esc(campusName(campus))}</h1><p style="margin:4px 0 0;color:#555">${rows.length} famil${rows.length === 1 ? 'y' : 'ies'}. Times worked out by the app; the meeting times follow the order of arrival.</p>
+    <table><tr><th>#</th><th>Child · class</th><th>Parent · mobile</th><th>Arrive</th><th>${esc(p.steps[0][0])}</th><th>${esc(p.steps[2][0])}</th><th>${esc(p.steps[3][0])}</th><th>${esc(p.steps[4][0])}</th><th>Notes</th></tr>
+    ${rows.map((r, i) => `<tr><td>${i + 1}</td><td><b>${esc(r.s.name)}</b><br>${esc((r.s.application || {}).grade || r.s.grade || '')}${r.s.appSlNo ? `<br><small>${esc(r.s.appSlNo)}</small>` : ''}</td><td>${esc(r.s.parentName || '')}<br>${esc(r.s.parentMobile || '')}</td>
+      <td>${min2t12(r.arrive)}</td><td>${fm(r.write)}</td><td>${fm(r.vp)}</td><td>${fm(r.pr)}</td><td>${fm(r.of)}</td><td style="width:140px"></td></tr>`).join('')}</table></body></html>`);
+  w.document.close();
+}
+
 // ---------- Interaction Slot: parent picks a date and time ----------
 async function viewSlots(k) {
   let slots = [], counts = {};
-  try { const d = await getDoc(doc(db, 'settings', 'slots')); slots = (d.exists() ? d.data()[k.campus] : []) || []; } catch (e) { /* none */ }
+  try { const d = await getDoc(doc(db, 'settings', 'slots')); if (d.exists()) S.slots = d.data(); } catch (e) { /* none */ }
+  await loadSlotPlan();
+  slots = allSlots(k.campus, addDaysIso(isoDay(new Date()), 1), addDaysIso(isoDay(new Date()), slotPlan().daysAhead));
   try { (await getDocs(collection(db, 'slotCounts'))).docs.forEach((d) => (counts[d.id] = d.data().n || 0)); } catch (e) { /* ignore */ }
   const today = isoDay(new Date());
   const open = slots.filter((x) => x.date > today);
   document.body.dataset.view = 'parent';
   render(`<div class="wrap">${topBar(N('slot'), `${k.name} · ${campusShort(k.campus)}`)}<div class="body">
     <section class="card"><h2><span class="n">1</span>Choose a date and time</h2>
-    <p class="small muted" style="margin:0 0 10px">The ${esc(N('assessment'))} takes about 2 hours. The ${esc(N('parentsMeeting'))} with the Principal and Vice Principal is the same day or the next working day. You can change the slot once.</p>
-    ${open.length ? `<div class="slots">${open.map((x) => { const full = (counts[x.id] || 0) >= x.cap; return `<label class="${full ? 'full' : ''}"><input type="radio" name="sl" value="${x.id}" ${full ? 'disabled' : ''} ${k.slot?.id === x.id ? 'checked' : ''}><b>${esc(niceDay(x.date))}</b><span>${esc(x.time)}${full ? ' · Full' : ` · ${Math.max(0, x.cap - (counts[x.id] || 0))} places left`}</span></label>`; }).join('')}</div>`
+    <p class="small muted" style="margin:0 0 10px">Please come at your arrival time and plan to stay about ${esc(String(Math.round(stayMins(slotPlan()) / 30) / 2).replace('.5', '½'))} hours: the ${esc(N('assessment'))} (it is not an entrance test and does not decide admission), then the ${esc(N('parentsMeeting'))} with the Vice Principal and the Principal, and the admission office. You can change the slot once.</p>
+    ${open.length ? `<div class="slots">${open.map((x) => { const full = (counts[x.id] || 0) >= x.cap; return `<label class="${full ? 'full' : ''}"><input type="radio" name="sl" value="${x.id}" ${full ? 'disabled' : ''} ${k.slot?.id === x.id ? 'checked' : ''}><b>${esc(niceDay(x.date))}</b><span>${esc(x.time)}${full ? ' · Full' : x.cap > 1 ? ` · ${Math.max(0, x.cap - (counts[x.id] || 0))} places left` : ''}</span></label>`; }).join('')}</div>`
       : '<p class="muted">The school has not opened slots yet. You will get a WhatsApp message when they open.</p>'}
     <p class="small" style="margin:12px 0 0">Please bring the originals of the documents you uploaded, with one photocopy each.</p>
     <div class="err" id="err"></div>
@@ -2303,7 +2496,7 @@ async function viewSlots(k) {
         const oldRef = k.slot?.id ? doc(db, 'slotCounts', k.slot.id) : null, old = oldRef ? await tx.get(oldRef) : null;
         tx.set(cRef, { n: n + 1 }, { merge: true });
         if (old && old.exists()) tx.set(oldRef, { n: Math.max(0, (old.data().n || 1) - 1) }, { merge: true });
-        tx.update(doc(db, 'students', k.id), { slot: { id, date: x.date, time: x.time }, slotChanges: k.slot ? (k.slotChanges || 0) + 1 : 0, status: 'Slot booked', appUpdated: serverTimestamp() });
+        tx.update(doc(db, 'students', k.id), { slot: { id, date: x.date, time: x.time, ...(x.arrive ? { arrive: x.arrive } : {}), at: new Date().toISOString() }, slotChanges: k.slot ? (k.slotChanges || 0) + 1 : 0, status: 'Slot booked', appUpdated: serverTimestamp() });
       });
       toast('Slot booked.'); notifyWA('slot', { studentId: k.id }); viewParent();
     } catch (e) { $('#err').textContent = e.message || niceError(e); }

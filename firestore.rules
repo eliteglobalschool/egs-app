@@ -83,6 +83,12 @@ service cloud.firestore {
       allow read, write: if isBackup() && (id.matches('app-.*') || id.matches('rcpt-.*') || id in ['enq-no', 'lead-no']);
     }
     // How many families booked each Interaction Slot (parents can only add or remove one)
+    // Requests for a busier slot day: made by the server (or an admin), approved by the Vice Principal and Principal
+    match /slotRequests/{id} {
+      allow read: if isStaff() || isBackup();
+      allow create: if isAdmin() || isBackup();
+      allow update: if isAdmin() || (isBackup() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['emailedAt', 'reason', 'waiting', 'level']));
+    }
     match /slotCounts/{id} {
       allow read: if signedIn();
       allow create: if isOfficeAny() || (signedIn() && request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == 1);
