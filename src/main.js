@@ -97,6 +97,7 @@ const istParts = (d) => { const x = new Date(d.getTime() + 5.5 * 3600e3); return
 const dmy = (v, day = true) => { const d = toDateObj(v); if (!d) return v ? String(v) : ''; const p = istParts(d); return `${day ? WDAY[p.w] + ', ' : ''}${String(p.d).padStart(2, '0')} ${MON[p.m]} ${p.y}`; };
 const dmyTime = (v) => { const d = toDateObj(v); if (!d) return v ? String(v) : ''; const p = istParts(d); const h = p.h % 12 || 12; return `${dmy(d)}, ${h}:${String(p.mi).padStart(2, '0')} ${p.h < 12 ? 'am' : 'pm'}`; };
 const fmtDob = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? dmy(d, false) : d || '');
+const FOLD_MEM = new Map(); // which collapsible cards the person opened or closed (kept while the app is open)
 // Collapsible cards: a card with data-fold opens/closes when its heading is clicked. data-fold="open" starts open.
 function foldCards(root) {
   root.querySelectorAll('.card[data-fold]').forEach((c) => {
@@ -104,9 +105,11 @@ function foldCards(root) {
     if (!h || c.dataset.bound) return;
     c.dataset.bound = '1';
     c.classList.add('fold');
-    if (c.dataset.fold !== 'open') c.classList.add('closed');
+    const key = c.dataset.key;
+    if (key && FOLD_MEM.has(key)) { if (!FOLD_MEM.get(key)) c.classList.add('closed'); }
+    else if (c.dataset.fold !== 'open') c.classList.add('closed');
     h.setAttribute('role', 'button'); h.tabIndex = 0;
-    const t = (e) => { if (e.target.closest('button,a,input,select')) return; c.classList.toggle('closed'); };
+    const t = (e) => { if (e.target.closest('button,a,input,select')) return; c.classList.toggle('closed'); if (key) FOLD_MEM.set(key, !c.classList.contains('closed')); };
     h.addEventListener('click', t);
     h.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t(e); } });
   });
@@ -1380,8 +1383,9 @@ function leadDetail(l, back) {
     <div class="muted">${esc(l.mobile)}${l.email ? ' · ' + esc(l.email) : ''}${l.area ? ' · ' + esc(l.area) : ''}${l.campus ? ' · ' + campusName(l.campus) + ' Campus' : ''}</div>
     <div style="margin-top:6px">${kids ? `Children: <b>${kids}</b>` : ''}</div>
     <div class="small muted" style="margin-top:4px">${esc(l.source || '')}${l.campaign ? ' · ' + esc(l.campaign) : ''} · ${esc(shortDay(l.leadDate))}${l.telecaller ? ' · Caller: ' + esc(l.telecaller) : ''}</div></div>
-    <div class="row"><a class="btn ghost small" href="tel:+91${esc(l.mobile)}">Call</a><a class="btn ghost small" target="_blank" rel="noopener" href="${esc(wa)}">Send form on WhatsApp</a>${myRole() === 'calldesk' ? '' : `<button class="btn small" id="lgl">${l.appLogin ? 'Send app login again' : 'Give app login'}</button>`}</div></div>
+    <div class="row"><a class="btn ghost small" href="tel:+91${esc(l.mobile)}">Call</a><button class="btn small" id="lfs">Send form link (WhatsApp)</button><a class="btn ghost small" target="_blank" rel="noopener" href="${esc(wa)}">WhatsApp from my phone</a>${myRole() === 'calldesk' ? '' : `<button class="btn small" id="lgl">${l.appLogin ? 'Send app login again' : 'Give app login'}</button>`}</div></div>
     <div id="lglout"></div>
+    ${l.formSentAt ? `<p class="small" style="margin:8px 0 0"><span class="pill">Form link sent ${esc(dmyTime(l.formSentAt + '+05:30'))}${l.formSentBy ? ' by ' + esc(l.formSentBy) : ''}</span></p>` : ''}
     ${l.appLogin ? `<p class="small" style="margin:8px 0 0"><span class="pill g">App login given ${esc(dmy(l.appLogin))}</span></p>` : ''}
     ${l.remarks || l.notes ? `<p class="small" style="margin:10px 0 0">${esc([l.remarks, l.notes].filter(Boolean).join(' · '))}</p>` : ''}</div>
   <div class="card" data-fold="open"><h2>Record a call</h2><div class="grid2">
@@ -1396,6 +1400,7 @@ function leadDetail(l, back) {
   ${(l.messages || []).length ? `<div class="card" data-fold><h2>WhatsApp messages (old system) <span class="fsum">${l.messages.length}</span></h2>${l.messages.slice().reverse().map((m) => `<div class="bitem"><div class="small muted">${esc(dmy((m.at || '').slice(0, 10)))} · ${esc(m.update || '')} · <b>${esc(m.status || '')}</b>${m.by ? ' · ' + esc(m.by) : ''}</div><div class="small" style="white-space:pre-wrap">${esc(m.text || '')}</div></div>`).join('')}</div>` : ''}`;
   foldCards(pane);
   $('#lback').onclick = () => (S.tab === 'enq' ? paneEnquiries() : paneLeads());
+  $('#lfs').onclick = () => busy($('#lfs'), async () => { if (await sendFormLink(l)) leadDetail(l, back); });
   if ($('#lgl')) $('#lgl').onclick = () => busy($('#lgl'), async () => { try { await giveAppLogin(l, $('#lglout')); } catch (e) { toast(niceError(e)); } });
   $('#csave').onclick = () => busy($('#csave'), async () => {
     const o = OUTCOMES.find((x) => x[0] === $('#co').value), next = $('#cn').value;
@@ -1500,9 +1505,9 @@ async function paneEnquiries() {
   const days = (iso) => { if (!iso) return ''; const n = Math.floor((Date.parse(td) - Date.parse(String(iso).slice(0, 10))) / 864e5); return n <= 0 ? 'today' : n === 1 ? '1 day' : `${n} days`; };
   const tsIso = (t) => (t?.seconds ? new Date(t.seconds * 1000 + 5.5 * 3600e3).toISOString().slice(0, 10) : typeof t === 'string' ? t.slice(0, 10) : '');
   const lastCall = (l) => { const c = (l?.calls || []).slice(-1)[0]; return c ? `${dmy((c.at || '').slice(0, 10))} · ${c.outcome || ''}` : 'No call yet'; };
-  const formSentOn = (l) => l.formSentOn || ((l.calls || []).filter((c) => /send form/i.test(c.outcome || '')).slice(-1)[0]?.at || '').slice(0, 10) || (l.leadDate || '').slice(0, 10);
+  const formSentOn = (l) => (l.formSentAt || '').slice(0, 10) || l.formSentOn || ((l.calls || []).filter((c) => /send form/i.test(c.outcome || '')).slice(-1)[0]?.at || '').slice(0, 10) || (l.leadDate || '').slice(0, 10);
   // 1. form link sent, enquiry not filled
-  const g1 = leads.filter((l) => l.stage === 'Form sent').map((l) => ({ l, since: formSentOn(l) }));
+  const g1 = leads.filter((l) => l.stage === 'Form sent').map((l) => ({ l, since: formSentOn(l), note: l.formSentAt ? `Form link sent ${esc(dmyTime(l.formSentAt + '+05:30'))}${l.formSentBy ? ' by ' + esc(l.formSentBy) : ''}` : '' }));
   // 1b. enquiry received, no app login given yet
   const g0 = leads.filter((l) => ['Enquiry', 'Visited'].includes(l.stage) && !l.appLogin && !hasLogin.has(l.mobile)).map((l) => ({ l, since: l.enquiry?.date || (l.leadDate || '').slice(0, 10) }));
   // 2. login link sent, parent has not signed in
@@ -1540,7 +1545,8 @@ async function paneEnquiries() {
       <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(m)}" onclick="event.stopPropagation()">Call</a>${extra || ''}<button class="btn small" data-open>${l ? 'Record call' : 'Open'}</button></div></div>`;
   };
   const SECS = [];
-  const sec = (id, title, help, rows, extra) => { SECS.push({ id, rows, extra }); return `<div class="card" data-fold="${rows.length ? 'open' : ''}"><h2>${title} <span class="pill ${rows.length ? 'y' : ''}" id="${id}n">${rows.length}</span></h2><p class="muted small" style="margin:0 0 8px">${help}</p>
+  const sec = (id, title, help, rows, extra) => { SECS.push({ id, rows, extra }); return `<div class="card" data-fold data-key="fu-${id}"><h2>${title} <span class="pill ${rows.length ? 'y' : ''}" id="${id}n">${rows.length}</span></h2><p class="muted small" style="margin:0 0 8px">${help}</p>
+    ${id === 'f1' ? `<div class="row" style="margin:0 0 8px"><button class="btn small" id="fbulk">Send the form link on WhatsApp to everyone shown</button><span class="small muted" id="fbulko"></span></div>` : ''}
     <div class="list" id="${id}"></div></div>`; };
   pane.innerHTML = `<div class="card filters"><div class="row"><input id="eq" class="grow" style="min-width:220px" placeholder="Search name, mobile, child, area or LD / ENQ no.">
       <select id="ec" style="width:auto">${camp === 'BOTH' ? '<option value="">Both campuses</option>' : ''}${(camp === 'BOTH' ? ['SMART', 'STAR'] : [camp]).map((c) => `<option value="${c}">${campusName(c)}</option>`).join('')}</select>
@@ -1549,11 +1555,11 @@ async function paneEnquiries() {
       <select id="es" style="width:auto"><option value="oldest">Sort: Waiting longest first</option><option value="newest">Sort: Newest first</option><option value="next">Sort: Next call date</option><option value="calls">Sort: Fewest calls</option><option value="name">Sort: Name A–Z</option></select></div></div>
     <div class="card"><div class="row"><div class="grow"><b>Online enquiry form</b><div class="small muted" style="word-break:break-all">${esc(formLink)}</div></div>
       <button class="btn ghost small" id="cpf">Copy link</button><a class="btn ghost small" href="${esc(formLink)}" target="_blank" rel="noopener">Open</a></div></div>
-    <div class="card" data-fold="open"><h2>New online enquiries <span class="pill ${fresh.length ? 'y' : ''}">${fresh.length}</span></h2><p class="muted small" style="margin:0 0 8px">Just filled in on the online form. Within 5 minutes the app adds them to Leads & calls and sends the login link by itself. You can also press <b>Accept + login link</b> now.</p>
+    <div class="card" data-fold="${fresh.length ? 'open' : ''}" data-key="fu-new"><h2>New online enquiries <span class="pill ${fresh.length ? 'y' : ''}">${fresh.length}</span></h2><p class="muted small" style="margin:0 0 8px">Just filled in on the online form. Within 5 minutes the app adds them to Leads & calls and sends the login link by itself. You can also press <b>Accept + login link</b> now.</p>
       <div class="list">${fresh.length ? fresh.map((r) => `<div class="item"><div class="grow"><b>${esc(r.parentName)}</b> · ${esc(r.mobile)}${r.area ? ' · ' + esc(r.area) : ''}
         <div class="small muted">${(r.children || []).map((c) => `${esc(c.name)} (${esc(c.grade)}, ${campusName(c.campus)})`).join(', ')} · ${esc(fmtDate(r.created))}${r.heardFrom ? ' · ' + esc(r.heardFrom) : ''}${r.transport === 'Yes' ? ' · Transport' : ''}${r.message ? ' · “' + esc(r.message) + '”' : ''}</div><div data-eo></div></div>
         <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(r.mobile)}">Call</a>${myRole() === 'calldesk' ? '' : `<button class="btn small" data-acc="${esc(r.id)}">Accept + login link</button>`}<button class="btn ghost small" data-junk="${esc(r.id)}">Not genuine</button></div></div>`).join('') : '<div class="muted">No new online enquiries.</div>'}</div></div>
-    ${sec('f1', '1 · Form link sent – enquiry not filled', 'The caller sent the enquiry form link, but the parent has not filled it yet. Call and help them fill it.', g1)}
+    ${sec('f1', '1 · Form link sent – enquiry not filled', 'The caller sent the enquiry form link, but the parent has not filled it yet. Call and help them fill it, or send the link again (older families got the old form link, so send them the new one).', g1, (r) => `<button class="btn ghost small" data-form>${r.l?.formSentAt ? 'Send form link again' : 'Send form link'}</button>`)}
     ${sec('f0', '1b · Enquiry received – no app login yet', 'These families made an enquiry but have not been given a parent login. Press "Give app login" (or the button in Leads & calls to do all at once).', g0, () => (myRole() === 'calldesk' ? '' : '<button class="btn ghost small" data-again>Give app login</button>'))}
     ${sec('f2', '2 · Login link sent – parent has not signed in', 'The parent got the login link but has not set a PIN yet. Call them, or send the link again.', g2, () => (myRole() === 'calldesk' ? '' : '<button class="btn ghost small" data-again>Send link again</button>'))}
     ${sec('f3', '3 · Signed in – application not finished', 'The parent has a login but has not submitted the application form.', g3)}
@@ -1597,10 +1603,42 @@ async function paneEnquiries() {
   function bindRows(root) { $$('.fu', root).forEach((el) => {
     const m = el.dataset.m, sid = el.dataset.s, l = leadBy[m];
     $('[data-open]', el).onclick = () => { if (l) leadDetail(l, () => paneEnquiries()); else studentDetail(studs.find((x) => x.id === sid)); };
+    const fb = $('[data-form]', el);
+    if (fb) fb.onclick = () => busy(fb, async () => { if (await sendFormLink(l)) { fb.textContent = 'Sent ✓'; fb.disabled = true; } });
     const again = $('[data-again]', el);
     if (again) again.onclick = () => busy(again, async () => { const box = document.createElement('div'); el.after(box); try { await giveAppLogin(l, box); } catch (e) { toast(niceError(e)); } });
   }); }
   drawSecs();
+  const fbk = $('#fbulk');
+  if (fbk) fbk.onclick = async () => {
+    const list = SECS.find((x) => x.id === 'f1').rows.filter(ok).map((r) => r.l).filter((l) => l && !(l.formSentAt && l.formSentAt.slice(0, 10) === todayIso()));
+    if (!list.length) return toast('Everyone shown here already got the link today.');
+    if (!confirm(`Send the enquiry form link on WhatsApp to ${list.length} famil${list.length > 1 ? 'ies' : 'y'}? (Anyone who already got it today is skipped.)`)) return;
+    fbk.disabled = true; let ok2 = 0, no = 0;
+    for (let i = 0; i < list.length; i++) {
+      $('#fbulko').textContent = `Sending ${i + 1} of ${list.length}… keep this page open.`;
+      if (await sendFormLink(list[i], true)) ok2++; else no++;
+    }
+    $('#fbulko').textContent = `Done: ${ok2} sent${no ? `, ${no} not sent (already sent in the last 6 hours, or WhatsApp is off)` : ''}.`;
+    fbk.disabled = false; drawSecs();
+  };
+}
+
+// The enquiry form link on WhatsApp (approved Gallabox template egs_enquiry_form). Any staff, call desk included.
+// The server sends to the same number at most once in 6 hours.
+async function sendFormLink(l, quiet) {
+  if (!l || mobile10(l.mobile).length !== 10) { if (!quiet) toast('No valid mobile number.'); return false; }
+  try {
+    const r = await callScript({ action: 'wa', event: 'form', mobile: mobile10(l.mobile), name: l.parentName || 'Parent' });
+    if (!r.sent) { if (!quiet) toast(r.reason === 'already sent' ? 'The form link was already sent to this number in the last 6 hours.' : r.reason === 'off' ? 'WhatsApp sending is switched off.' : 'Not sent: ' + (r.reason || 'please try again.')); return false; }
+    const ch = { formSentAt: new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 19), formSentBy: S.profile.name || S.profile.mobile || '', updated: serverTimestamp() };
+    if (['New', 'Not answered', 'Call back', 'Lost', ''].includes(l.stage || '')) ch.stage = 'Form sent';
+    if (!l.nextCall || l.nextCall < todayIso()) ch.nextCall = new Date(Date.now() + 5.5 * 3600e3 + 2 * 864e5).toISOString().slice(0, 10);
+    if (!l.telecaller && S.profile.name) ch.telecaller = S.profile.name;
+    try { await updateDoc(doc(db, 'leads', l.id || mobile10(l.mobile)), ch); Object.assign(l, ch); } catch (e) { console.warn(e); }
+    if (!quiet) toast('Enquiry form link sent on WhatsApp.');
+    return true;
+  } catch (e) { if (!quiet) toast(niceError(e)); return false; }
 }
 
 // ---------- parent: application form ----------
