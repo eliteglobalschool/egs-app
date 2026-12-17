@@ -816,6 +816,43 @@ async function readTable(file, sheetHint) {
   return rows.slice(hi + 1).map((r) => Object.fromEntries(head.map((h, k) => [h, String(r[k] ?? '').trim()])));
 }
 const pick = (o, ...keys) => { for (const k of keys) if (o[k]) return o[k]; return ''; };
+// One staff member's record – the app is becoming the master staff database
+const STAFF_FIELDS = [
+  ['name', 'Full name', 'text', true], ['empId', 'Employee ID', 'text'], ['designation', 'Designation', 'text', true], ['department', 'Department', 'sel', false, ['Teaching', 'Non Teaching', 'Arabic', 'Management']],
+  ['campus', 'Campus', 'sel', true, ['STAR', 'SMART', 'BOTH']], ['mobile', 'Mobile (login)', 'tel', true], ['email', 'Email (login link and letters)', 'email'], ['gender', 'Gender', 'sel', false, ['Female', 'Male']],
+  ['doj', 'Date of joining', 'date'], ['empType', 'Employment', 'sel', false, ['Probation', 'Confirmed', 'Contract', 'Part time', 'Management']],
+  ['classTeacher', 'Class teacher of (e.g. Grade 4 A)', 'text'], ['subjects', 'Subjects (comma separated)', 'text'], ['qualification', 'Qualification', 'text'], ['notes', 'Notes', 'text'],
+];
+function staffEditor(x, back) {
+  const isNew = !x; x = x || { campus: 'STAR', active: true, access: 'none' };
+  const canEdit = ['admin', 'hr'].includes(myRole());
+  const box = document.createElement('div'); box.className = 'modal';
+  box.innerHTML = `<div class="mbox" style="max-width:760px;width:calc(100% - 24px);max-height:88vh;overflow:auto"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">${isNew ? 'Add a staff member' : esc(x.name)}</h2><button class="linkbtn" data-x>✕ Close</button></div>
+    ${!isNew && x.source === 'Employee Master' && !x.appMaster ? '<p class="small muted" style="margin:6px 0 0">From the Employee Master. Once you save a change here, this person is kept in the app and the daily sheet sync no longer overwrites them.</p>' : ''}
+    <div class="grid2" style="margin-top:10px">${STAFF_FIELDS.map(([k, l, t, req, opts]) => `<div><label>${esc(l)}${req ? ' *' : ''}</label>${t === 'sel'
+      ? `<select data-k="${k}" ${canEdit ? '' : 'disabled'}><option value=""></option>${[...new Set([...opts, x[k]].filter(Boolean))].map((o) => `<option value="${o}" ${x[k] === o ? 'selected' : ''}>${k === 'campus' ? campusName(o) : o}</option>`).join('')}</select>`
+      : `<input data-k="${k}" type="${t}" value="${esc(Array.isArray(x[k]) ? x[k].join(', ') : x[k] || '')}" ${canEdit ? '' : 'disabled'}>`}</div>`).join('')}
+      <div><label>Status</label><select data-k="active" ${canEdit ? '' : 'disabled'}><option value="1" ${x.active !== false ? 'selected' : ''}>Working</option><option value="0" ${x.active === false ? 'selected' : ''}>Left / inactive (no login)</option></select></div></div>
+    ${canEdit ? '<button class="btn" data-save style="margin-top:14px">Save</button>' : ''}</div>`;
+  document.body.appendChild(box);
+  $('[data-x]', box).onclick = () => box.remove();
+  const sv = $('[data-save]', box);
+  if (sv) sv.onclick = () => busy(sv, async () => {
+    const v = {};
+    $$('[data-k]', box).forEach((el) => (v[el.dataset.k] = el.value.trim()));
+    v.mobile = mobile10(v.mobile); v.active = v.active === '1';
+    v.subjects = v.subjects ? v.subjects.split(',').map((t) => t.trim()).filter(Boolean) : [];
+    const miss = STAFF_FIELDS.filter((f) => f[3] && !v[f[0]]).map((f) => f[1]);
+    if (miss.length) return toast('Please fill: ' + miss.join(', '));
+    if (v.mobile.length !== 10) return toast('Enter a 10-digit mobile number.');
+    if (v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) return toast('The email address does not look right.');
+    const id = x.id || (v.empId || v.mobile).replace(/[^\w-]/g, '_');
+    const ch = { ...v, appMaster: true, updated: serverTimestamp(), updatedBy: S.profile.name || '' };
+    if (!v.active) ch.access = 'none';
+    if (isNew) Object.assign(ch, { access: 'none', source: 'Added in the app' });
+    try { await setDoc(doc(db, 'staff', id), ch, { merge: true }); Object.assign(x, ch, { id }); toast('Saved.'); box.remove(); back && back(x, isNew); } catch (e) { toast(niceError(e)); }
+  });
+}
 async function paneStaff() {
   const pane = $('#pane'), isMgmt = myRole() === 'admin';
   const grant = isMgmt ? Object.keys(ROLE_LABEL) : ['teacher', 'none'];
@@ -833,7 +870,8 @@ async function paneStaff() {
       <div class="row" style="margin-top:10px;align-items:center"><div id="scnt" class="grow small muted"></div><button class="btn small" id="bulk">Email login links to everyone shown without a login</button></div>
       <div id="bout"></div></div>
     <div class="card"><div class="scroll freeze"><table class="stu" id="stbl"><tr><td class="muted">Loading…</td></tr></table></div></div>
-    <div class="card" data-fold><h2>Add one person by hand <span class="fsum">not in the Employee Master</span></h2><div class="grid2">
+    <div class="card"><div class="row" style="align-items:center"><div class="grow"><b>Add a staff member</b><div class="small muted">New joiners can be added here directly – the app is the staff master list.</div></div><button class="btn small" id="newstaff">+ Add staff member</button></div></div>
+    <div class="card" data-fold style="display:none"><h2>Add one person by hand <span class="fsum">not in the Employee Master</span></h2><div class="grid2">
       <div><label>Name</label><input id="mn"></div><div><label>WhatsApp number</label><input id="mm" type="tel" inputmode="numeric" maxlength="14"></div>
       <div><label>Access</label><select id="mr">${grant.filter((k) => k !== 'none').map((k) => `<option value="${k}">${ROLE_LABEL[k]}</option>`).join('')}</select></div>
       <div><label>Campus</label><select id="mc"><option value="STAR">Star</option><option value="SMART">Smart</option><option value="BOTH">Both</option></select></div>
@@ -841,6 +879,7 @@ async function paneStaff() {
       <button class="btn" id="go" style="margin-top:14px">Create login link</button><div id="out"></div></div>`;
   foldCards(pane);
   freezeBar(pane);
+  $('#newstaff').onclick = () => staffEditor(null, (x) => { staff.unshift(x); draw(); });
   $('#ssync').onclick = () => busy($('#ssync'), async () => {
     $('#ssyncout').textContent = 'Reading the Employee Master…';
     try { const r = await callScript({ action: 'staffSync' }); if (!r.ok) throw new Error(r.error || 'Could not sync'); toast(`Staff list updated: ${r.total} people (${r.added} new).`); paneStaff(); }
@@ -863,7 +902,7 @@ async function paneStaff() {
     $('#scnt').innerHTML = `<b>${shown.length}</b> shown · ${staff.filter((x) => x.active !== false).length} active staff · <b>${withLogin}</b> have a login`;
     $('#stbl').innerHTML = shown.length ? `<tr><th>ID</th><th>Name</th><th>Designation</th><th>Campus</th><th>Mobile</th><th>Access</th><th>Login</th></tr>` + shown.map((x) => {
       const u = users[x.mobile], acc = x.access || 'none', canSet = grant.includes(acc);
-      return `<tr><td>${esc(x.empId || '')}</td><td><b>${esc(x.name)}</b></td><td class="small">${esc(x.designation || '')}</td><td>${campusName(x.campus)}</td><td>${x.mobile ? esc(x.mobile) : '<span class="err" style="margin:0">missing</span>'}</td>
+      return `<tr><td>${esc(x.empId || '')}</td><td><a href="#" data-ed="${esc(x.id)}"><b>${esc(x.name)}</b></a>${x.appMaster ? ' <span class="ref" title="Kept in the app – the Employee Master no longer changes this person">App</span>' : ''}</td><td class="small">${esc(x.designation || '')}</td><td>${campusName(x.campus)}</td><td>${x.mobile ? esc(x.mobile) : '<span class="err" style="margin:0">missing</span>'}</td>
         <td>${canSet ? `<select data-acc="${esc(x.id)}" style="width:auto;min-height:34px;padding:4px 8px">${grant.map((k) => `<option value="${k}" ${k === acc ? 'selected' : ''}>${ROLE_SHORT[k]}</option>`).join('')}</select>` : esc(ROLE_SHORT[acc])}</td>
         <td>${u ? `<span class="pill g">Has login${u.role !== acc && acc !== 'none' ? ' · update' : ''}</span>` : ''}${!u && x.invitedAt ? `<span class="small muted">Link emailed ${esc(dmy(x.invitedAt))}</span>` : ''}${acc !== 'none' && x.mobile && (!u || u.role !== acc) ? ` <button class="btn ghost small" data-inv="${esc(x.id)}">${u ? 'Update access' : x.invitedAt ? 'Email again' : 'Email login link'}</button>` : ''}${!x.email && !u && acc !== 'none' ? '<div class="small err" style="margin:0">no email</div>' : ''}<div data-o="${esc(x.id)}"></div></td></tr>`;
     }).join('') : '<tr><td class="muted">No staff yet. Import the Employee Master above.</td></tr>';
@@ -875,6 +914,7 @@ async function paneStaff() {
         if (el.value !== 'none' && x.mobile && !users[x.mobile] && !x.invitedAt && x.email) { const o = $(`[data-o="${x.id}"]`); if (o) await invStaff(x, o); }
       } catch (e) { toast(niceError(e)); }
     }));
+    $$('[data-ed]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); staffEditor(staff.find((y) => y.id === a.dataset.ed), () => { draw(); }); }));
     $$('[data-inv]').forEach((b) => (b.onclick = () => busy(b, () => invStaff(staff.find((y) => y.id === b.dataset.inv), $(`[data-o="${b.dataset.inv}"]`)))));
   };
   const invStaff = async (x, out) => {
