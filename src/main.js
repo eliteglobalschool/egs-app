@@ -371,7 +371,7 @@ async function doInstall(b) {
 }
 function topBar(title, sub, switchLabel = '') {
   const sw = canSwitch() && switchLabel ? `<button id="sw">${esc(switchLabel)}</button>` : '';
-  return `<div class="top"><div class="in"><a href="#" id="home" class="homelink" title="Home"><img class="mark" src="logo-mark.png" alt="Home"></a><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}${installBtn()}<button id="rf" title="Refresh" aria-label="Refresh">↻</button><button id="out">Sign out</button></div></div><div id="pushbar"></div>`;
+  return `<div class="top"><div class="in"><a href="#" id="home" class="homelink" title="Home"><img class="mark" src="logo-mark.png" alt="Home"></a><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}${installBtn()}<button id="rf" title="Refresh" aria-label="Refresh">↻</button><button id="out" title="Sign out" aria-label="Sign out"><span class="lbl">Sign out</span><svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button></div></div><div id="pushbar"></div>`;
 }
 function bindOut() {
   $('#out').onclick = () => { sessionStorage.removeItem('egs_mode'); signOut(auth); };
@@ -474,6 +474,7 @@ function viewAdmin() {
     <div class="body" id="pane"></div></div></div>`, true);
   bindOut();
   const side = $('.side');
+  if (innerWidth < 600) { const h = $('.top h1'); if (h) h.textContent = NAV_LABEL[S.tab] || h.textContent; }
   document.documentElement.style.setProperty('--tabsh', (innerWidth < 900 ? side.offsetHeight : 0) + 'px');
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
@@ -1149,7 +1150,8 @@ function freezeBar(root) {
   const set = () => document.documentElement.style.setProperty('--filth', f.offsetHeight + 'px');
   const t = document.createElement('button'); t.className = 'ftog'; t.type = 'button';
   const label = () => (t.innerHTML = f.classList.contains('min') ? 'Show filters ▾' : 'Hide filters ▴');
-  if (localStorage.getItem('egs_fmin') === '1') f.classList.add('min');
+  const saved = localStorage.getItem('egs_fmin');
+  if (saved === '1' || (saved === null && innerWidth < 600)) f.classList.add('min');   // phones: filters start hidden
   t.onclick = () => { f.classList.toggle('min'); localStorage.setItem('egs_fmin', f.classList.contains('min') ? '1' : '0'); label(); set(); };
   label(); f.prepend(t);
   try { new ResizeObserver(set).observe(f); } catch (e) {}

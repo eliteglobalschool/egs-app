@@ -295,3 +295,21 @@ select[data-acc]{padding-right:30px!important}
   .side button.on svg{color:#fff}.side button.on::before{display:none}
 }
 body[data-view=staff] .top>.in{max-width:1440px}
+
+/* ===== Phone header: one compact line (17 Dec) ===== */
+.top #out .ico{display:none}
+@media (max-width:599px){
+  .top>.in{padding:8px 12px!important;gap:8px!important;min-height:0!important}
+  .top .mark{width:32px!important;height:32px!important;padding:3px!important;border-radius:9px!important}
+  .top .t small{display:none}
+  .top h1{font-size:17px!important;line-height:1.2;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .top .t{min-width:0;flex:1}
+  .top button{min-height:32px!important;height:32px;padding:0 10px!important;font-size:12px!important}
+  .top #rf,.top #out{width:32px;min-width:32px;padding:0!important;display:inline-flex;align-items:center;justify-content:center}
+  .top #out .lbl{display:none}.top #out .ico{display:block}
+  .top #inst{padding:0 8px!important}
+  .side{padding:6px 10px!important}
+  .side button{padding:6px 11px!important;font-size:12.5px!important}
+  .side button svg{width:15px;height:15px}
+  .pushbar{font-size:13px;padding:6px 10px;margin-top:6px}
+}
