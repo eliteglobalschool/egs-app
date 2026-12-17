@@ -55,6 +55,8 @@ service cloud.firestore {
       allow read: if isAdmin() || hasRole('hr') || hasRole('office');
       allow write: if isAdmin() || (hasRole('hr') && request.resource.data.access in ['teacher', 'none']
         && (resource == null || resource.data.get('access', 'none') in ['teacher', 'none']));
+      // daily sync from the Employee Master Google Sheet (Apps Script server login)
+      allow write: if isBackup();
     }
 
     // Login links (random 32-character token = the secret)
@@ -70,6 +72,7 @@ service cloud.firestore {
     }
 
     match /settings/{id} { allow read: if signedIn(); allow write: if isAdmin()
+      || (id == 'staffSync' && isBackup())
       || (id in ['names', 'admission'] && !exists(/databases/$(db)/documents/config/setup)
           && existsAfter(/databases/$(db)/documents/config/setup)); }
     match /counters/{id} {

@@ -787,7 +787,11 @@ const pick = (o, ...keys) => { for (const k of keys) if (o[k]) return o[k]; retu
 async function paneStaff() {
   const pane = $('#pane'), isMgmt = myRole() === 'admin';
   const grant = isMgmt ? Object.keys(ROLE_LABEL) : ['teacher', 'none'];
-  pane.innerHTML = `<div class="card" data-fold><h2>Import staff from the Employee Master <span class="fsum">Excel or CSV</span></h2>
+  let sync = null; try { const x = await getDoc(doc(db, 'settings', 'staffSync')); if (x.exists()) sync = x.data(); } catch (e) {}
+  pane.innerHTML = `<div class="card"><div class="row" style="align-items:center"><div class="grow"><b>Staff list comes from the Employee Master Google Sheet</b> and the old portal's Team list – updated every day at 7 am.
+      <div class="small muted">${sync ? `Last updated ${esc(dmyTime(sync.at))} · ${sync.total} people` : 'Not synced yet – press Sync now (needs the StaffSync file in Apps Script).'} Access you set here is kept; people marked inactive in the Employee Master lose their login access.</div></div>
+      <button class="btn small" id="ssync">Sync now</button></div><div id="ssyncout" class="small"></div></div>
+    <div class="card" data-fold><h2>Import from a file instead <span class="fsum">Excel or CSV – only if the sync is not set up</span></h2>
       <p class="muted small" style="margin:0">Choose the <b>Employee Master</b> file (Excel or CSV). Only names, designation, campus, mobile and email are read – never salary or bank details. Importing again updates the list and keeps the access you already set.</p>
       <input type="file" id="sf" accept=".csv,.xlsx,.xls" style="margin-top:10px"><div id="sprev"></div></div>
     <div class="card filters"><h2>Staff</h2><div class="row"><input id="sq" class="grow" placeholder="Search name, ID, designation or mobile">
@@ -805,6 +809,11 @@ async function paneStaff() {
       <button class="btn" id="go" style="margin-top:14px">Create login link</button><div id="out"></div></div>`;
   foldCards(pane);
   freezeBar(pane);
+  $('#ssync').onclick = () => busy($('#ssync'), async () => {
+    $('#ssyncout').textContent = 'Reading the Employee Master…';
+    try { const r = await callScript({ action: 'staffSync' }); if (!r.ok) throw new Error(r.error || 'Could not sync'); toast(`Staff list updated: ${r.total} people (${r.added} new).`); paneStaff(); }
+    catch (e) { $('#ssyncout').innerHTML = `<span class="err">${esc(e.message || niceError(e))}</span>`; }
+  });
   $('#go').onclick = () => busy($('#go'), () => makeInvite({ role: $('#mr').value, staffRole: $('#mt').value.trim(), name: $('#mn').value.trim(), mobile: $('#mm').value, campus: $('#mc').value }, $('#out')).catch((e) => toast(niceError(e))));
   let staff = [], users = {};
   const load = async () => {

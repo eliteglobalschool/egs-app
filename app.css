@@ -270,3 +270,4 @@ table.stu tr[data-id]:hover td{background:#F6F7FB}
 .slotrow{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;padding:8px 0;border-bottom:1px dashed var(--line)}
 .slotrow input{width:auto;min-height:38px;padding:4px 8px}.slotrow .sc{width:72px}.slotrow>span{align-self:center}.slotrow .linkbtn{align-self:center;text-decoration:none;color:#B3261E}
 .slotrow .sd{width:150px}.slotrow .sa,.slotrow .sb{width:118px}.slotrow .sc{width:64px}
+select[data-acc]{padding-right:30px!important}
