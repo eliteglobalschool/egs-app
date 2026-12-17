@@ -1406,6 +1406,16 @@ async function paneEnquiries() {
   const live = studs.filter((s) => !s.existing && (camp === 'BOTH' || s.campus === camp));
   const g3 = live.filter((s) => s.status === 'Enquiry' && !s.appSubmitted && hasLogin.has(s.parentMobile)).map((s) => ({ s, l: leadBy[s.parentMobile], since: (s.appUpdated && tsIso(s.appUpdated)) || tsIso(s.created) }));
   const g4 = live.filter((s) => s.appSubmitted && !s.appFee).map((s) => ({ s, l: leadBy[s.parentMobile], since: tsIso(s.appSubmittedAt) || tsIso(s.created) }));
+  // After the ₹500 – follow up until the child is confirmed AND has a class section
+  const paidOn = (s) => tsIso(s.appFee?.at) || tsIso(s.created);
+  const plus = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const g5 = live.filter((s) => s.status === 'Application submitted' && s.appFee).map((s) => ({ s, l: leadBy[s.parentMobile], since: paidOn(s), note: `${N('appFee')} paid – <b>no ${esc(N('slot'))} booked yet</b>` }));
+  const g6 = live.filter((s) => feeInfo(s).showAdvance).map((s) => { const f = feeInfo(s); return { s, l: leadBy[s.parentMobile], since: paidOn(s), note: `${esc(N('advanceFee'))} ₹10,000 not paid – ${esc(N('reservation'))} ends <b>${esc(dmy(f.resEnd))}</b>` }; });
+  const g7 = live.filter((s) => s.status === 'Slot booked' && s.slot?.date && s.slot.date <= plus(td, 2)).map((s) => ({ s, l: leadBy[s.parentMobile], since: s.slot.date < td ? s.slot.date : paidOn(s),
+    note: s.slot.date < td ? `<span class="err" style="margin:0">Missed the ${esc(N('slot'))} on ${esc(dmy(s.slot.date))}</span> – call to rebook` : `${esc(N('slot'))} <b>${s.slot.date === td ? 'today' : esc(dmy(s.slot.date))}</b>, ${esc(s.slot.time || '')} – remind to bring the original documents` }));
+  const g8 = live.filter((s) => s.status === 'Admission Offered' && feeInfo(s).balance > 0).map((s) => { const f = feeInfo(s); return { s, l: leadBy[s.parentMobile], since: tsIso(s.offeredAt) || paidOn(s), note: `Admission offered – balance <b>${rupees(f.balance)}</b> due ${esc(dmy(f.due))}${f.due < td ? ' <span class="err" style="margin:0">(overdue)</span>' : ''}` }; });
+  const g9 = live.filter((s) => ['Documents verified', 'Interaction done', 'Parents Meeting done'].includes(s.status) || (s.status === 'Admission Offered' && feeInfo(s).balance <= 0)).map((s) => ({ s, l: leadBy[s.parentMobile], since: paidOn(s), note: `With the office: <b>${esc(s.status === 'Admission Offered' ? 'fees paid – confirm enrolment' : s.status)}</b>` }));
+  const g10 = live.filter((s) => s.status === 'Enrolment Confirmed' && !s.section).map((s) => ({ s, l: leadBy[s.parentMobile], since: paidOn(s), note: `Enrolment confirmed – <b>class section not given yet</b> (${esc(s.grade || '')})` }));
   const old = (r) => (r.since ? Date.parse(r.since) : 0);
   const callers = [...new Set(leads.map((l) => l.telecaller).filter(Boolean))].sort();
   const F = { q: '', camp: '', caller: '', wait: '', sort: 'oldest' };
@@ -1421,7 +1431,7 @@ async function paneEnquiries() {
     const l = r.l, s = r.s, m = s ? s.parentMobile : l.mobile, name = (s && s.parentName) || (l && l.parentName) || 'Parent';
     const kids = s ? `${esc(s.name)} · ${esc(s.grade || '')}${s.application ? ' · <span class="pill y">form started</span>' : ' · <span class="pill">form not started</span>'}` : (l.children || []).map((k) => `${esc(k.name || '?')} · ${esc(k.grade || '')}`).join(', ');
     return `<div class="item fu" data-m="${esc(m)}" data-s="${s ? esc(s.id) : ''}"><div class="grow">${l ? refsHtml(l) + ' ' : ''}<b>${esc(name)}</b> · ${esc(m)}<div class="small muted">${kids}${l?.area ? ' · ' + esc(l.area) : ''}</div>
-      <div class="small">Waiting <b>${esc(days(r.since))}</b> · Last call: ${esc(lastCall(l))}${l?.nextCall ? ` · Next call: <b>${esc(shortDay(l.nextCall))}</b>` : ''}</div></div>
+      ${r.note ? `<div class="small">${r.note}</div>` : ''}<div class="small">Waiting <b>${esc(days(r.since))}</b> · Last call: ${esc(lastCall(l))}${l?.nextCall ? ` · Next call: <b>${esc(shortDay(l.nextCall))}</b>` : ''}</div></div>
       <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(m)}" onclick="event.stopPropagation()">Call</a>${extra || ''}<button class="btn small" data-open>${l ? 'Record call' : 'Open'}</button></div></div>`;
   };
   const SECS = [];
@@ -1442,7 +1452,13 @@ async function paneEnquiries() {
     ${sec('f0', '1b · Enquiry received – no app login yet', 'These families made an enquiry but have not been given a parent login. Press "Give app login" (or the button in Leads & calls to do all at once).', g0, () => (myRole() === 'calldesk' ? '' : '<button class="btn ghost small" data-again>Give app login</button>'))}
     ${sec('f2', '2 · Login link sent – parent has not signed in', 'The parent got the login link but has not set a PIN yet. Call them, or send the link again.', g2, () => (myRole() === 'calldesk' ? '' : '<button class="btn ghost small" data-again>Send link again</button>'))}
     ${sec('f3', '3 · Signed in – application not finished', 'The parent has a login but has not submitted the application form.', g3)}
-    ${sec('f4', '4 · Application submitted – ₹500 not paid', 'The form is submitted but the application fee has not come in.', g4)}`;
+    ${sec('f4', '4 · Application submitted – ₹500 not paid', 'The form is submitted but the application fee has not come in.', g4)}
+    ${sec('f5', '5 · ₹500 paid – Interaction Slot not booked', 'Help the parent choose a date and time in the app (or book it for them from the office).', g5)}
+    ${sec('f6', '6 · Reservation Period running – ₹10,000 not paid', 'Remind the parent: paying the Advance Enrolment Fee before the date saves ₹5,000.', g6)}
+    ${sec('f7', '7 · Interaction Slot – today, in the next 2 days, or missed', 'Remind them to come with the original documents; call anyone who missed the slot to rebook.', g7)}
+    ${sec('f8', '8 · Admission offered – balance fees not paid', 'Remind the parent of the balance and the due date.', g8)}
+    ${sec('f9', '9 · With the office (no parent action needed)', 'Documents verified, Student Interaction or Parents Meeting done, or fees paid – the office takes the next step.', g9)}
+    ${sec('f10', '10 · Enrolment confirmed – class section not given', 'Admission is complete only when the child has a class section. The office sets it on the student page.', g10)}`;
   foldCards(pane);
   freezeBar(pane);
   const drawSecs = () => SECS.forEach((x) => {
