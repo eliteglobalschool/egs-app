@@ -477,17 +477,19 @@ function viewAdmin() {
   if (!tabs.some((t) => t[0] === S.tab)) S.tab = tabs[0][0];
   const title = { admin: 'Admin', office: 'Admin office', calldesk: 'Call desk', accounts: 'Accounts', hr: 'HR' }[myRole()] || 'Staff';
   render(`<div class="wrap">${topBar(title, `Elite Global School · ${S.profile.staffRole || ROLE_LABEL[myRole()] || ''}${myRole() !== 'admin' && S.profile.campus && S.profile.campus !== 'BOTH' ? ' · ' + campusName(S.profile.campus) + ' Campus' : ''}`, 'My children')}
-    <div class="adm"><nav class="side" aria-label="Menu">${NAV_GROUPS.map(([g, keys]) => { const items = tabs.filter((t) => keys.includes(t[0])); return items.length ? `<div class="sg"><div class="sgh">${g}</div>${items.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${NAV_ICON[k] || ''}<span>${NAV_LABEL[k] || l}</span></button>`).join('')}</div>` : ''; }).join('')}</nav>
+    <div class="adm"><nav class="side" aria-label="Menu">${NAV_GROUPS.map(([g, keys]) => { const items = tabs.filter((t) => keys.includes(t[0])); const shut = navShut().includes(g) && !items.some((t) => t[0] === S.tab); return items.length ? `<div class="sg${shut ? ' shut' : ''}"><button type="button" class="sgh" data-g="${g}" aria-expanded="${!shut}">${g}<span class="sgc" aria-hidden="true"></span></button>${items.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${NAV_ICON[k] || ''}<span>${NAV_LABEL[k] || l}</span></button>`).join('')}</div>` : ''; }).join('')}</nav>
     <div class="body" id="pane"></div></div></div>`, true);
   bindOut();
   const side = $('.side');
   if (innerWidth < 600) { const h = $('.top h1'); if (h) h.textContent = NAV_LABEL[S.tab] || h.textContent; }
   document.documentElement.style.setProperty('--tabsh', (innerWidth < 900 ? side.offsetHeight : 0) + 'px');
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
-  $$('.side button').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
+  $$('.side button[data-t]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
+  $$('.side .sgh').forEach((h) => (h.onclick = () => { const g = h.closest('.sg'), shut = g.classList.toggle('shut'); h.setAttribute('aria-expanded', String(!shut)); const list = navShut().filter((x) => x !== h.dataset.g); if (shut) list.push(h.dataset.g); try { localStorage.setItem('egs_navshut', JSON.stringify(list)); } catch (e) { /* ignore */ } }));
   ({ rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
+const navShut = () => { try { return JSON.parse(localStorage.getItem('egs_navshut') || '[]'); } catch (e) { return []; } };
 const STATUS_GROUPS = [['', 'All'], ['current', 'Studying (confirmed)'], ['progress', 'Admission in progress'], ['enquiry', 'Enquiry only'], ['closed', 'Not admitted / withdrawn']];
 function statusGroup(st) {
   st = st || 'Enquiry';
@@ -1647,6 +1649,7 @@ async function sendFormLink(l, quiet) {
 // ---------- parent: application form ----------
 // Fee offer shown to the parent BEFORE the ₹500 is paid, so they know what they save by acting early
 function offerBox(k) {
+  return ''; // 18 Dec 2026: the fee offer is shown only after the application fee is paid (Reservation Period pop-up)
   if (k.appFee) return '';
   const camp = (k.application || {}).campus || k.campus, today = isoDay(new Date());
   if (camp === 'SMART' && today <= FEE.waiverSmartTill)

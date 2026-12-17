@@ -277,7 +277,9 @@ select[data-acc]{padding-right:30px!important}
 .adm>.body{padding-left:0;padding-right:0;max-width:none;width:auto;margin:0}
 .side{position:sticky;top:calc(var(--toph,0px) + 16px);margin-top:16px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:10px;box-shadow:0 2px 10px rgba(36,51,106,.05);max-height:calc(100vh - var(--toph,0px) - 32px);overflow:auto}
 .sg+.sg{margin-top:6px;padding-top:6px;border-top:1px solid #EEF0F6}
-.sgh{font-size:10.5px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;color:#9AA1B6;padding:8px 10px 4px}
+.side .sgh{display:flex;align-items:center;width:100%;background:none;border:0;border-radius:8px;cursor:pointer;font:inherit;font-size:10.5px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;color:#9AA1B6;padding:8px 10px 4px;text-align:left}.side .sgh:hover{color:#5E6782;background:none}
+.sgc{margin-left:auto;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);transition:transform .15s}
+.sg.shut .sgc{transform:rotate(-45deg)}@media (min-width:900px){.sg.shut>button[data-t]{display:none}}
 .side button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;font:inherit;font-size:14px;font-weight:600;color:#3E4763;padding:9px 10px;border-radius:10px;cursor:pointer;text-align:left;position:relative}
 .side button svg{flex:0 0 auto;color:#8A93AD}
 .side button:hover{background:#F4F6FB;color:var(--navy,#24336A)}
@@ -289,7 +291,7 @@ select[data-acc]{padding-right:30px!important}
   .adm>.body{padding:0 14px}
   .side{position:sticky;top:var(--toph,0px);z-index:15;margin:0;border-radius:0;border:0;border-bottom:1px solid var(--line);box-shadow:none;display:flex;gap:6px;overflow-x:auto;padding:8px 12px;max-height:none;scrollbar-width:none}
   .side::-webkit-scrollbar{display:none}
-  .sg{display:contents}.sgh{display:none}
+  .sg{display:contents}.side .sgh{display:none!important}
   .side button{width:auto;white-space:nowrap;flex:0 0 auto;padding:7px 12px;border-radius:999px;border:1px solid var(--line);font-size:13px}
   .side button.on{background:var(--navy,#24336A);color:#fff;border-color:var(--navy,#24336A)}
   .side button.on svg{color:#fff}.side button.on::before{display:none}
