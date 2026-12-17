@@ -5,7 +5,7 @@ service cloud.firestore {
     function hasProfile() { return signedIn() && exists(/databases/$(db)/documents/users/$(request.auth.uid)); }
     function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
     function isAdmin() { return hasProfile() && me().role == 'admin'; }
-    function isStaff() { return hasProfile() && me().role in ['admin', 'office', 'accounts', 'hr', 'teacher']; }
+    function isStaff() { return hasProfile() && me().role in ['admin', 'office', 'calldesk', 'accounts', 'hr', 'teacher']; }
     function hasRole(r) { return hasProfile() && me().role == r; }
     // Admin office (Admin Managers, Asst. Admin): admissions and students of their own campus
     function campusOk(c) { return me().get('campus', 'BOTH') in ['BOTH', c]; }
@@ -36,7 +36,7 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
-      allow list: if isAdmin() || hasRole('office') || hasRole('hr');
+      allow list: if isAdmin() || hasRole('office') || hasRole('hr') || hasRole('calldesk');
       allow create: if signedIn() && request.auth.uid == uid && request.resource.data.mobile == myMobile() && (
         (request.resource.data.role == 'admin'
           && !exists(/databases/$(db)/documents/config/setup)
@@ -74,6 +74,7 @@ service cloud.firestore {
           && existsAfter(/databases/$(db)/documents/config/setup)); }
     match /counters/{id} {
       allow read, write: if isMoney();
+      allow read, write: if hasRole('calldesk') && id == 'lead-no';
       // application serial numbers can also be given by the Apps Script server login after an online payment
       allow read, write: if isBackup() && (id.matches('app-.*') || id.matches('rcpt-.*') || id in ['enq-no', 'lead-no']);
     }
@@ -139,7 +140,7 @@ service cloud.firestore {
 
     // Leads & calls (Meta ads, register, phone calls) – includes the old admissions sheet
     match /leads/{id} {
-      allow read, create, update: if isOfficeAny();
+      allow read, create, update: if isOfficeAny() || hasRole('calldesk');
       // the Apps Script server login copies new Meta / YouTube leads from the old sheet every 5 minutes
       allow create: if isBackup() && (request.resource.data.get('fromOldSheet', false) == true || request.resource.data.get('fromEnquiry', false) == true);
       allow update: if isBackup() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ids', 'children', 'nextCall', 'againOn', 'stage', 'enquiry', 'campus', 'appLogin']);
@@ -154,6 +155,8 @@ service cloud.firestore {
         && request.resource.data.parentName is string && request.resource.data.parentName.size() > 0 && request.resource.data.parentName.size() <= 80
         && request.resource.data.children is list && request.resource.data.children.size() >= 1 && request.resource.data.children.size() <= 5;
       allow read, update: if isOfficeAny();
+      allow read: if hasRole('calldesk');
+      allow update: if hasRole('calldesk') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'handledBy']) && request.resource.data.status == 'junk';
       allow delete: if isAdmin();
       // the server login marks each enquiry once it has made the family and the login link
       allow update: if isBackup() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'handledBy'])

@@ -35,9 +35,9 @@ const sectionsFor = (c, g) => (classList(c).find((x) => x.g === g) || { s: ['A']
 const GRADES_FOR = new Proxy({}, { get: (_, c) => gradesFor(c) });
 // Who can do what. admin = Management (everything) · office = Admin office (admissions & students of their campus)
 // accounts = fees · hr = staff list · teacher = class lists
-const ROLE_LABEL = { admin: 'Management (everything)', office: 'Admin office (admissions & students)', accounts: 'Accounts (fees)', hr: 'HR (staff)', teacher: 'Teacher (class lists)', none: 'No login' };
-const ROLE_SHORT = { admin: 'Management', office: 'Admin office', accounts: 'Accounts', hr: 'HR', teacher: 'Teacher', none: 'No login' };
-const STAFF_ROLES = ['admin', 'office', 'accounts', 'hr', 'teacher'];
+const ROLE_LABEL = { admin: 'Management (everything)', office: 'Admin office (admissions & students)', calldesk: 'Call desk (leads & calls)', accounts: 'Accounts (fees)', hr: 'HR (staff)', teacher: 'Teacher (class lists)', none: 'No login' };
+const ROLE_SHORT = { admin: 'Management', office: 'Admin office', calldesk: 'Call desk', accounts: 'Accounts', hr: 'HR', teacher: 'Teacher', none: 'No login' };
+const STAFF_ROLES = ['admin', 'office', 'calldesk', 'accounts', 'hr', 'teacher'];
 const myRole = () => S.profile?.role || '';
 const myCampus = () => (myRole() === 'admin' ? 'BOTH' : S.profile?.campus || 'BOTH');
 const campusOk = (c) => myCampus() === 'BOTH' || myCampus() === c;
@@ -47,6 +47,7 @@ function accessFor(desig) {
   if (/PRINCIPAL|CORRESPONDENT|DIRECTOR/.test(d)) return 'admin';
   if (/\bHR\b/.test(d)) return 'hr';
   if (/ADMIN MANAGER|ASST\.? ?ADMIN|ADMIN INCHARGE/.test(d)) return 'office';
+  if (/CALL DESK|TELE ?CALLER|CALLER|FRONT OFFICE|RECEPTION/.test(d)) return 'calldesk';
   if (/ACCOUNT/.test(d)) return 'accounts';
   if (/TEACHER|USTAD|COORDINATOR|HEAD OF DEPARTMENT|\bHOD\b|\bPET\b/.test(d)) return 'teacher';
   return 'none';
@@ -147,7 +148,7 @@ async function busy(btn, fn) {
 }
 
 // ---------- state ----------
-const S = { app: {}, profile: null, names: { ...DEFAULT_NAMES }, admission: { ...DEFAULT_ADMISSION }, tab: 'enq' };
+const S = { app: {}, profile: null, names: { ...DEFAULT_NAMES }, admission: { ...DEFAULT_ADMISSION }, tab: '' };
 const N = (k) => S.names[k] || DEFAULT_NAMES[k] || k;
 
 async function loadSettings() {
@@ -445,13 +446,13 @@ function viewTeacher() {
 
 // ---------- admin ----------
 const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['pay', 'Payments'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'pay', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'students', 'classes'], hr: ['staff'] };
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'pay', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['staff'] };
 const tabsFor = () => ALL_TABS.filter((t) => (TABS_FOR[myRole()] || []).includes(t[0]));
 function viewAdmin() {
   document.body.dataset.view = 'staff';
   const tabs = tabsFor();
   if (!tabs.some((t) => t[0] === S.tab)) S.tab = tabs[0][0];
-  const title = { admin: 'Admin', office: 'Admin office', accounts: 'Accounts', hr: 'HR' }[myRole()] || 'Staff';
+  const title = { admin: 'Admin', office: 'Admin office', calldesk: 'Call desk', accounts: 'Accounts', hr: 'HR' }[myRole()] || 'Staff';
   render(`<div class="wrap">${topBar(title, `Elite Global School · ${S.profile.staffRole || ROLE_LABEL[myRole()] || ''}${myRole() !== 'admin' && S.profile.campus && S.profile.campus !== 'BOTH' ? ' · ' + campusName(S.profile.campus) + ' Campus' : ''}`, 'My children')}
     <div class="tabs"><div class="in">${tabs.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <div class="body" id="pane"></div></div>`, true);
@@ -1165,7 +1166,7 @@ async function paneLeads() {
     <select id="lo" style="width:auto"><option value="">All sources</option>${sources.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
     <select id="lsort" style="width:auto" title="Sort">${[['new', 'Newest first'], ['old', 'Oldest first'], ['next', 'Next call date'], ['calls', 'Most calls'], ['few', 'Fewest calls'], ['name', 'Parent name A–Z'], ['stage', 'Stage']].map(([k, l]) => `<option value="${k}">Sort: ${l}</option>`).join('')}</select>
     <select id="ly" style="width:auto">${years.length ? '' : '<option value="">All years</option>'}${years.map((y) => `<option>${y}</option>`).join('')}<option value="">All years</option></select></div>
-    <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('lp')}<button class="btn ghost small" id="ladd">+ Add a lead</button><button class="btn ghost small" id="ldl">Download</button><button class="btn ghost small" id="lform" title="Copy the online enquiry form link">Enquiry form link</button><button class="btn small" id="lbulk">Give app login to Enquiry families</button></div>
+    <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('lp')}<button class="btn ghost small" id="ladd">+ Add a lead</button><button class="btn ghost small" id="ldl">Download</button><button class="btn ghost small" id="lform" title="Copy the online enquiry form link">Enquiry form link</button>${myRole() === 'calldesk' ? '' : '<button class="btn small" id="lbulk">Give app login to Enquiry families</button>'}</div>
     <div id="lcnt" class="small muted" style="margin-top:8px"></div><div id="laddbox"></div></div>
     <div class="card"><div class="scroll freeze"><table class="stu" id="ll"></table></div></div>`;
   freezeBar(pane);
@@ -1193,9 +1194,10 @@ async function paneLeads() {
     $$('#ll tr[data-id]').forEach((el) => (el.onclick = () => leadDetail(all.find((x) => x.id === el.dataset.id), () => { draw(); })));
     window.scrollTo({ top: 0 });
   };
+  if (myRole() === 'calldesk' && callers.includes(S.profile.name)) $('#lt').value = S.profile.name;
   ['#lq', '#ls', '#lc', '#lt', '#lo', '#ly', '#lsort'].forEach((k) => ($(k).oninput = $(k).onchange = draw));
   $('#lform').onclick = () => navigator.clipboard.writeText(appLink('form=enquiry')).then(() => toast('Enquiry form link copied.'));
-  $('#lbulk').onclick = () => busy($('#lbulk'), async () => {
+  if ($('#lbulk') && myRole() !== 'calldesk') $('#lbulk').onclick = () => busy($('#lbulk'), async () => {
     const todo = all.filter((l) => ['Enquiry', 'Visited'].includes(l.stage) && !l.appLogin && l.mobile);
     if (!todo.length) return toast('Every Enquiry family already has an app login.');
     if (!confirm(`Create parent logins for ${todo.length} Enquiry families and send each one the login link on WhatsApp?`)) return;
@@ -1273,7 +1275,7 @@ function leadDetail(l, back) {
     <div class="muted">${esc(l.mobile)}${l.email ? ' · ' + esc(l.email) : ''}${l.area ? ' · ' + esc(l.area) : ''}${l.campus ? ' · ' + campusName(l.campus) + ' Campus' : ''}</div>
     <div style="margin-top:6px">${kids ? `Children: <b>${kids}</b>` : ''}</div>
     <div class="small muted" style="margin-top:4px">${esc(l.source || '')}${l.campaign ? ' · ' + esc(l.campaign) : ''} · ${esc(shortDay(l.leadDate))}${l.telecaller ? ' · Caller: ' + esc(l.telecaller) : ''}</div></div>
-    <div class="row"><a class="btn ghost small" href="tel:+91${esc(l.mobile)}">Call</a><a class="btn ghost small" target="_blank" rel="noopener" href="${esc(wa)}">Send form on WhatsApp</a><button class="btn small" id="lgl">${l.appLogin ? 'Send app login again' : 'Give app login'}</button></div></div>
+    <div class="row"><a class="btn ghost small" href="tel:+91${esc(l.mobile)}">Call</a><a class="btn ghost small" target="_blank" rel="noopener" href="${esc(wa)}">Send form on WhatsApp</a>${myRole() === 'calldesk' ? '' : `<button class="btn small" id="lgl">${l.appLogin ? 'Send app login again' : 'Give app login'}</button>`}</div></div>
     <div id="lglout"></div>
     ${l.appLogin ? `<p class="small" style="margin:8px 0 0"><span class="pill g">App login given ${esc(dmy(l.appLogin))}</span></p>` : ''}
     ${l.remarks || l.notes ? `<p class="small" style="margin:10px 0 0">${esc([l.remarks, l.notes].filter(Boolean).join(' · '))}</p>` : ''}</div>
@@ -1289,7 +1291,7 @@ function leadDetail(l, back) {
   ${(l.messages || []).length ? `<div class="card" data-fold><h2>WhatsApp messages (old system) <span class="fsum">${l.messages.length}</span></h2>${l.messages.slice().reverse().map((m) => `<div class="bitem"><div class="small muted">${esc(dmy((m.at || '').slice(0, 10)))} · ${esc(m.update || '')} · <b>${esc(m.status || '')}</b>${m.by ? ' · ' + esc(m.by) : ''}</div><div class="small" style="white-space:pre-wrap">${esc(m.text || '')}</div></div>`).join('')}</div>` : ''}`;
   foldCards(pane);
   $('#lback').onclick = () => (S.tab === 'enq' ? paneEnquiries() : paneLeads());
-  $('#lgl').onclick = () => busy($('#lgl'), async () => { try { await giveAppLogin(l, $('#lglout')); } catch (e) { toast(niceError(e)); } });
+  if ($('#lgl')) $('#lgl').onclick = () => busy($('#lgl'), async () => { try { await giveAppLogin(l, $('#lglout')); } catch (e) { toast(niceError(e)); } });
   $('#csave').onclick = () => busy($('#csave'), async () => {
     const o = OUTCOMES.find((x) => x[0] === $('#co').value), next = $('#cn').value;
     if (['Call back', 'Not answered'].includes(o[1]) && !next) return toast('Choose the next call date.');
@@ -1340,12 +1342,26 @@ async function paneDashboard() {
     const callsBy = {}; r.L.forEach((l) => (l.calls || []).forEach((cl) => { const k = cl.by || 'Unknown'; callsBy[k] = callsBy[k] || { calls: 0, fam: new Set(), int: 0 }; callsBy[k].calls++; callsBy[k].fam.add(l.id); if (/^Interested/.test(cl.outcome || '')) callsBy[k].int++; }));
     const gradeBy = {}; r.L.forEach((l) => (l.children || []).forEach((k) => { if (k.grade) gradeBy[k.grade] = (gradeBy[k.grade] || 0) + 1; }));
     const yoy = years.map((yy) => { const x = calc(yy, c); return `<tr><td><b>${yy}</b></td><td>${x.leads + x.onlineEnq}</td><td>${x.interested + x.onlineEnq}</td><td>${x.applied}</td><td>${x.offered}</td><td>${x.confirmed}</td><td><b>${pct(x.confirmed, x.leads + x.onlineEnq)}</b></td><td>${pct(x.lost, x.leads)}</td></tr>`; }).join('');
-    pane.innerHTML = `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Admissions dashboard</h2>
+    // Call desk today: calls made today per caller, interested today, due today and overdue (by assigned caller)
+    const td = todayIso(), cd = {};
+    const row = (k) => (cd[k] = cd[k] || { calls: 0, int: 0, notAns: 0, due: 0, over: 0, fam: new Set() });
+    leads.forEach((l) => {
+      (l.calls || []).forEach((c) => { if ((c.at || '').slice(0, 10) === td) { const r = row(c.by || 'Unknown'); r.calls++; r.fam.add(l.id); if (/^Interested/.test(c.outcome || '')) r.int++; if (/Not answered/.test(c.outcome || '')) r.notAns++; } });
+      if (l.nextCall && !['Lost', 'Junk', 'Applied'].includes(l.stage)) { const r = row(l.telecaller || 'Not assigned'); if (l.nextCall === td) r.due++; else if (l.nextCall < td) r.over++; }
+    });
+    const me = S.profile.name || '', mine = cd[me] || { calls: 0, int: 0, notAns: 0, due: 0, over: 0, fam: new Set() };
+    const deskHtml = `<div class="card"><h2>Call desk – today, ${esc(dmy(td))}</h2>
+      ${myRole() === 'calldesk' ? `<div class="kpis" style="margin:0 0 12px">${[['My calls today', mine.calls], ['Interested today', mine.int], ['Not answered', mine.notAns], ['Due today', mine.due], ['Overdue', mine.over]].map(([k, v]) => `<div class="kpi"><div class="small muted">${k}</div><b>${v}</b></div>`).join('')}</div>` : ''}
+      <div class="scroll"><table><tr><th>Caller</th><th>Calls today</th><th>Families called</th><th>Interested</th><th>Not answered</th><th>Due today</th><th>Overdue</th></tr>
+      ${Object.entries(cd).sort((a, b) => b[1].calls - a[1].calls || b[1].due - a[1].due).map(([k, v]) => `<tr${k === me ? ' style="background:#FFF7EA"' : ''}><td><b>${esc(k)}</b></td><td>${v.calls}</td><td>${v.fam.size}</td><td>${v.int}</td><td>${v.notAns}</td><td>${v.due}</td><td>${v.over ? `<span class="err" style="margin:0">${v.over}</span>` : 0}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No calls yet today.</td></tr>'}</table></div>
+      <p class="small muted" style="margin:8px 0 0">"Due" and "Overdue" are counted for the caller the family is assigned to. Open <b>Leads &amp; calls</b> → "Due for a call today" to start calling.</p></div>`;
+    pane.innerHTML = (myRole() === 'calldesk' ? deskHtml : '') + `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Admissions dashboard</h2>
       <select id="dy" style="width:auto">${years.map((yy) => `<option ${yy === y ? 'selected' : ''}>${yy}</option>`).join('')}<option value="" ${!y ? 'selected' : ''}>All years</option></select>
       ${camp === 'BOTH' ? `<select id="dc" style="width:auto"><option value="">Both campuses</option>${['SMART', 'STAR'].map((cc) => `<option value="${cc}" ${cc === c ? 'selected' : ''}>${campusName(cc)}</option>`).join('')}</select>` : ''}</div>
       <div class="kpis">${[['Leads', top], ['Still to call / follow up', r.pending], ['Interested', r.interested + r.onlineEnq], ['Applied', r.applied], ['Confirmed', r.confirmed], ['Lead → confirmed', pct(r.confirmed, top)]].map(([k, v]) => `<div class="kpi"><div class="small muted">${k}</div><b>${v}</b></div>`).join('')}</div></div>
     <div class="card"><h2>Funnel</h2>${steps.map(([k, v], i) => `<div class="fun"><div class="fl">${k}</div><div class="fb"><span style="width:${Math.max(1, (v / max) * 100)}%"></span></div><div class="fv"><b>${v}</b> ${i ? `<span class="small muted">${pct(v, steps[i - 1][1])} of previous</span>` : ''}</div></div>`).join('')}
       <p class="small muted" style="margin:8px 0 0">Online enquiries from the new form count as interested. "Applied" counts children whose ${esc(N('appFee'))} is paid.</p></div>
+    ${myRole() === 'calldesk' ? '' : deskHtml}
     <div class="cols2"><div class="card"><h2>Why families were lost <span class="fsum" style="display:inline">${lostTot} (${pct(lostTot, r.leads)} of leads)</span></h2><div class="scroll"><table><tr><th>Reason</th><th>Families</th><th>% of lost</th></tr>${Object.entries(lostBy).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td><td>${pct(v, lostTot)}</td></tr>`).join('') || '<tr><td class="muted" colspan="3">None</td></tr>'}</table></div></div>
       <div class="card"><h2>By source</h2><div class="scroll"><table><tr><th>Source</th><th>Leads</th><th>Interested</th><th>%</th><th>Lost</th></tr>${group('source').map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.n}</td><td>${v.i}</td><td><b>${pct(v.i, v.n)}</b></td><td>${pct(v.lost, v.n)}</td></tr>`).join('')}</table></div></div>
       <div class="card"><h2>Callers</h2><div class="scroll"><table><tr><th>Caller</th><th>Calls</th><th>Families</th><th>"Interested" calls</th><th>%</th></tr>${Object.entries(callsBy).sort((a, b) => b[1].calls - a[1].calls).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.calls}</td><td>${v.fam.size}</td><td>${v.int}</td><td><b>${pct(v.int, v.calls)}</b></td></tr>`).join('') || '<tr><td class="muted" colspan="5">No calls</td></tr>'}</table></div></div>
@@ -1421,10 +1437,10 @@ async function paneEnquiries() {
     <div class="card" data-fold="open"><h2>New online enquiries <span class="pill ${fresh.length ? 'y' : ''}">${fresh.length}</span></h2><p class="muted small" style="margin:0 0 8px">Just filled in on the online form. Within 5 minutes the app adds them to Leads & calls and sends the login link by itself. You can also press <b>Accept + login link</b> now.</p>
       <div class="list">${fresh.length ? fresh.map((r) => `<div class="item"><div class="grow"><b>${esc(r.parentName)}</b> · ${esc(r.mobile)}${r.area ? ' · ' + esc(r.area) : ''}
         <div class="small muted">${(r.children || []).map((c) => `${esc(c.name)} (${esc(c.grade)}, ${campusName(c.campus)})`).join(', ')} · ${esc(fmtDate(r.created))}${r.heardFrom ? ' · ' + esc(r.heardFrom) : ''}${r.transport === 'Yes' ? ' · Transport' : ''}${r.message ? ' · “' + esc(r.message) + '”' : ''}</div><div data-eo></div></div>
-        <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(r.mobile)}">Call</a><button class="btn small" data-acc="${esc(r.id)}">Accept + login link</button><button class="btn ghost small" data-junk="${esc(r.id)}">Not genuine</button></div></div>`).join('') : '<div class="muted">No new online enquiries.</div>'}</div></div>
+        <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(r.mobile)}">Call</a>${myRole() === 'calldesk' ? '' : `<button class="btn small" data-acc="${esc(r.id)}">Accept + login link</button>`}<button class="btn ghost small" data-junk="${esc(r.id)}">Not genuine</button></div></div>`).join('') : '<div class="muted">No new online enquiries.</div>'}</div></div>
     ${sec('f1', '1 · Form link sent – enquiry not filled', 'The caller sent the enquiry form link, but the parent has not filled it yet. Call and help them fill it.', g1)}
-    ${sec('f0', '1b · Enquiry received – no app login yet', 'These families made an enquiry but have not been given a parent login. Press "Give app login" (or the button in Leads & calls to do all at once).', g0, () => '<button class="btn ghost small" data-again>Give app login</button>')}
-    ${sec('f2', '2 · Login link sent – parent has not signed in', 'The parent got the login link but has not set a PIN yet. Call them, or send the link again.', g2, () => '<button class="btn ghost small" data-again>Send link again</button>')}
+    ${sec('f0', '1b · Enquiry received – no app login yet', 'These families made an enquiry but have not been given a parent login. Press "Give app login" (or the button in Leads & calls to do all at once).', g0, () => (myRole() === 'calldesk' ? '' : '<button class="btn ghost small" data-again>Give app login</button>'))}
+    ${sec('f2', '2 · Login link sent – parent has not signed in', 'The parent got the login link but has not set a PIN yet. Call them, or send the link again.', g2, () => (myRole() === 'calldesk' ? '' : '<button class="btn ghost small" data-again>Send link again</button>'))}
     ${sec('f3', '3 · Signed in – application not finished', 'The parent has a login but has not submitted the application form.', g3)}
     ${sec('f4', '4 · Application submitted – ₹500 not paid', 'The form is submitted but the application fee has not come in.', g4)}`;
   foldCards(pane);
