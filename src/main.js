@@ -1008,11 +1008,11 @@ function paneSettings() {
     <label class="chk"><input type="checkbox" id="waon" ${S.app.waAuto !== false ? 'checked' : ''}> Send WhatsApp messages automatically (login link, payment receipt, slot, admission offer)</label>
     <div class="grid2"><div><label for="mp">Minimum part payment (₹)</label><input id="mp" inputmode="numeric" value="${esc(String(S.app.minPart || 20000))}"></div></div>
     <button class="btn" id="scf" style="margin-top:12px">Save</button></div>
-    <div class="card" data-fold><h2>₹500 payment by UPI (backup)</h2><p class="muted small" style="margin:0">Until Cashfree is approved, parents pay the ${esc(N('appFee'))} by UPI at the end of the form and type the 12-digit reference (UTR). Leave empty to show "pay at the campus office".</p>
+    <div class="card" data-fold style="display:none"><h2>₹500 payment by UPI (backup)</h2><p class="muted small" style="margin:0">Until Cashfree is approved, parents pay the ${esc(N('appFee'))} by UPI at the end of the form and type the 12-digit reference (UTR). Leave empty to show "pay at the campus office".</p>
     <div class="grid2"><div><label for="us">Smart Campus UPI ID</label><input id="us" value="${esc(S.app.upiSmart || '')}" placeholder="e.g. egsmadhavaram@sbi"></div><div><label for="ut">Star Campus UPI ID</label><input id="ut" value="${esc(S.app.upiStar || '')}" placeholder="e.g. egsvillivakkam@sbi"></div>
     <div><label for="un">Name shown to the parent</label><input id="un" value="${esc(S.app.upiName || 'Elite Global School')}"></div></div>
     <button class="btn" id="sup" style="margin-top:12px">Save UPI details</button></div>
-    <div class="card" data-fold><h2>${esc(N('slot'))}s</h2><p class="muted small" style="margin:0">Pick the date, the start and end time, and how many families can come. "+ Add a slot" copies the last slot to the next day (Sundays skipped). Parents see only future slots that still have places.</p>
+    <div class="card" data-fold style="display:none"><h2>${esc(N('slot'))}s</h2><p class="muted small" style="margin:0">Pick the date, the start and end time, and how many families can come. "+ Add a slot" copies the last slot to the next day (Sundays skipped). Parents see only future slots that still have places.</p>
     <div class="grid2"><div><b>Smart Campus</b><div id="slS" class="slotrows"></div><button class="btn ghost small" data-addslot="SMART">+ Add a slot</button></div>
     <div><b>Star Campus</b><div id="slT" class="slotrows"></div><button class="btn ghost small" data-addslot="STAR">+ Add a slot</button></div></div>
     <button class="btn" id="ssl" style="margin-top:12px">Save slots</button></div>
@@ -2716,7 +2716,7 @@ async function panePayments() {
   pane.innerHTML = '<div class="card muted">Loading…</div>';
   let rcs = [], studs = [];
   try {
-    [rcs, studs] = await Promise.all([getDocs(query(collection(db, 'receipts'), limit(20000))).then((x) => x.docs.map((d) => ({ _id: d.id, ...d.data() }))), loadStudents()]);
+    [rcs, studs] = await Promise.all([getDocs(query(collection(db, 'receipts'), limit(10000))).then((x) => x.docs.map((d) => ({ _id: d.id, ...d.data() }))), loadStudents()]);
   } catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
   const camp = myCampus();
   if (camp !== 'BOTH') rcs = rcs.filter((r) => r.campus === camp);
@@ -2799,6 +2799,14 @@ async function canNo() {
   const n = await runTransaction(db, async (tx) => { const c = await tx.get(ref); const v = (c.exists() ? c.data().n || 0 : 1) + 1; tx.set(ref, { n: v }); return v; });   // CAN-0001 came from the old portal
   return 'CAN-' + String(n).padStart(4, '0');
 }
+// The school's vacancy list for 2027–28 (VP, 18 Dec 2026). Hindi and Biology are priorities.
+const VACANCY_LIST = [
+  ...['English', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Computer Science', 'Hindi', 'Tamil', 'Arabic', 'History', 'Geography', 'Economics', 'Commerce / Accountancy', 'Business Studies', 'Physical Education'].map((x) => ['PGT', x, 'SMART', x === 'Hindi' || x === 'Biology' ? 2 : 1]),
+  ...['English', 'Mathematics', 'EVS / Science', 'Social Studies', 'Hindi', 'Tamil', 'Arabic', 'Computer Science', 'Art & Craft', 'Music', 'Physical Education'].map((x) => ['PRT', x, 'BOTH', x === 'Hindi' ? 2 : 1]),
+  ['Lab Assistant', 'Science labs', 'SMART', 1], ['Librarian', 'Library', 'BOTH', 1], ['Senior HR', 'Human resources', 'BOTH', 1],
+  ['Head of Marketing', 'Marketing, admissions and media', 'BOTH', 1], ['Media Executive', 'Photos, video, social media', 'BOTH', 1],
+  ['Admission Counsellor', 'Admissions', 'BOTH', 1], ['Driver', 'Transport', 'BOTH', 2], ['Attender', 'Support staff', 'BOTH', 2],
+];
 async function paneRecruit() {
   const pane = $('#pane');
   pane.innerHTML = '<div class="card muted">Loading…</div>';
@@ -2814,11 +2822,11 @@ async function paneRecruit() {
     <div class="card" data-fold="${vac.length ? '' : 'open'}"><h2>Vacancies <span class="fsum" style="display:inline">${vac.filter((v) => v.status !== 'Closed').length} open</span></h2>
       <div class="scroll"><table class="stu"><tr><th>Position</th><th>Campus</th><th>Subject / area</th><th>Openings</th><th>Candidates</th><th>Fill by</th><th>Status</th><th></th></tr>
       ${vac.sort((a, b) => (a.status === 'Closed') - (b.status === 'Closed') || (a.fillBy || '').localeCompare(b.fillBy || '')).map((v) => `<tr><td><b>${esc(v.position)}</b></td><td>${campusName(v.campus)}</td><td>${esc(v.subject || '')}</td><td>${esc(v.openings || 1)}</td><td>${cans.filter((c) => c.vacancyId === v.id && !['Rejected', 'Withdrawn'].includes(c.status)).length}</td><td class="nowrap">${esc(dmy(v.fillBy))}</td><td>${v.status === 'Closed' ? '<span class="pill">Closed</span>' : '<span class="pill g">Open</span>'}</td><td><button class="linkbtn small" data-ev="${esc(v.id)}">Edit</button></td></tr>`).join('') || '<tr><td colspan="8" class="muted">No vacancies yet.</td></tr>'}</table></div>
-      <button class="btn ghost small" id="addvac" style="margin-top:10px">+ Add vacancy</button></div>
+      <div class="row" style="margin-top:10px;gap:8px"><button class="btn ghost small" id="addvac">+ Add vacancy</button>${vac.length < 10 ? '<button class="btn small" id="seedvac">Add our 2027–28 vacancy list</button>' : ''}</div></div>
     <div class="card filters"><div class="row"><input id="rq" class="grow" style="min-width:200px" placeholder="Search name, phone, CAN no., qualification">
       <select id="rv" style="width:auto"><option value="">All positions</option>${[...new Set(cans.map((c) => c.position).filter(Boolean))].sort().map((x) => `<option>${esc(x)}</option>`).join('')}</select>
       <select id="rs" style="width:auto"><option value="">All stages</option>${REC_STAGES.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
-      <select id="rt" style="width:auto"><option value="active">In process</option><option value="">Everyone</option><option value="On hold">On hold</option><option value="Rejected">Rejected</option><option value="Withdrawn">Withdrawn</option><option value="Joined">Joined</option></select>
+      <select id="rt" style="width:auto"><option value="">Everyone (all candidates)</option><option value="active">In process</option><option value="On hold">On hold</option><option value="Rejected">Not selected (kept in the database)</option><option value="Withdrawn">Withdrawn</option><option value="Joined">Joined</option></select>
       <select id="rc" style="width:auto"><option value="">Any campus</option><option value="SMART">Smart</option><option value="STAR">Star</option><option value="BOTH">Both</option></select>
       <select id="ro" style="width:auto"><option value="new">Sort: Newest first</option><option value="old">Sort: Oldest first</option><option value="stage">Sort: Stage</option><option value="name">Sort: Name A–Z</option><option value="score">Sort: Best scores</option></select></div>
       <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('rp')}<button class="btn small" id="addcan">+ Add candidate</button><button class="btn ghost small" id="rdl">Download</button></div><div id="rcnt" class="small muted" style="margin-top:6px"></div></div>
@@ -2844,6 +2852,17 @@ async function paneRecruit() {
   ['#rq', '#rv', '#rs', '#rt', '#rc', '#ro'].forEach((k) => ($(k).oninput = $(k).onchange = draw));
   $('#addcan').onclick = () => candidateForm(null, vac, () => paneRecruit());
   $('#addvac').onclick = () => vacancyForm(null, () => paneRecruit());
+  if ($('#seedvac')) $('#seedvac').onclick = () => busy($('#seedvac'), async () => {
+    const have = new Set(vac.map((v) => `${v.position}|${v.subject || ''}`.toLowerCase()));
+    const todo = VACANCY_LIST.filter(([pos, sub]) => !have.has(`${pos}|${sub}`.toLowerCase()));
+    if (!todo.length) return toast('These vacancies are already in the list.');
+    if (!confirm(`Add ${todo.length} vacancies (PGT and PRT for every subject, Lab Assistant, Librarian, Senior HR, Head of Marketing, Media Executive, Admission Counsellor, Drivers, Attenders)? You can edit or close any of them afterwards.`)) return;
+    try {
+      const b = writeBatch(db);
+      todo.forEach(([position, subject, campus, openings]) => b.set(doc(collection(db, 'vacancies')), { position, subject, campus, openings, status: 'Open', notes: '', created: serverTimestamp(), updated: serverTimestamp() }));
+      await b.commit(); toast(`${todo.length} vacancies added.`); paneRecruit();
+    } catch (e) { toast(niceError(e)); }
+  });
   $$('[data-ev]').forEach((b) => (b.onclick = () => vacancyForm(vac.find((v) => v.id === b.dataset.ev), () => paneRecruit())));
   $('#rdl').onclick = () => downloadCsv(`EGS candidates ${todayIso()}.csv`, [['No.', 'Applied', 'Name', 'Phone', 'Email', 'Position', 'Campus', 'Qualification', 'Experience', 'Current salary', 'Expected salary', 'Notice', 'Source', 'Stage', 'Status', 'R1 %', 'R2 %', 'R3 %', 'Decision', 'Offered salary', 'Joining date', 'Employee ID'],
     ...rows.map((x) => [x.no, x.applied, x.name, x.phone, x.email, x.position, campusName(x.campus), x.qualification, x.experience, x.currentSalary, x.expectedSalary, x.notice, x.source, x.stage, x.status, x.r1Pct, x.r2Pct, x.r3Pct, x.decision, x.offeredSalary, x.joiningDate, x.employeeId])]);
@@ -3051,7 +3070,7 @@ function adminAppCard(s) {
   const nDocs = a && a.docs ? DOC_LIST.filter((d) => a.docs[d.k]).length : 0;
   const docsHtml = a && a.docs ? `<div class="list">${DOC_LIST.map((d) => { const m = a.docs[d.k]; return `<div class="item"><div class="grow">${esc(d.l)}</div>${m ? `<a class="btn small ghost" href="${esc(m.url)}" target="_blank" rel="noopener">View ${esc(m.type || '')}</a>` : `<span class="pill ${d.req ? 'r' : ''}">Not uploaded</span>`}</div>`; }).join('')}</div>` : '';
   const feeHtml = fee ? `<p style="margin:8px 0 0"><span class="pill g">₹${esc(fee.amount)} paid</span> ${esc(fee.mode)} · Receipt ${esc(fee.ref || '-')} · ${esc(fmtDate(fee.at))} · by ${esc(fee.by || '')}</p>`
-    : `${a?.payment?.utr ? `<div class="note" style="margin:6px 0"><b>Parent says paid by UPI:</b> UTR ${esc(a.payment.utr)} to ${esc(a.payment.upi || '')} on ${esc(fmtDate(a.payment.at))}. Check it in the bank / UPI statement, then record it below.</div>` : ''}<div class="grid2" style="margin-top:6px"><div><label for="fm">${esc(N('appFee'))} – paid by</label><select id="fm">${['Cash', 'Cheque', 'UPI', 'Card', 'Bank transfer'].map((m) => `<option ${a?.payment?.utr && m === 'UPI' ? 'selected' : ''}>${m}</option>`).join('')}</select></div>${fld('fr', 'Receipt / cheque / UTR no.', a?.payment?.utr || '')}</div><button class="btn small" id="fpay" style="margin-top:10px">${a?.payment?.utr ? 'UTR checked – record ₹500 received' : 'Record ₹500 received'}</button>`;
+    : `${a?.payment?.utr ? `<div class="note" style="margin:6px 0"><b>Parent says paid by UPI:</b> UTR ${esc(a.payment.utr)} to ${esc(a.payment.upi || '')} on ${esc(fmtDate(a.payment.at))}. Check it in the bank / UPI statement, then record it below.</div>` : ''}<div class="grid2" style="margin-top:6px"><div><label for="fa">Amount</label><select id="fa"><option value="500">₹500</option><option value="300">₹300 – paper form bought earlier (nothing more due)</option></select></div><div><label for="fm">${esc(N('appFee'))} – paid by</label><select id="fm">${['Cash', 'Cheque', 'UPI', 'Card', 'Bank transfer'].map((m) => `<option ${a?.payment?.utr && m === 'UPI' ? 'selected' : ''}>${m}</option>`).join('')}</select></div>${fld('fr', 'Receipt / cheque / UTR / paper form no.', a?.payment?.utr || '')}</div><button class="btn small" id="fpay" style="margin-top:10px">${a?.payment?.utr ? 'UTR checked – record the payment' : 'Record the payment'}</button>`;
   return `<div class="card" data-fold="${fee ? '' : 'open'}"><h2>${esc(N('appFee'))} <span class="fsum">${fee ? `₹${esc(fee.amount)} paid · ${esc(fee.mode)}` : 'Not paid yet'}</span></h2>${feeHtml}</div>
   <div class="card" data-fold><h2>Application details <span class="fsum">${a && s.appSubmitted ? 'Submitted' : a ? 'Draft' : 'Not filled'}</span></h2>
     ${a ? `<div class="row" style="margin:0 0 10px"><button class="btn ghost small" id="pprint">Print application</button>${s.appSubmitted ? ` <button class="btn ghost small" id="unlock">${s.appUnlocked ? 'Lock again' : 'Let parent edit'}</button>` : ''}</div>` : ''}${appHtml}</div>
@@ -3067,8 +3086,10 @@ function bindAdminApp(s) {
   if (!b) return;
   b.onclick = () => busy(b, async () => {
     try {
-      const fee = { amount: 500, mode: $('#fm').value, ref: $('#fr').value.trim(), at: new Date().toISOString(), by: S.profile.name || S.profile.mobile };
-      await recordPayment(s, 'app', fee, s.status === 'Enquiry' ? { status: 'Application submitted' } : {});
+      const amt = Number($('#fa')?.value || 500);
+      const fee = { amount: amt, mode: $('#fm').value, ref: $('#fr').value.trim(), at: new Date().toISOString(), by: S.profile.name || S.profile.mobile, ...(amt === 300 ? { paperForm: true, note: 'Paper application form bought for ₹300 (old fee) – nothing more due' } : {}) };
+      // the status moves on only when the application form itself is submitted; a parent who paid first still fills the form (no payment step)
+      await recordPayment(s, 'app', fee, s.status === 'Enquiry' && s.appSubmitted ? { status: 'Application submitted' } : {});
       try { await giveAppSlNo(s); } catch (e) { console.warn('SL. No.: ' + e.message); }
       toast('Payment recorded.'); notifyWA('paid', { studentId: s.id, kind: 'app' });
       const fresh = await getDoc(doc(db, 'students', s.id));
