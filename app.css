@@ -261,3 +261,12 @@ table.stu tr[data-id]:hover td{background:#F6F7FB}
 .pushbar{max-width:1060px;margin:10px auto 0;width:calc(100% - 24px);box-sizing:border-box;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#FFF7EA;border:1px solid #EBAD65;border-radius:12px;padding:8px 12px;font-size:14px}
 .pushbar span{flex:1 1 260px}
 .linkbtn{background:none;border:0;color:var(--navy,#24336A);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline}
+
+.paid{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.prow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:14px}
+.prow:last-child{border-bottom:0}
+
+.slotrows{margin:8px 0}
+.slotrow{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;padding:8px 0;border-bottom:1px dashed var(--line)}
+.slotrow input{width:auto;min-height:38px;padding:4px 8px}.slotrow .sc{width:72px}.slotrow>span{align-self:center}.slotrow .linkbtn{align-self:center;text-decoration:none;color:#B3261E}
+.slotrow .sd{width:150px}.slotrow .sa,.slotrow .sb{width:118px}.slotrow .sc{width:64px}

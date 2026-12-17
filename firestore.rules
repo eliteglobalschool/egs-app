@@ -75,7 +75,7 @@ service cloud.firestore {
     match /counters/{id} {
       allow read, write: if isMoney();
       // application serial numbers can also be given by the Apps Script server login after an online payment
-      allow read, write: if isBackup() && (id.matches('app-.*') || id in ['enq-no', 'lead-no']);
+      allow read, write: if isBackup() && (id.matches('app-.*') || id.matches('rcpt-.*') || id in ['enq-no', 'lead-no']);
     }
     // How many families booked each Interaction Slot (parents can only add or remove one)
     match /slotCounts/{id} {
@@ -128,6 +128,13 @@ service cloud.firestore {
           && request.resource.data.get('slotChanges', 0) <= 1
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slot', 'slotChanges', 'status', 'appUpdated']))
       ));
+    }
+
+    // Fee receipts – one per payment. Parents see their own; the office / accounts make them; Management can mark one cancelled.
+    match /receipts/{id} {
+      allow read: if isStaff() || (signedIn() && resource.data.familyId == myFamily());
+      allow create: if isMoney() || isBackup();
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['void', 'voidWhy', 'voidBy', 'voidAt']);
     }
 
     // Leads & calls (Meta ads, register, phone calls) – includes the old admissions sheet

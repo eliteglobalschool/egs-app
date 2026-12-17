@@ -89,7 +89,13 @@ const DEFAULT_ADMISSION = {
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 // Date of birth shown as DD-MM-YYYY (stored as YYYY-MM-DD)
-const fmtDob = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d.split('-').reverse().join('-') : d || '');
+// One date style everywhere: "Wed, 16 Dec 2026"; date of birth without the day: "01 Aug 2017"
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], WDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const toDateObj = (v) => { if (!v) return null; if (v.toDate) return v.toDate(); if (v.seconds) return new Date(v.seconds * 1000); if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return new Date(v + 'T12:00:00+05:30'); const d = new Date(v); return isNaN(d) ? null : d; };
+const istParts = (d) => { const x = new Date(d.getTime() + 5.5 * 3600e3); return { y: x.getUTCFullYear(), m: x.getUTCMonth(), d: x.getUTCDate(), w: x.getUTCDay(), h: x.getUTCHours(), mi: x.getUTCMinutes() }; };
+const dmy = (v, day = true) => { const d = toDateObj(v); if (!d) return v ? String(v) : ''; const p = istParts(d); return `${day ? WDAY[p.w] + ', ' : ''}${String(p.d).padStart(2, '0')} ${MON[p.m]} ${p.y}`; };
+const dmyTime = (v) => { const d = toDateObj(v); if (!d) return v ? String(v) : ''; const p = istParts(d); const h = p.h % 12 || 12; return `${dmy(d)}, ${h}:${String(p.mi).padStart(2, '0')} ${p.h < 12 ? 'am' : 'pm'}`; };
+const fmtDob = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? dmy(d, false) : d || '');
 // Collapsible cards: a card with data-fold opens/closes when its heading is clicked. data-fold="open" starts open.
 function foldCards(root) {
   root.querySelectorAll('.card[data-fold]').forEach((c) => {
@@ -111,10 +117,7 @@ const pwFor = (pin) => `EGS#${pin}#pin`; // Firebase needs 6+ characters; parent
 const mobileFromAuth = () => (auth.currentUser?.email || '').split('@')[0];
 const randomToken = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const appLink = (params) => `${location.origin}${location.pathname}?${params}`;
-const fmtDate = (ts) => {
-  const d = ts?.toDate ? ts.toDate() : (ts ? new Date(ts) : null);
-  return d ? d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-};
+const fmtDate = (ts) => dmy(ts);
 
 function toast(msg) {
   const t = $('#toast');
@@ -407,12 +410,16 @@ async function viewParent() {
       <div class="muted small">${esc(k.grade)} · ${esc(CAMPUSES[k.campus] || '')}${k.admissionNo ? ` · Adm. No. <b>${esc(k.admissionNo)}</b>` : ''}</div></div>${statusPill(k)}</div>
       ${['Withdrawn', 'Admission could not be offered'].includes(k.status) ? '' : stepsHtml(k)}
       ${k.reuploadNote && ['Application submitted', 'Slot booked'].includes(k.status) ? `<div class="note" style="margin-top:12px"><b>Please upload again:</b> ${esc(k.reuploadNote)} <button class="btn ghost small" data-app="${k.id}" data-form="1">Open form</button></div>` : ''}
-      ${parentNext(k)}</div>`).join('') +
+      ${parentNext(k)}${paidListHtml(k)}</div>`).join('') +
       `<div class="note">Coming soon in this app: attendance, homework, timetable and circulars.</div>`;
     $$('[data-app]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.app); return k.appSubmitted && !k.appUnlocked && !k.reuploadNote && b.dataset.form !== '1' ? viewAppPreview(k, k.application || {}) : k.appSubmitted ? viewApplication(k) : viewAppIntro(k); }));
     $$('[data-adv]').forEach((b) => (b.onclick = () => payAdvance(kids.find((x) => x.id === b.dataset.adv))));
     $$('[data-bal]').forEach((b) => (b.onclick = () => payBalance(kids.find((x) => x.id === b.dataset.bal))));
     $$('[data-slot]').forEach((b) => (b.onclick = () => viewSlots(kids.find((x) => x.id === b.dataset.slot))));
+    let rcs = [];
+    try { rcs = (await getDocs(query(collection(db, 'receipts'), where('familyId', '==', p.familyId)))).docs.map((d) => d.data()); } catch (e) {}
+    $$('[data-rc]').forEach((b) => (b.onclick = () => { const [sid, i] = b.dataset.rc.split('|'); const k = kids.find((x) => x.id === sid); openReceipts([paymentsOf(k)[Number(i)]].map((x) => receiptFor(k, x, rcs))); }));
+    $$('[data-rcall]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.rcall); openReceipts(paymentsOf(k).map((x) => receiptFor(k, x, rcs))); }));
     tickCountdowns(); advancePopup(kids);
   } catch (e) { $('#kids').innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; }
 }
@@ -437,8 +444,8 @@ function viewTeacher() {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'students', 'classes', 'add', 'old'], accounts: ['students', 'classes'], hr: ['staff'] };
+const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['pay', 'Payments'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'pay', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'students', 'classes'], hr: ['staff'] };
 const tabsFor = () => ALL_TABS.filter((t) => (TABS_FOR[myRole()] || []).includes(t[0]));
 function viewAdmin() {
   document.body.dataset.view = 'staff';
@@ -450,7 +457,7 @@ function viewAdmin() {
     <div class="body" id="pane"></div></div>`, true);
   bindOut();
   $$('.tabs button').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); }));
-  ({ dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 const STATUS_GROUPS = [['', 'All'], ['current', 'Studying (confirmed)'], ['progress', 'Admission in progress'], ['enquiry', 'Enquiry only'], ['closed', 'Not admitted / withdrawn']];
@@ -910,9 +917,9 @@ function paneSettings() {
     <div class="grid2"><div><label for="us">Smart Campus UPI ID</label><input id="us" value="${esc(S.app.upiSmart || '')}" placeholder="e.g. egsmadhavaram@sbi"></div><div><label for="ut">Star Campus UPI ID</label><input id="ut" value="${esc(S.app.upiStar || '')}" placeholder="e.g. egsvillivakkam@sbi"></div>
     <div><label for="un">Name shown to the parent</label><input id="un" value="${esc(S.app.upiName || 'Elite Global School')}"></div></div>
     <button class="btn" id="sup" style="margin-top:12px">Save UPI details</button></div>
-    <div class="card" data-fold><h2>${esc(N('slot'))}s</h2><p class="muted small" style="margin:0">One slot per line: <b>date | time | places</b>, for example <code>2027-01-09 | 9:30 am – 11:30 am | 15</code>. Parents see only future slots that still have places.</p>
-    <div class="grid2"><div><label for="slS">Smart Campus</label><textarea id="slS" rows="6">${esc((S.slots?.SMART || []).map((x) => `${x.date} | ${x.time} | ${x.cap}`).join('\n'))}</textarea></div>
-    <div><label for="slT">Star Campus</label><textarea id="slT" rows="6">${esc((S.slots?.STAR || []).map((x) => `${x.date} | ${x.time} | ${x.cap}`).join('\n'))}</textarea></div></div>
+    <div class="card" data-fold><h2>${esc(N('slot'))}s</h2><p class="muted small" style="margin:0">Pick the date, the start and end time, and how many families can come. "+ Add a slot" copies the last slot to the next day (Sundays skipped). Parents see only future slots that still have places.</p>
+    <div class="grid2"><div><b>Smart Campus</b><div id="slS" class="slotrows"></div><button class="btn ghost small" data-addslot="SMART">+ Add a slot</button></div>
+    <div><b>Star Campus</b><div id="slT" class="slotrows"></div><button class="btn ghost small" data-addslot="STAR">+ Add a slot</button></div></div>
     <button class="btn" id="ssl" style="margin-top:12px">Save slots</button></div>
     <div class="card" data-fold><h2>Daily backup</h2><p class="muted small" style="margin:0">A copy of everything is saved in your Google Drive (folder "EGS Backups") every day by 4 pm. To switch it on, create a code, then follow the steps on the "EGS app code" page.</p>
     <button class="btn ghost" id="bk" style="margin-top:12px">Create backup code</button><div id="bkout"></div></div>`;
@@ -962,14 +969,33 @@ function paneSettings() {
     if (!ok(v.upiSmart) || !ok(v.upiStar)) return toast('A UPI ID looks like name@bank.');
     try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, ...v }); Object.assign(S.app, v); toast('Saved.'); } catch (e) { toast(niceError(e)); }
   });
+  // Interaction slots editor: date · from · to · places
+  const t12 = (hm) => { if (!hm) return ''; let [h, m] = hm.split(':').map(Number); const ap = h < 12 ? 'am' : 'pm'; h = h % 12 || 12; return `${h}:${String(m).padStart(2, '0')} ${ap}`; };
+  const t24 = (txt) => { const m = /(\d{1,2}):(\d{2})\s*(am|pm)/i.exec(txt || ''); if (!m) return ''; let h = Number(m[1]) % 12; if (/pm/i.test(m[3])) h += 12; return `${String(h).padStart(2, '0')}:${m[2]}`; };
+  const slotRow = (x = {}) => { const [a, b] = String(x.time || '').split(/\s*[–-]\s*(?=\d)/);
+    return `<div class="slotrow"><div><input type="date" class="sd" value="${esc(x.date || '')}"><div class="small muted sdw">${x.date ? esc(dmy(x.date)) : ''}</div></div>
+      <input type="time" class="sa" value="${esc(t24(a) || '09:30')}" title="From"><span class="muted">to</span><input type="time" class="sb" value="${esc(t24(b) || '11:30')}" title="To">
+      <input type="number" class="sc" min="1" value="${esc(x.cap || 15)}" title="Places"><span class="small muted">places</span><button class="linkbtn" data-rm title="Remove">✕</button></div>`; };
+  const fillSlots = (box, list) => { box.innerHTML = list.map(slotRow).join(''); bindSlotRows(box); };
+  const bindSlotRows = (box) => { $$('.slotrow', box).forEach((r) => { $('.sd', r).onchange = () => { $('.sdw', r).textContent = $('.sd', r).value ? dmy($('.sd', r).value) : ''; }; $('[data-rm]', r).onclick = () => r.remove(); }); };
+  fillSlots($('#slS'), S.slots?.SMART || []); fillSlots($('#slT'), S.slots?.STAR || []);
+  $$('[data-addslot]').forEach((b) => (b.onclick = () => {
+    const box = b.dataset.addslot === 'STAR' ? $('#slT') : $('#slS'), rows = $$('.slotrow', box), last = rows[rows.length - 1];
+    let date = todayIso(), a = '09:30', bb = '11:30', cap = 15;
+    if (last) { const d = new Date(($('.sd', last).value || todayIso()) + 'T12:00:00Z'); do { d.setUTCDate(d.getUTCDate() + 1); } while (d.getUTCDay() === 0); date = d.toISOString().slice(0, 10); a = $('.sa', last).value; bb = $('.sb', last).value; cap = $('.sc', last).value; }
+    box.insertAdjacentHTML('beforeend', slotRow({ date, time: `${t12(a)} – ${t12(bb)}`, cap })); bindSlotRows(box);
+  }));
   $('#ssl').onclick = () => busy($('#ssl'), async () => {
-    const parse = (txt, c) => txt.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
-      const [date, time, cap] = l.split('|').map((x) => x.trim());
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || !time || !(Number(cap) > 0)) throw new Error(`Check this line: "${l}"`);
-      return { id: `${c}_${date}_${time.replace(/\W+/g, '')}`, date, time, cap: Number(cap) };
-    });
-    try { const v = { SMART: parse($('#slS').value, 'SMART'), STAR: parse($('#slT').value, 'STAR') }; await setDoc(doc(db, 'settings', 'slots'), v); S.slots = v; toast('Slots saved.'); } catch (e) { toast(e.message || niceError(e)); }
+    const read = (box, c) => $$('.slotrow', box).map((r) => {
+      const date = $('.sd', r).value, a = $('.sa', r).value, b = $('.sb', r).value, cap = Number($('.sc', r).value);
+      if (!date || !a || !b || !(cap > 0)) throw new Error('Fill the date, times and places for every slot (or remove the empty one).');
+      if (b <= a) throw new Error(`${dmy(date)}: the end time must be after the start time.`);
+      const time = `${t12(a)} – ${t12(b)}`;
+      return { id: `${c}_${date}_${time.replace(/\W+/g, '')}`, date, time, cap };
+    }).sort((x, y) => (x.date + x.time).localeCompare(y.date + y.time));
+    try { const v = { SMART: read($('#slS'), 'SMART'), STAR: read($('#slT'), 'STAR') }; await setDoc(doc(db, 'settings', 'slots'), v); S.slots = v; toast('Slots saved.'); fillSlots($('#slS'), v.SMART); fillSlots($('#slT'), v.STAR); } catch (e) { toast(e.message || niceError(e)); }
   });
+
   $('#bk').onclick = () => busy($('#bk'), async () => {
     try {
       const tok = randomToken();
@@ -1120,7 +1146,7 @@ const OUTCOMES = [
 const STAGES = ['New', 'Not answered', 'Call back', 'Form sent', 'Enquiry', 'Visited', 'Applied', 'Lost', 'Junk'];
 const STAGE_PILL = { New: '', 'Not answered': 'y', 'Call back': 'y', 'Form sent': 'g', Enquiry: 'g', Visited: 'g', Applied: 'g', Lost: 'r', Junk: 'r' };
 const todayIso = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
-const shortDay = (iso) => (iso ? new Date((iso.length > 10 ? iso : iso + 'T12:00:00') + (iso.length > 10 ? '' : '')).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '');
+const shortDay = (iso) => dmy(iso);
 async function loadLeads() { return (await getDocs(query(collection(db, 'leads'), limit(10000)))).docs.map((d) => ({ id: d.id, ...d.data() })); }
 async function paneLeads() {
   const pane = $('#pane');
@@ -1249,7 +1275,7 @@ function leadDetail(l, back) {
     <div class="small muted" style="margin-top:4px">${esc(l.source || '')}${l.campaign ? ' · ' + esc(l.campaign) : ''} · ${esc(shortDay(l.leadDate))}${l.telecaller ? ' · Caller: ' + esc(l.telecaller) : ''}</div></div>
     <div class="row"><a class="btn ghost small" href="tel:+91${esc(l.mobile)}">Call</a><a class="btn ghost small" target="_blank" rel="noopener" href="${esc(wa)}">Send form on WhatsApp</a><button class="btn small" id="lgl">${l.appLogin ? 'Send app login again' : 'Give app login'}</button></div></div>
     <div id="lglout"></div>
-    ${l.appLogin ? `<p class="small" style="margin:8px 0 0"><span class="pill g">App login given ${esc(l.appLogin)}</span></p>` : ''}
+    ${l.appLogin ? `<p class="small" style="margin:8px 0 0"><span class="pill g">App login given ${esc(dmy(l.appLogin))}</span></p>` : ''}
     ${l.remarks || l.notes ? `<p class="small" style="margin:10px 0 0">${esc([l.remarks, l.notes].filter(Boolean).join(' · '))}</p>` : ''}</div>
   <div class="card" data-fold="open"><h2>Record a call</h2><div class="grid2">
     <div><label for="co">What happened</label><select id="co">${OUTCOMES.map((o) => `<option>${esc(o[0])}</option>`).join('')}</select></div>
@@ -1258,9 +1284,9 @@ function leadDetail(l, back) {
     <div class="grid2"><div><label for="cc">Campus</label><select id="cc"><option value="">Not decided</option>${['SMART', 'STAR'].map((c) => `<option value="${c}" ${l.campus === c ? 'selected' : ''}>${campusName(c)}</option>`).join('')}</select></div></div>
     <button class="btn small" id="csave" style="margin-top:10px">Save call</button></div>
   ${(l.answers || []).length ? `<div class="card" data-fold><h2>Answers from the first call <span class="fsum">${l.answers.length}</span></h2><div class="scroll"><table>${l.answers.map((a) => `<tr><td class="muted small">${esc(a.q)}</td><td>${esc(a.a)}</td></tr>`).join('')}</table></div></div>` : ''}
-  ${l.enquiry ? `<div class="card" data-fold><h2>Enquiry details <span class="fsum">${esc(l.enquiry.id || '')} · ${esc(l.enquiry.date || '')}</span></h2><div class="scroll"><table>${Object.entries(l.enquiry).filter(([k]) => !['id'].includes(k)).map(([k, v]) => `<tr><td class="muted small">${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table></div></div>` : ''}
-  <div class="card" data-fold="open"><h2>Calls <span class="fsum">${(l.calls || []).length}</span></h2>${(l.calls || []).length ? `<div class="scroll"><table><tr><th>When</th><th>By</th><th>What happened</th><th>Note</th><th>Next</th></tr>${l.calls.slice().reverse().map((c) => `<tr><td class="small">${esc((c.at || '').replace('T', ' ').slice(0, 16))}</td><td>${esc(c.by || '')}</td><td>${esc(c.outcome || '')}</td><td class="small">${esc(c.note || '')}</td><td class="small">${esc(c.next || '')}</td></tr>`).join('')}</table></div>` : '<p class="muted" style="margin:0">No calls yet.</p>'}</div>
-  ${(l.messages || []).length ? `<div class="card" data-fold><h2>WhatsApp messages (old system) <span class="fsum">${l.messages.length}</span></h2>${l.messages.slice().reverse().map((m) => `<div class="bitem"><div class="small muted">${esc((m.at || '').slice(0, 10))} · ${esc(m.update || '')} · <b>${esc(m.status || '')}</b>${m.by ? ' · ' + esc(m.by) : ''}</div><div class="small" style="white-space:pre-wrap">${esc(m.text || '')}</div></div>`).join('')}</div>` : ''}`;
+  ${l.enquiry ? `<div class="card" data-fold><h2>Enquiry details <span class="fsum">${esc(enqNoOf(l) || '')} · ${esc(dmy(l.enquiry.date))}</span></h2><div class="scroll"><table>${Object.entries(l.enquiry).filter(([k]) => !['id', 'no'].includes(k)).map(([k, v]) => `<tr><td class="muted small">${esc(k)}</td><td>${esc(/^\d{4}-\d{2}-\d{2}$/.test(v) ? dmy(v, k !== 'dob') : v)}</td></tr>`).join('')}</table></div></div>` : ''}
+  <div class="card" data-fold="open"><h2>Calls <span class="fsum">${(l.calls || []).length}</span></h2>${(l.calls || []).length ? `<div class="scroll"><table><tr><th>When</th><th>By</th><th>What happened</th><th>Note</th><th>Next</th></tr>${l.calls.slice().reverse().map((c) => `<tr><td class="small nowrap">${esc(dmyTime((c.at || '').length > 10 ? c.at + '+05:30' : c.at))}</td><td>${esc(c.by || '')}</td><td>${esc(c.outcome || '')}</td><td class="small">${esc(c.note || '')}</td><td class="small nowrap">${esc(dmy(c.next))}</td></tr>`).join('')}</table></div>` : '<p class="muted" style="margin:0">No calls yet.</p>'}</div>
+  ${(l.messages || []).length ? `<div class="card" data-fold><h2>WhatsApp messages (old system) <span class="fsum">${l.messages.length}</span></h2>${l.messages.slice().reverse().map((m) => `<div class="bitem"><div class="small muted">${esc(dmy((m.at || '').slice(0, 10)))} · ${esc(m.update || '')} · <b>${esc(m.status || '')}</b>${m.by ? ' · ' + esc(m.by) : ''}</div><div class="small" style="white-space:pre-wrap">${esc(m.text || '')}</div></div>`).join('')}</div>` : ''}`;
   foldCards(pane);
   $('#lback').onclick = () => (S.tab === 'enq' ? paneEnquiries() : paneLeads());
   $('#lgl').onclick = () => busy($('#lgl'), async () => { try { await giveAppLogin(l, $('#lglout')); } catch (e) { toast(niceError(e)); } });
@@ -1352,7 +1378,7 @@ async function paneEnquiries() {
   const td = todayIso();
   const days = (iso) => { if (!iso) return ''; const n = Math.floor((Date.parse(td) - Date.parse(String(iso).slice(0, 10))) / 864e5); return n <= 0 ? 'today' : n === 1 ? '1 day' : `${n} days`; };
   const tsIso = (t) => (t?.seconds ? new Date(t.seconds * 1000 + 5.5 * 3600e3).toISOString().slice(0, 10) : typeof t === 'string' ? t.slice(0, 10) : '');
-  const lastCall = (l) => { const c = (l?.calls || []).slice(-1)[0]; return c ? `${(c.at || '').slice(0, 10)} · ${c.outcome || ''}` : 'No call yet'; };
+  const lastCall = (l) => { const c = (l?.calls || []).slice(-1)[0]; return c ? `${dmy((c.at || '').slice(0, 10))} · ${c.outcome || ''}` : 'No call yet'; };
   const formSentOn = (l) => l.formSentOn || ((l.calls || []).filter((c) => /send form/i.test(c.outcome || '')).slice(-1)[0]?.at || '').slice(0, 10) || (l.leadDate || '').slice(0, 10);
   // 1. form link sent, enquiry not filled
   const g1 = leads.filter((l) => l.stage === 'Form sent').map((l) => ({ l, since: formSentOn(l) }));
@@ -1942,7 +1968,7 @@ function addWorkingDays(day0, n) {
   while (left > 0) { d.setUTCDate(d.getUTCDate() + 1); if (d.getUTCDay() !== 0) left--; }
   return d.toISOString().slice(0, 10);
 }
-const niceDay = (iso) => (iso ? new Date(iso + 'T12:00:00+05:30').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : '');
+const niceDay = (iso) => dmy(iso);
 function feeInfo(s) {
   const a = s.application || {}, camp = a.campus || s.campus;
   const day0 = s.appFee ? isoDay(s.appFee.at) : '';
@@ -2153,8 +2179,8 @@ async function bindOfficeSteps(s, reload) {
     const key = b.dataset.pay, ref = $(`#r_${key}`).value.trim(), mode = $(`#m_${key}`).value;
     if (!ref && mode !== 'Cash') throw new Error('Enter the receipt / UTR / cheque number.');
     const by = S.profile.name || S.profile.mobile, at = new Date().toISOString();
-    if (key === 'adv') await updateDoc(doc(db, 'students', s.id), { advanceFee: { amount: FEE.advance, mode, ref, at, by }, history: arrayUnion(historyEntry(`${N('advanceFee')} ₹10,000 received (${mode}${ref ? ', ' + ref : ''})`)) });
-    else { const amt = Number($('#a_bal').value.replace(/\D/g, '')); if (!amt) throw new Error('Enter the amount.'); await updateDoc(doc(db, 'students', s.id), { payments: arrayUnion({ amount: amt, mode, ref, at, by, for: N('enrolFee') }), history: arrayUnion(historyEntry(`${N('enrolFee')} ₹${amt} received (${mode}${ref ? ', ' + ref : ''})`)) }); }
+    if (key === 'adv') await recordPayment(s, 'advance', { amount: FEE.advance, mode, ref, at, by });
+    else { const amt = Number($('#a_bal').value.replace(/\D/g, '')); if (!amt) throw new Error('Enter the amount.'); await recordPayment(s, 'balance', { amount: amt, mode, ref, at, by }); }
     notifyWA('paid', { studentId: s.id, kind: key === 'adv' ? 'advance' : 'balance' });
     toast('Payment recorded.');
   }));
@@ -2294,6 +2320,170 @@ function downloadApplication(s, a) {
   w.document.close();
 }
 
+// ---------- Receipts: one per payment, numbered per campus per year (SMT/R/27/0001, STR/R/27/0001) ----------
+const prettyMode = (m) => String(m || '').replace(/–\s*(\w+)/, (x, g) => '– ' + (g.length <= 4 ? g.toUpperCase() : g[0].toUpperCase() + g.slice(1).replace(/_/g, ' ')));
+const KIND_NAME = (k) => ({ app: N('appFee'), advance: N('advanceFee'), balance: N('enrolFee') })[k] || 'Fee';
+function inWords(n) {
+  n = Math.round(Number(n) || 0);
+  if (!n) return 'Zero';
+  const two = (x) => (x < 20 ? ONES[x] : TENS[Math.floor(x / 10)] + (x % 10 ? ' ' + ONES[x % 10] : ''));
+  const three = (x) => (x >= 100 ? ONES[Math.floor(x / 100)] + ' Hundred' + (x % 100 ? ' ' + two(x % 100) : '') : two(x));
+  const parts = [];
+  const cr = Math.floor(n / 1e7), lk = Math.floor((n % 1e7) / 1e5), th = Math.floor((n % 1e5) / 1e3), rest = n % 1000;
+  if (cr) parts.push(three(cr) + ' Crore'); if (lk) parts.push(two(lk) + ' Lakh'); if (th) parts.push(two(th) + ' Thousand'); if (rest) parts.push(three(rest));
+  return parts.join(' ');
+}
+async function newReceiptNo(campus) {
+  const camp = campus === 'STAR' ? 'STAR' : 'SMART', yr = String(S.admission.year), pre = (S.admission[camp] || {}).prefix || (camp === 'STAR' ? 'STR' : 'SMT');
+  const ref = doc(db, 'counters', `rcpt-${camp}-${yr}`);
+  const n = await runTransaction(db, async (tx) => { const c = await tx.get(ref); const v = (c.exists() ? c.data().n || 0 : 0) + 1; tx.set(ref, { n: v }); return v; });
+  return `${pre}/R/${yr}/${String(n).padStart(4, '0')}`;
+}
+// ---------- Payments & receipts (Accounts, Admin office, Management) ----------
+async function panePayments() {
+  const pane = $('#pane');
+  pane.innerHTML = '<div class="card muted">Loading…</div>';
+  let rcs = [], studs = [];
+  try {
+    [rcs, studs] = await Promise.all([getDocs(query(collection(db, 'receipts'), limit(20000))).then((x) => x.docs.map((d) => ({ _id: d.id, ...d.data() }))), loadStudents()]);
+  } catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
+  const camp = myCampus();
+  if (camp !== 'BOTH') rcs = rcs.filter((r) => r.campus === camp);
+  // payments on children's records that have no receipt yet (older payments, or an online one being finished)
+  const have = new Set(rcs.flatMap((r) => [r.key, r.rno]));
+  const missing = [];
+  studs.forEach((k) => paymentsOf(k).forEach((x) => { const key = `${k.id}|${x.kind}|${x.rec.ref || x.rec.at}`; if (!have.has(key) && !(x.rec.rno && have.has(x.rec.rno))) missing.push({ k, x, key }); }));
+  const td = todayIso(), first = td.slice(0, 8) + '01';
+  const modes = [...new Set(rcs.map((r) => (r.mode || '').replace(/^Online.*/, 'Online')).filter(Boolean))].sort();
+  pane.innerHTML = `<div class="card filters"><div class="row"><input id="pq" class="grow" style="min-width:200px" placeholder="Search name, mobile, receipt or ref. no.">
+      <label class="small muted" style="align-self:center">From</label><input id="pf" type="date" value="${first}" style="width:auto"><label class="small muted" style="align-self:center">To</label><input id="pt" type="date" value="${td}" style="width:auto">
+      ${camp === 'BOTH' ? '<select id="pc" style="width:auto"><option value="">Both campuses</option><option value="SMART">Smart</option><option value="STAR">Star</option></select>' : '<select id="pc" style="display:none"><option value=""></option></select>'}
+      <select id="pk" style="width:auto"><option value="">All fees</option>${['app', 'advance', 'balance'].map((k) => `<option value="${k}">${esc(KIND_NAME(k))}</option>`).join('')}</select>
+      <select id="pm" style="width:auto"><option value="">All modes</option>${modes.map((m) => `<option>${esc(m)}</option>`).join('')}</select>
+      <select id="ps" style="width:auto"><option value="new">Sort: Newest first</option><option value="old">Sort: Oldest first</option><option value="amt">Sort: Amount (high–low)</option><option value="rno">Sort: Receipt No.</option></select></div>
+    <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('pp')}<button class="btn ghost small" id="pdl">Download (Excel / CSV)</button><button class="btn ghost small" id="pprint">Print shown receipts</button></div>
+    <div id="ptot" class="small" style="margin-top:8px"></div></div>
+    ${missing.length && ['admin', 'accounts', 'office'].includes(myRole()) ? `<div class="card" style="border-color:#EBAD65"><b>${missing.length} payment(s) have no receipt number yet</b> (paid before receipts started, or just paid online). <button class="btn small" id="pfix" style="margin-left:8px">Give them receipt numbers now</button><div id="pfixout" class="small muted"></div></div>` : ''}
+    <div class="card"><div class="scroll freeze"><table class="stu" id="pl"></table></div></div>`;
+  freezeBar(pane);
+  let rows = [];
+  const pg = pager('pp', () => drawPage());
+  const draw = () => { pg.reset(); drawPage(); };
+  const day = (r) => new Date(new Date(r.at).getTime() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  const drawPage = () => {
+    const q = $('#pq').value.trim().toLowerCase(), f = $('#pf').value, t = $('#pt').value, c = $('#pc').value, k = $('#pk').value, m = $('#pm').value;
+    rows = rcs.filter((r) => (!f || day(r) >= f) && (!t || day(r) <= t) && (!c || r.campus === c) && (!k || r.kind === k) && (!m || (r.mode || '').replace(/^Online.*/, 'Online') === m)
+      && (!q || [r.name, r.parentName, r.mobile, r.rno, r.ref, r.admissionNo, r.appSlNo].join(' ').toLowerCase().includes(q)));
+    const SO = { new: (a, b) => String(b.at).localeCompare(String(a.at)), old: (a, b) => String(a.at).localeCompare(String(b.at)), amt: (a, b) => b.amount - a.amount, rno: (a, b) => a.rno.localeCompare(b.rno) };
+    rows.sort(SO[$('#ps').value]);
+    const live = rows.filter((r) => !r.void), tot = live.reduce((a, r) => a + r.amount, 0);
+    const byK = {}, byM = {}; live.forEach((r) => { byK[r.feeName] = (byK[r.feeName] || 0) + r.amount; const mm = (r.mode || '').replace(/^Online.*/, 'Online'); byM[mm] = (byM[mm] || 0) + r.amount; });
+    $('#ptot').innerHTML = `<b>${live.length}</b> receipts · Total <b>${rupees(tot)}</b> · ${Object.entries(byK).map(([a, v]) => `${esc(a)}: ${rupees(v)}`).join(' · ')} <span class="muted">| ${Object.entries(byM).map(([a, v]) => `${esc(a)}: ${rupees(v)}`).join(' · ')}</span>`;
+    $('#pl').innerHTML = rows.length ? `<tr><th>Receipt No.</th><th>Date</th><th>Student</th><th>Class</th><th>Campus</th><th>Fee</th><th style="text-align:right">Amount</th><th>Mode · Ref.</th><th></th></tr>` + pg.slice(rows).map((r) => `<tr>
+      <td class="nowrap"><b>${esc(r.rno)}</b>${r.void ? ' <span class="pill r">Cancelled</span>' : ''}</td><td class="nowrap">${esc(fmtDate(r.at))}</td><td><b>${esc(r.name)}</b><div class="small muted">${esc(r.parentName)} · ${esc(r.mobile)}</div></td><td>${esc(r.grade)}</td><td>${campusName(r.campus)}</td>
+      <td class="small">${esc(r.feeName)}</td><td style="text-align:right"><b>${Number(r.amount).toLocaleString('en-IN')}</b></td><td class="small">${esc(prettyMode(r.mode))}${r.ref ? '<br>' + esc(r.ref) : ''}</td>
+      <td class="nowrap"><button class="btn ghost small" data-rp="${esc(r._id)}">Receipt</button>${myRole() === 'admin' && !r.void ? ` <button class="linkbtn small" data-rv="${esc(r._id)}">Cancel</button>` : ''}</td></tr>`).join('') : '<tr><td class="muted">No receipts for these filters.</td></tr>';
+    $$('[data-rp]').forEach((b) => (b.onclick = () => openReceipts([rcs.find((r) => r._id === b.dataset.rp)])));
+    $$('[data-rv]').forEach((b) => (b.onclick = () => busy(b, async () => {
+      const r = rcs.find((x) => x._id === b.dataset.rv), why = prompt(`Cancel receipt ${r.rno}? Type the reason (the number is kept, marked Cancelled):`);
+      if (!why) return;
+      try { await updateDoc(doc(db, 'receipts', r._id), { void: true, voidWhy: why, voidBy: S.profile.name || '', voidAt: new Date().toISOString() }); r.void = true; drawPage(); toast('Receipt cancelled.'); } catch (e) { toast(niceError(e)); }
+    })));
+  };
+  ['#pq', '#pf', '#pt', '#pc', '#pk', '#pm', '#ps'].forEach((k) => ($(k).oninput = $(k).onchange = draw));
+  $('#pdl').onclick = () => downloadCsv(`EGS receipts ${$('#pf').value} to ${$('#pt').value}.csv`, [['Receipt No.', 'Date', 'Student', 'Class', 'Campus', 'Admission / Application No.', 'Parent', 'Mobile', 'Fee', 'Amount', 'Mode', 'Reference', 'Received by', 'Cancelled'],
+    ...rows.map((r) => [r.rno, day(r), r.name, r.grade, campusName(r.campus), r.admissionNo || r.appSlNo, r.parentName, r.mobile, r.feeName, r.amount, r.mode, r.ref, r.by, r.void ? 'Yes – ' + (r.voidWhy || '') : ''])]);
+  $('#pprint').onclick = () => (rows.length > 200 ? toast('Please narrow the filters to 200 receipts or fewer.') : openReceipts(rows));
+  const fx = $('#pfix');
+  if (fx) fx.onclick = () => busy(fx, async () => {
+    let n = 0;
+    for (const { k, x } of missing) {
+      try {
+        if (x.rec.rno) { await setDoc(doc(db, 'receipts', x.rec.rno.replace(/\//g, '-')), receiptDoc(k, x.kind, x.rec)); }
+        else {
+          const rno = await newReceiptNo((k.application || {}).campus || k.campus), r = { ...x.rec, rno }, b = writeBatch(db);
+          if (x.kind === 'app') b.update(doc(db, 'students', k.id), { appFee: r });
+          else if (x.kind === 'advance') b.update(doc(db, 'students', k.id), { advanceFee: r });
+          else { k.payments = (k.payments || []).map((p) => (p === x.rec ? r : p)); b.update(doc(db, 'students', k.id), { payments: k.payments }); }
+          b.set(doc(db, 'receipts', rno.replace(/\//g, '-')), receiptDoc(k, x.kind, r));
+          await b.commit();
+        }
+        n++; $('#pfixout').textContent = `${n} of ${missing.length} done…`;
+      } catch (e) { $('#pfixout').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; return; }
+    }
+    toast(`${n} receipts made.`); panePayments();
+  });
+  draw();
+}
+
+// Every payment on a child's record, oldest first: { kind, rec }
+function paymentsOf(k) {
+  const out = [];
+  if (k.appFee?.amount) out.push({ kind: 'app', rec: k.appFee });
+  if (k.advanceFee?.amount) out.push({ kind: 'advance', rec: k.advanceFee });
+  (k.payments || []).forEach((p) => p?.amount && out.push({ kind: 'balance', rec: p }));
+  return out.sort((a, b) => String(a.rec.at || '').localeCompare(String(b.rec.at || '')));
+}
+function receiptFor(k, x, rcs) {
+  const key = `${k.id}|${x.kind}|${x.rec.ref || x.rec.at}`;
+  const found = (rcs || []).find((r) => r.key === key || (x.rec.rno && r.rno === x.rec.rno));
+  if (found) return found;
+  return { ...receiptDoc(k, x.kind, x.rec), rno: x.rec.rno || 'Being numbered – please check again shortly' };
+}
+function paidListHtml(k) {
+  const list = paymentsOf(k);
+  if (!list.length) return '';
+  return `<div class="paid"><div class="row" style="align-items:center"><b class="grow">Payments &amp; receipts</b>${list.length > 1 ? `<button class="linkbtn small" data-rcall="${k.id}">All receipts</button>` : ''}</div>
+    ${list.map((x, i) => `<div class="prow"><span>✓ ${esc(KIND_NAME(x.kind))} <b>${rupees(x.rec.amount)}</b> · ${esc(fmtDate(x.rec.at))}${x.rec.rno ? ` · <span class="small muted">${esc(x.rec.rno)}</span>` : ''}</span><button class="btn ghost small" data-rc="${k.id}|${i}">Receipt</button></div>`).join('')}</div>`;
+}
+// Office / accounts: write the payment on the child's record AND its receipt (the receipt number goes on both)
+async function recordPayment(s, kind, rec, extra = {}) {
+  const campus = (s.application || {}).campus || s.campus;
+  const rno = await newReceiptNo(campus);
+  const r = { ...rec, rno };
+  const b = writeBatch(db);
+  const ch = { ...extra, updated: serverTimestamp(), history: arrayUnion(historyEntry(`${KIND_NAME(kind)} ${rupees(rec.amount)} received (${rec.mode}${rec.ref ? ', ' + rec.ref : ''}) – receipt ${rno}`)) };
+  if (kind === 'app') ch.appFee = r; else if (kind === 'advance') ch.advanceFee = r; else ch.payments = arrayUnion({ ...r, for: N('enrolFee') });
+  b.update(doc(db, 'students', s.id), ch);
+  b.set(doc(db, 'receipts', rno.replace(/\//g, '-')), receiptDoc(s, kind, r));
+  await b.commit();
+  return rno;
+}
+function receiptDoc(s, kind, r) {
+  const a = s.application || {};
+  return { rno: r.rno, key: `${s.id}|${kind}|${r.ref || r.at}`, studentId: s.id, familyId: s.familyId || '', name: a.childName || s.name, grade: a.grade || s.grade || '', campus: a.campus || s.campus,
+    parentName: s.parentName || '', mobile: s.parentMobile || '', admissionNo: s.admissionNo || '', appSlNo: s.appSlNo || '', kind, feeName: KIND_NAME(kind),
+    amount: Number(r.amount), mode: r.mode || '', ref: r.ref || '', at: r.at || new Date().toISOString(), by: r.by || '', created: serverTimestamp() };
+}
+function receiptHtml(r) {
+  const h = SCHOOL_HEAD[r.campus] || SCHOOL_HEAD.SMART;
+  const day = dmy(r.at);
+  return `<div class="rc"><div class="rch"><img src="${location.origin + location.pathname.replace(/[^/]*$/, '')}logo-full.png" alt=""><div><b>${esc(h.name)}</b><div class="s">${esc(h.sub())}</div><div class="s">${esc(h.addr)} · Ph: ${esc(h.ph)}</div><div class="s">Run by V.M. Yoosuf Educational &amp; Charitable Trust</div></div></div>
+    <div class="rct">FEE RECEIPT${r.void ? ' – CANCELLED' : ''}</div>
+    <table class="rcm"><tr><td>Receipt No.</td><td><b>${esc(r.rno)}</b></td><td>Date</td><td><b>${esc(day)}</b></td></tr>
+      <tr><td>Student</td><td colspan="3"><b>${esc(r.name)}</b></td></tr>
+      <tr><td>Class</td><td>${esc(r.grade)}</td><td>${r.admissionNo ? 'Admission No.' : 'Application No.'}</td><td>${esc(r.admissionNo || r.appSlNo || '–')}</td></tr>
+      <tr><td>Parent</td><td>${esc(r.parentName)}</td><td>Mobile</td><td>${esc(r.mobile)}</td></tr></table>
+    <table class="rcf"><tr><th>Particulars</th><th style="text-align:right">Amount (₹)</th></tr><tr><td>${esc(r.feeName)} – Academic year 2027–28</td><td style="text-align:right">${Number(r.amount).toLocaleString('en-IN')}.00</td></tr>
+      <tr><td><b>Total</b></td><td style="text-align:right"><b>${Number(r.amount).toLocaleString('en-IN')}.00</b></td></tr></table>
+    <p>Rupees <b>${esc(inWords(r.amount))} Only</b></p>
+    <p>Paid by: <b>${esc(prettyMode(r.mode))}</b>${r.ref ? ` · Ref.: ${esc(r.ref)}` : ''}${r.by && r.by !== 'Cashfree' ? ` · Received by: ${esc(r.by)}` : ''}</p>
+    <p class="s">This is a computer-generated receipt and does not need a signature. For any question, contact the school office or info@eliteglobalschools.com.</p></div>`;
+}
+const RECEIPT_CSS = `body{font-family:Arial,sans-serif;color:#111;margin:0;padding:16px;background:#eef1f7}.rc{max-width:720px;margin:0 auto;background:#fff;padding:28px 32px;border:1px solid #ccc}
+.rch{display:flex;gap:16px;align-items:center;border-bottom:2px solid #24336A;padding-bottom:12px}.rch img{width:110px}.rch b{font-size:17px;color:#24336A}.s{font-size:12px;color:#444;margin-top:2px}
+.rct{text-align:center;font-weight:700;letter-spacing:2px;margin:14px 0;color:#24336A}table{width:100%;border-collapse:collapse;margin:8px 0;font-size:14px}.rcm td{padding:5px 6px;border:1px solid #ddd}.rcm td:nth-child(odd){color:#555;width:18%}
+.rcf th,.rcf td{border:1px solid #999;padding:8px}.rcf th{background:#f1f3f8;text-align:left}p{font-size:14px}.bar{max-width:720px;margin:0 auto 12px;display:flex;gap:10px}
+.bar button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #24336A;background:#24336A;color:#fff;cursor:pointer}@page{size:A5 landscape;margin:8mm}
+@media print{body{background:#fff;padding:0}.bar{display:none}.rc{border:0;padding:0;max-width:none}}`;
+function openReceipts(list) {
+  const w = window.open('', '_blank');
+  if (!w) return toast('Please allow pop-ups for this site to download.');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Receipt ${esc(list.map((r) => r.rno).join(', '))}</title><style>${RECEIPT_CSS}.rc+.rc{margin-top:16px;page-break-before:always}</style></head>
+    <body><div class="bar"><button onclick="window.print()">Download / Print (choose "Save as PDF")</button></div>${list.map(receiptHtml).join('')}</body></html>`);
+  w.document.close();
+}
+
 // Parent: check the whole filled application, then Submit → payment
 function viewAppPreview(k, app, opts = {}) {
   const s = { ...k, application: { ...(k.application || {}), ...app } };
@@ -2347,9 +2537,7 @@ function bindAdminApp(s) {
   b.onclick = () => busy(b, async () => {
     try {
       const fee = { amount: 500, mode: $('#fm').value, ref: $('#fr').value.trim(), at: new Date().toISOString(), by: S.profile.name || S.profile.mobile };
-      const ch = { appFee: fee, updated: serverTimestamp(), history: arrayUnion(historyEntry(`${N('appFee')} ₹500 received (${fee.mode}${fee.ref ? ', ' + fee.ref : ''})`)) };
-      if (s.status === 'Enquiry') ch.status = 'Application submitted';
-      await updateDoc(doc(db, 'students', s.id), ch);
+      await recordPayment(s, 'app', fee, s.status === 'Enquiry' ? { status: 'Application submitted' } : {});
       try { await giveAppSlNo(s); } catch (e) { console.warn('SL. No.: ' + e.message); }
       toast('Payment recorded.'); notifyWA('paid', { studentId: s.id, kind: 'app' });
       const fresh = await getDoc(doc(db, 'students', s.id));
