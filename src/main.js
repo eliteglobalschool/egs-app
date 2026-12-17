@@ -1404,25 +1404,47 @@ async function giveAppLogin(l, out) {
   return added;
 }
 const admYear = (iso) => { const y = Number(iso.slice(0, 4)), m = Number(iso.slice(5, 7)), s = m >= 6 ? y + 1 : y; return `${s}-${String(s + 1).slice(2)}`; };
+const callKidRow = (k) => `<div class="ckid grid2" style="margin-bottom:6px"><input class="ckn" placeholder="Child's name" value="${esc(k.name && k.name !== '?' ? k.name : '')}"><select class="ckg"><option value="">Class</option>${GRADES.map((g) => `<option ${g === k.grade ? 'selected' : ''}>${g}</option>`).join('')}</select></div>`;
+// WhatsApp opened on the caller's own phone with the new enquiry form link already typed (like the old portal)
+const waFormLink = (l) => `https://wa.me/91${mobile10(l.mobile)}?text=${encodeURIComponent(`Assalamu Alaikum ${l.parentName || ''},\n\nThank you for your interest in Elite Global School. Please fill in this short enquiry form and we will contact you for the next steps:\n${appLink('form=enquiry&m=' + mobile10(l.mobile))}\n\n— Elite Global School`)}`;
+async function markFormSent(l, how) {
+  const ch = { formSentAt: new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 19), formSentBy: `${S.profile.name || S.profile.mobile || ''}${how ? ' (' + how + ')' : ''}`, updated: serverTimestamp() };
+  if (['New', 'Not answered', 'Call back', 'Lost', ''].includes(l.stage || '')) ch.stage = 'Form sent';
+  if (!l.nextCall || l.nextCall < todayIso()) ch.nextCall = new Date(Date.now() + 5.5 * 3600e3 + 2 * 864e5).toISOString().slice(0, 10);
+  try { await updateDoc(doc(db, 'leads', l.id || mobile10(l.mobile)), ch); Object.assign(l, ch); } catch (e) { console.warn(e); }
+}
+function showFormQr() {
+  const link = appLink('form=enquiry'), qr = qrcode(0, 'M'); qr.addData(link); qr.make();
+  const m = modalBox('QR code – online enquiry form', `<p class="small muted">Print it for posters, the front desk and the gate. Parents scan it with their phone camera and the new enquiry form opens.</p>
+    <div id="qrbox" style="max-width:320px;margin:10px auto;background:#fff;padding:12px;border-radius:12px">${qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true })}</div>
+    <p class="small" style="text-align:center;word-break:break-all">${esc(link)}</p>
+    <div class="row" style="justify-content:center;gap:8px"><button class="btn small" id="qrpng">Download picture (PNG)</button><button class="btn ghost small" id="qrprint">Print</button></div>`);
+  const svg = $('#qrbox svg', m).outerHTML;
+  $('#qrpng', m).onclick = () => { const img = new Image(), c = document.createElement('canvas'); c.width = c.height = 1200; img.onload = () => { const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 1200, 1200); x.drawImage(img, 0, 0, 1200, 1200); const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'EGS enquiry form QR.png'; a.click(); }; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200"')); };
+  $('#qrprint', m).onclick = () => { const w = window.open('', '_blank'); if (!w) return toast('Please allow pop-ups.'); w.document.write(`<!doctype html><title>Enquiry QR</title><body style="font-family:Arial;text-align:center;padding:40px"><h1 style="color:#24336A">Elite Global School</h1><h2>Admission enquiry 2027–28</h2><div style="width:420px;margin:20px auto">${svg}</div><p style="font-size:18px">Scan with your phone camera to fill the enquiry form</p><p style="color:#555">${esc(link)}</p><script>setTimeout(()=>print(),300)<\/script></body>`); w.document.close(); };
+}
 function leadDetail(l, back) {
   const pane = $('#pane');
   const formLink = appLink('form=enquiry');
   const kids = (l.children || []).map((k) => `${esc(k.name || '?')} – ${esc(k.grade || '')}`).join(', ');
-  const wa = `https://wa.me/91${l.mobile}?text=${encodeURIComponent(`Assalamu Alaikum ${l.parentName || ''},\n\nThank you for your interest in Elite Global School. Please fill in this short enquiry form and we will contact you for the next steps:\n${formLink}\n\n— Elite Global School`)}`;
+  const wa = waFormLink(l);
   pane.innerHTML = `<div><button class="btn ghost small" id="lback">← Back</button></div>
   <div class="card"><div class="row"><div class="grow"><div style="margin-bottom:4px">${refsHtml(l)}</div><h2 style="margin:0">${esc(l.parentName || 'Parent')} <span class="pill ${STAGE_PILL[l.stage] || ''}">${esc(l.stage)}</span>${l.reason ? ` <span class="small muted">${esc(l.reason)}</span>` : ''}</h2>
     <div class="muted">${esc(l.mobile)}${l.email ? ' · ' + esc(l.email) : ''}${l.area ? ' · ' + esc(l.area) : ''}${l.campus ? ' · ' + campusName(l.campus) + ' Campus' : ''}</div>
     <div style="margin-top:6px">${kids ? `Children: <b>${kids}</b>` : ''}</div>
     <div class="small muted" style="margin-top:4px">${esc(l.source || '')}${l.campaign ? ' · ' + esc(l.campaign) : ''} · ${esc(shortDay(l.leadDate))}${l.telecaller ? ' · Caller: ' + esc(l.telecaller) : ''}</div></div>
-    <div class="row"><a class="btn ghost small" href="tel:+91${esc(l.mobile)}">Call</a><button class="btn small" id="lfs">Send form link (WhatsApp)</button><a class="btn ghost small" target="_blank" rel="noopener" href="${esc(wa)}">WhatsApp from my phone</a>${myRole() === 'calldesk' ? '' : `<button class="btn small" id="lgl">${l.appLogin ? 'Send app login again' : 'Give app login'}</button>`}</div></div>
+    <div class="row"><a class="btn ghost small" href="tel:+91${esc(l.mobile)}">Call</a><button class="btn small" id="lfs">Send form link (WhatsApp)</button><a class="btn ghost small" target="_blank" rel="noopener" href="${esc(wa)}" id="lwa">WhatsApp from my phone</a>${myRole() === 'calldesk' ? '' : `<button class="btn small" id="lgl">${l.appLogin ? 'Send app login again' : 'Give app login'}</button>`}</div></div>
     <div id="lglout"></div>
     ${l.formSentAt ? `<p class="small" style="margin:8px 0 0"><span class="pill">Form link sent ${esc(dmyTime(l.formSentAt + '+05:30'))}${l.formSentBy ? ' by ' + esc(l.formSentBy) : ''}</span></p>` : ''}
-    ${l.appLogin ? `<p class="small" style="margin:8px 0 0"><span class="pill g">App login given ${esc(dmy(l.appLogin))}</span></p>` : ''}
+    ${l.appLogin ? `<p class="small" style="margin:8px 0 0"><span class="pill g">App login link sent ${esc(dmy(l.appLogin))}</span> <span id="lgs"></span></p>` : '<p class="small" style="margin:8px 0 0"><span class="pill">No app login yet</span></p>'}
     ${l.remarks || l.notes ? `<p class="small" style="margin:10px 0 0">${esc([l.remarks, l.notes].filter(Boolean).join(' · '))}</p>` : ''}</div>
   <div class="card" data-fold="open"><h2>Record a call</h2><div class="grid2">
     <div><label for="co">What happened</label><select id="co">${OUTCOMES.map((o) => `<option>${esc(o[0])}</option>`).join('')}</select></div>
     <div><label for="cn">Next call date</label><input id="cn" type="date" value=""></div></div>
     <label for="ct">Note</label><input id="ct" placeholder="What the parent said">
+    <div class="grid2"><div><label for="cpn">Parent's name</label><input id="cpn" value="${esc(l.parentName || '')}"></div><div><label for="car">Area / location</label><input id="car" value="${esc(l.area || '')}"></div></div>
+    <label>Children (name and class)</label><div id="ckids">${(l.children && l.children.length ? l.children : [{ name: '', grade: '' }]).map((k) => callKidRow(k)).join('')}</div>
+    <button class="linkbtn small" id="ckadd" type="button">+ Add another child</button>
     <div class="grid2"><div><label for="cc">Campus</label><select id="cc"><option value="">Not decided</option>${['SMART', 'STAR'].map((c) => `<option value="${c}" ${l.campus === c ? 'selected' : ''}>${campusName(c)}</option>`).join('')}</select></div></div>
     <button class="btn small" id="csave" style="margin-top:10px">Save call</button></div>
   ${(l.answers || []).length ? `<div class="card" data-fold><h2>Answers from the first call <span class="fsum">${l.answers.length}</span></h2><div class="scroll"><table>${l.answers.map((a) => `<tr><td class="muted small">${esc(a.q)}</td><td>${esc(a.a)}</td></tr>`).join('')}</table></div></div>` : ''}
@@ -1432,6 +1454,13 @@ function leadDetail(l, back) {
   foldCards(pane);
   $('#lback').onclick = () => (S.tab === 'enq' ? paneEnquiries() : paneLeads());
   $('#lfs').onclick = () => busy($('#lfs'), async () => { if (await sendFormLink(l)) leadDetail(l, back); });
+  $('#lwa').addEventListener('click', () => markFormSent(l, 'from phone').then(() => setTimeout(() => leadDetail(l, back), 500)));
+  // login status: link given, and whether the parent has signed in
+  if (l.appLogin) getDocs(query(collection(db, 'users'), where('mobile', '==', mobile10(l.mobile)), limit(3))).then((q) => {
+    const u = q.docs.map((d) => d.data()).find((x) => x.familyId || x.role === 'parent'), el = $('#lgs'); if (!el) return;
+    el.innerHTML = u ? '<span class="pill g">Parent has signed in to the app ✓</span>' : '<span class="pill y">Parent has NOT signed in yet</span> – call them. The office can press "Send app login again" and send it from their phone with "Send on WhatsApp".';
+  }).catch(() => {});
+  $('#ckadd').onclick = () => $('#ckids').insertAdjacentHTML('beforeend', callKidRow({}));
   if ($('#lgl')) $('#lgl').onclick = () => busy($('#lgl'), async () => { try { await giveAppLogin(l, $('#lglout')); } catch (e) { toast(niceError(e)); } });
   $('#csave').onclick = () => busy($('#csave'), async () => {
     const o = OUTCOMES.find((x) => x[0] === $('#co').value), next = $('#cn').value;
@@ -1439,6 +1468,11 @@ function leadDetail(l, back) {
     const call = { at: new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 19), by: S.profile.name || S.profile.mobile, outcome: o[0], note: $('#ct').value.trim(), next };
     const ch = { calls: arrayUnion(call), callsMade: (l.callsMade || 0) + 1, lastOutcome: o[0], nextCall: next, stage: l.stage === 'Applied' ? 'Applied' : o[1], reason: o[2] || '', telecaller: l.telecaller || S.profile.name || '', updated: serverTimestamp() };
     if ($('#cc').value) ch.campus = $('#cc').value;
+    const pn = $('#cpn').value.trim(), ar = $('#car').value.trim();
+    if (pn) ch.parentName = pn;
+    ch.area = ar;
+    const kids = $$('#ckids .ckid').map((r) => ({ name: $('.ckn', r).value.trim(), grade: $('.ckg', r).value })).filter((k) => k.name || k.grade);
+    if (kids.length) ch.children = kids;
     try {
       await updateDoc(doc(db, 'leads', l.id), ch); Object.assign(l, ch, { calls: [...(l.calls || []), call] });
       if (o[1] === 'Form sent') { notifyWA('form', { mobile: l.mobile, name: l.parentName || 'Parent' }); toast('Call saved. The enquiry form link is being sent on WhatsApp.'); }
@@ -1585,12 +1619,12 @@ async function paneEnquiries() {
       <select id="ew" style="width:auto"><option value="">Waiting: any</option><option value="2">Waiting 2+ days</option><option value="7">Waiting 7+ days</option><option value="14">Waiting 14+ days</option></select>
       <select id="es" style="width:auto"><option value="oldest">Sort: Waiting longest first</option><option value="newest">Sort: Newest first</option><option value="next">Sort: Next call date</option><option value="calls">Sort: Fewest calls</option><option value="name">Sort: Name A–Z</option></select></div></div>
     <div class="card"><div class="row"><div class="grow"><b>Online enquiry form</b><div class="small muted" style="word-break:break-all">${esc(formLink)}</div></div>
-      <button class="btn ghost small" id="cpf">Copy link</button><a class="btn ghost small" href="${esc(formLink)}" target="_blank" rel="noopener">Open</a></div></div>
+      <button class="btn ghost small" id="cpf">Copy link</button><button class="btn ghost small" id="qrf">QR code</button><a class="btn ghost small" href="${esc(formLink)}" target="_blank" rel="noopener">Open</a></div></div>
     <div class="card" data-fold="${fresh.length ? 'open' : ''}" data-key="fu-new"><h2>New online enquiries <span class="pill ${fresh.length ? 'y' : ''}">${fresh.length}</span></h2><p class="muted small" style="margin:0 0 8px">Just filled in on the online form. Within 5 minutes the app adds them to Leads & calls and sends the login link by itself. You can also press <b>Accept + login link</b> now.</p>
       <div class="list">${fresh.length ? fresh.map((r) => `<div class="item"><div class="grow"><b>${esc(r.parentName)}</b> · ${esc(r.mobile)}${r.area ? ' · ' + esc(r.area) : ''}
         <div class="small muted">${(r.children || []).map((c) => `${esc(c.name)} (${esc(c.grade)}, ${campusName(c.campus)})`).join(', ')} · ${esc(fmtDate(r.created))}${r.heardFrom ? ' · ' + esc(r.heardFrom) : ''}${r.transport === 'Yes' ? ' · Transport' : ''}${r.message ? ' · “' + esc(r.message) + '”' : ''}</div><div data-eo></div></div>
         <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(r.mobile)}">Call</a>${myRole() === 'calldesk' ? '' : `<button class="btn small" data-acc="${esc(r.id)}">Accept + login link</button>`}<button class="btn ghost small" data-junk="${esc(r.id)}">Not genuine</button></div></div>`).join('') : '<div class="muted">No new online enquiries.</div>'}</div></div>
-    ${sec('f1', '1 · Form link sent – enquiry not filled', 'The caller sent the enquiry form link, but the parent has not filled it yet. Call and help them fill it, or send the link again (older families got the old form link, so send them the new one).', g1, (r) => `<button class="btn ghost small" data-form>${r.l?.formSentAt ? 'Send form link again' : 'Send form link'}</button>`)}
+    ${sec('f1', '1 · Form link sent – enquiry not filled', 'The caller sent the enquiry form link, but the parent has not filled it yet. Call and help them fill it, or send the link again (older families got the old form link, so send them the new one).', g1, (r) => `<button class="btn ghost small" data-form>${r.l?.formSentAt ? 'Send form link again' : 'Send form link'}</button>${r.l ? `<a class="btn ghost small" data-wa target="_blank" rel="noopener" href="${esc(waFormLink(r.l))}">WhatsApp from my phone</a>` : ''}`)}
     ${sec('f0', '1b · Enquiry received – no app login yet', 'These families made an enquiry but have not been given a parent login. Press "Give app login" (or the button in Leads & calls to do all at once).', g0, () => (myRole() === 'calldesk' ? '' : '<button class="btn ghost small" data-again>Give app login</button>'))}
     ${sec('f2', '2 · Login link sent – parent has not signed in', 'The parent got the login link but has not set a PIN yet. Call them, or send the link again.', g2, () => (myRole() === 'calldesk' ? '' : '<button class="btn ghost small" data-again>Send link again</button>'))}
     ${sec('f3', '3 · Signed in – application not finished', 'The parent has a login but has not submitted the application form.', g3)}
@@ -1611,6 +1645,7 @@ async function paneEnquiries() {
     const mb = $(`[data-more="${x.id}"]`); if (mb) mb.onclick = () => { shown[x.id] = n + 20; drawSecs(); };
   });
   [['#eq', 'q'], ['#ec', 'camp'], ['#et', 'caller'], ['#ew', 'wait'], ['#es', 'sort']].forEach(([sel, k]) => ($(sel).oninput = $(sel).onchange = () => { F[k] = k === 'q' ? $(sel).value.trim().toLowerCase() : $(sel).value; Object.keys(shown).forEach((x) => delete shown[x]); drawSecs(); }));
+  $('#qrf').onclick = showFormQr;
   $('#cpf').onclick = () => navigator.clipboard.writeText(formLink).then(() => toast('Form link copied.'));
   $$('[data-junk]').forEach((b) => (b.onclick = () => busy(b, async () => { try { await updateDoc(doc(db, 'enquiries', b.dataset.junk), { status: 'junk', handledBy: S.profile.name || '' }); paneEnquiries(); } catch (e) { toast(niceError(e)); } })));
   $$('[data-acc]').forEach((b) => (b.onclick = () => busy(b, async () => {
@@ -1634,6 +1669,7 @@ async function paneEnquiries() {
   function bindRows(root) { $$('.fu', root).forEach((el) => {
     const m = el.dataset.m, sid = el.dataset.s, l = leadBy[m];
     $('[data-open]', el).onclick = () => { if (l) leadDetail(l, () => paneEnquiries()); else studentDetail(studs.find((x) => x.id === sid)); };
+    const wb = $('[data-wa]', el); if (wb) wb.addEventListener('click', () => markFormSent(l, 'from phone'));
     const fb = $('[data-form]', el);
     if (fb) fb.onclick = () => busy(fb, async () => { if (await sendFormLink(l)) { fb.textContent = 'Sent ✓'; fb.disabled = true; } });
     const again = $('[data-again]', el);
