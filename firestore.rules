@@ -78,6 +78,7 @@ service cloud.firestore {
     match /counters/{id} {
       allow read, write: if isMoney();
       allow read, write: if hasRole('calldesk') && id == 'lead-no';
+      allow read, write: if hasRole('hr') && id == 'can-no';
       // application serial numbers can also be given by the Apps Script server login after an online payment
       allow read, write: if isBackup() && (id.matches('app-.*') || id.matches('rcpt-.*') || id in ['enq-no', 'lead-no']);
     }
@@ -140,6 +141,12 @@ service cloud.firestore {
       allow create: if isMoney() || isBackup();
       allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['void', 'voidWhy', 'voidBy', 'voidAt']);
     }
+
+    // Recruitment and the question bank – Management and HR
+    match /vacancies/{id} { allow read, write: if isAdmin() || hasRole('hr'); }
+    match /candidates/{id} { allow read, write: if isAdmin() || hasRole('hr'); }
+    match /questions/{id} { allow read, write: if isAdmin() || hasRole('hr'); }
+    match /papers/{id} { allow read, write: if isAdmin() || hasRole('hr'); }
 
     // Leads & calls (Meta ads, register, phone calls) – includes the old admissions sheet
     match /leads/{id} {

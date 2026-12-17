@@ -313,3 +313,7 @@ body[data-view=staff] .top>.in{max-width:1440px}
   .side button svg{width:15px;height:15px}
   .pushbar{font-size:13px;padding:6px 10px;margin-top:6px}
 }
+
+.stagebar{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.stagebar span{font-size:12px;background:#F4F6FB;border:1px solid var(--line);border-radius:999px;padding:4px 10px}
+.stepper{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0}.stepper span{font-size:11.5px;padding:4px 8px;border-radius:6px;background:#F1F3F8;color:#8A93AD}
+.stepper span.done{background:#E7F5EC;color:#1E7B45}.stepper span.now{background:#24336A;color:#fff;font-weight:700}

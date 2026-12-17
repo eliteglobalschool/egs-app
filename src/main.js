@@ -445,13 +445,14 @@ function viewTeacher() {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['pay', 'Payments'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'pay', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['staff'] };
+const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['pay', 'Payments'], ['rec', 'Recruitment'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'pay', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['rec', 'staff'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Admissions', ['dash', 'leads', 'enq']], ['Students', ['students', 'classes', 'add', 'old']], ['Finance', ['pay']], ['School', ['staff', 'settings']]];
-const NAV_LABEL = { dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
+const NAV_GROUPS = [['Admissions', ['dash', 'leads', 'enq']], ['Students', ['students', 'classes', 'add', 'old']], ['Finance', ['pay']], ['Recruitment', ['rec']], ['School', ['staff', 'settings']]];
+const NAV_LABEL = { rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
 const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const NAV_ICON = {
+  rec: ic('<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2 13h20"/>'),
   dash: ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
   leads: ic('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>'),
   enq: ic('<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'),
@@ -478,7 +479,7 @@ function viewAdmin() {
   document.documentElement.style.setProperty('--tabsh', (innerWidth < 900 ? side.offsetHeight : 0) + 'px');
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
-  ({ pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 const STATUS_GROUPS = [['', 'All'], ['current', 'Studying (confirmed)'], ['progress', 'Admission in progress'], ['enquiry', 'Enquiry only'], ['closed', 'Not admitted / withdrawn']];
@@ -986,7 +987,7 @@ function paneSettings() {
     <div class="card" data-fold><h2>Names &amp; Terms</h2><p class="muted small" style="margin:0">Change a name here and it changes everywhere in the app.</p>
     <div class="scroll"><table><tr><th>Used for</th><th>Name shown</th></tr>${Object.keys(DEFAULT_NAMES).map((k) => `<tr><td class="muted">${esc(NAME_LABELS[k])}</td><td><input data-n="${k}" value="${esc(N(k))}"></td></tr>`).join('')}</table></div>
     <button class="btn" id="sn" style="margin-top:12px">Save names</button></div>
-    <div class="card" data-fold><h2>Bring in old admissions data <span class="fsum">from the old Apps Script sheet</span></h2><p class="muted small" style="margin:0">Choose the file <b>EGS old admissions (for the app).json</b>. Leads, enquiries, every call and the old WhatsApp messages come in as one record per family (by mobile). Importing again updates the same families – nothing is doubled.</p>
+    <div class="card" data-fold><h2>Bring in old admissions data <span class="fsum">from the old Apps Script sheet</span></h2><p class="muted small" style="margin:0">Choose the file <b>EGS old admissions (for the app).json</b> or <b>EGS old recruitment and question bank (for the app).json</b>. Leads, enquiries, every call and the old WhatsApp messages come in as one record per family (by mobile). Importing again updates the same families – nothing is doubled.</p>
     <input type="file" id="oldf" accept=".json" style="margin-top:10px"><div id="oldout"></div></div>
     <div class="card" data-fold><h2>Apps Script address (documents and payments)</h2><p class="muted small" style="margin:0">Paste the web app address of the Apps Script (it ends with <b>/exec</b>). Parents' documents are saved in your Google Drive folder "EGS Admission Documents", and online payments are checked through it.</p>
     <label for="uu">Upload address</label><input id="uu" value="${esc(S.app.uploadUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec">
@@ -1014,7 +1015,25 @@ function paneSettings() {
     const f = $('#oldf').files[0]; if (!f) return;
     try {
       const data = JSON.parse(await f.text());
-      if (data.kind !== 'egs-old-admissions' || !Array.isArray(data.families)) throw new Error('This is not the old admissions file.');
+      if (data.kind === 'egs-old-recruit') {
+        const parts = [['candidates', data.candidates], ['vacancies', data.vacancies], ['papers', data.papers], ['questions', data.questions]];
+        $('#oldout').innerHTML = `<div class="note" style="margin-top:10px"><b>Recruitment and question bank:</b> ${parts.map(([k, v]) => `${(v || []).length} ${k}`).join(', ')}.<div style="margin-top:8px"><button class="btn small" id="oldgo">Import now</button></div><div id="oldprog" class="small muted"></div></div>`;
+        $('#oldgo').onclick = () => busy($('#oldgo'), async () => {
+          try {
+            for (const [coll, list] of parts) {
+              for (let k = 0; k < (list || []).length; k += 400) {
+                const b = writeBatch(db);
+                list.slice(k, k + 400).forEach(({ id, ...x }) => b.set(doc(db, coll, id), { ...x, importedAt: serverTimestamp() }, { merge: true }));
+                await b.commit();
+                $('#oldprog').textContent = `${coll}: ${Math.min(k + 400, list.length)} of ${list.length} saved…`;
+              }
+            }
+            $('#oldprog').innerHTML = '<b>Done.</b> Open Recruitment → Vacancies & candidates.';
+          } catch (e) { $('#oldprog').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
+        });
+        return;
+      }
+      if (data.kind !== 'egs-old-admissions' || !Array.isArray(data.families)) throw new Error('This is not one of the old-data files.');
       const fams = data.families;
       $('#oldout').innerHTML = `<div class="note" style="margin-top:10px"><b>${fams.length} families</b>, ${fams.reduce((a, x) => a + (x.calls || []).length, 0)} calls, ${fams.reduce((a, x) => a + (x.messages || []).length, 0)} messages.<div style="margin-top:8px"><button class="btn small" id="oldgo">Import now</button></div><div id="oldprog" class="small muted"></div></div>`;
       $('#oldgo').onclick = () => busy($('#oldgo'), async () => {
@@ -2532,6 +2551,166 @@ async function panePayments() {
     toast(`${n} receipts made.`); panePayments();
   });
   draw();
+}
+
+// ---------- Recruitment: vacancies → candidates → HR screening → R1 written → R2 interview → R3 demo → decision → offer → onboarding → joined ----------
+const REC_STAGES = ['Applied', 'HR screening', 'R1 Written test', 'R2 Interview', 'R3 Demo class', 'Decision', 'Offer', 'Onboarding', 'Joined'];
+const HR_CHECKS = ['Qualification and eligibility (B.Ed / D.El.Ed / TET as needed)', 'Experience verified', 'HR screening call', 'Salary within band', 'Notice period and joining date', 'Documents and ID', 'References checked'];
+const ONBOARD = ['Offer letter issued', 'Offer accepted and signed', 'Certificates and ID copies collected', 'Photo, bank and PAN details', 'Added to the staff list (Employee ID)', 'App login given', 'Staff handbook and induction', 'Joined on the joining date'];
+const ROUNDS = [['R1 Written test', 'r1'], ['R2 Interview', 'r2'], ['R3 Demo class', 'r3']];
+const REC_SOURCES = ['Walk-in', 'Naukri', 'Indeed', 'LinkedIn', 'Referral', 'WhatsApp', 'Newspaper', 'Website', 'Other'];
+const recPill = (c) => c.status === 'Rejected' ? '<span class="pill r">Rejected</span>' : c.status === 'On hold' ? '<span class="pill y">On hold</span>' : c.status === 'Withdrawn' ? '<span class="pill">Withdrawn</span>' : `<span class="pill ${c.stage === 'Joined' ? 'g' : ''}">${esc(c.stage || 'Applied')}</span>`;
+async function canNo() {
+  const ref = doc(db, 'counters', 'can-no');
+  const n = await runTransaction(db, async (tx) => { const c = await tx.get(ref); const v = (c.exists() ? c.data().n || 0 : 1) + 1; tx.set(ref, { n: v }); return v; });   // CAN-0001 came from the old portal
+  return 'CAN-' + String(n).padStart(4, '0');
+}
+async function paneRecruit() {
+  const pane = $('#pane');
+  pane.innerHTML = '<div class="card muted">Loading…</div>';
+  let vac = [], cans = [];
+  try {
+    [vac, cans] = await Promise.all([getDocs(collection(db, 'vacancies')).then((x) => x.docs.map((d) => ({ id: d.id, ...d.data() }))), getDocs(collection(db, 'candidates')).then((x) => x.docs.map((d) => ({ id: d.id, ...d.data() })))]);
+  } catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
+  const active = cans.filter((c) => !['Rejected', 'Withdrawn'].includes(c.status) && c.stage !== 'Joined');
+  const byStage = {}; active.forEach((c) => (byStage[c.stage || 'Applied'] = (byStage[c.stage || 'Applied'] || 0) + 1));
+  const month = todayIso().slice(0, 7);
+  pane.innerHTML = `<div class="card"><div class="kpis" style="margin-top:0">${[['Open vacancies', vac.filter((v) => v.status !== 'Closed').reduce((a, v) => a + (Number(v.openings) || 1) - cans.filter((c) => c.vacancyId === v.id && c.stage === 'Joined').length, 0)], ['Candidates in process', active.length], ['In interviews', (byStage['R1 Written test'] || 0) + (byStage['R2 Interview'] || 0) + (byStage['R3 Demo class'] || 0)], ['Offers out', (byStage.Offer || 0) + (byStage.Onboarding || 0)], ['Joined this month', cans.filter((c) => c.stage === 'Joined' && (c.joinedOn || '').slice(0, 7) === month).length]].map(([k, v]) => `<div class="kpi"><div class="small muted">${k}</div><b>${v}</b></div>`).join('')}</div>
+      <div class="stagebar">${REC_STAGES.map((st) => `<span>${esc(st)} <b>${st === 'Joined' ? cans.filter((c) => c.stage === 'Joined').length : byStage[st] || 0}</b></span>`).join('')}</div></div>
+    <div class="card" data-fold="${vac.length ? '' : 'open'}"><h2>Vacancies <span class="fsum" style="display:inline">${vac.filter((v) => v.status !== 'Closed').length} open</span></h2>
+      <div class="scroll"><table class="stu"><tr><th>Position</th><th>Campus</th><th>Subject / area</th><th>Openings</th><th>Candidates</th><th>Fill by</th><th>Status</th><th></th></tr>
+      ${vac.sort((a, b) => (a.status === 'Closed') - (b.status === 'Closed') || (a.fillBy || '').localeCompare(b.fillBy || '')).map((v) => `<tr><td><b>${esc(v.position)}</b></td><td>${campusName(v.campus)}</td><td>${esc(v.subject || '')}</td><td>${esc(v.openings || 1)}</td><td>${cans.filter((c) => c.vacancyId === v.id && !['Rejected', 'Withdrawn'].includes(c.status)).length}</td><td class="nowrap">${esc(dmy(v.fillBy))}</td><td>${v.status === 'Closed' ? '<span class="pill">Closed</span>' : '<span class="pill g">Open</span>'}</td><td><button class="linkbtn small" data-ev="${esc(v.id)}">Edit</button></td></tr>`).join('') || '<tr><td colspan="8" class="muted">No vacancies yet.</td></tr>'}</table></div>
+      <button class="btn ghost small" id="addvac" style="margin-top:10px">+ Add vacancy</button></div>
+    <div class="card filters"><div class="row"><input id="rq" class="grow" style="min-width:200px" placeholder="Search name, phone, CAN no., qualification">
+      <select id="rv" style="width:auto"><option value="">All positions</option>${[...new Set(cans.map((c) => c.position).filter(Boolean))].sort().map((x) => `<option>${esc(x)}</option>`).join('')}</select>
+      <select id="rs" style="width:auto"><option value="">All stages</option>${REC_STAGES.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
+      <select id="rt" style="width:auto"><option value="active">In process</option><option value="">Everyone</option><option value="On hold">On hold</option><option value="Rejected">Rejected</option><option value="Withdrawn">Withdrawn</option><option value="Joined">Joined</option></select>
+      <select id="rc" style="width:auto"><option value="">Any campus</option><option value="SMART">Smart</option><option value="STAR">Star</option><option value="BOTH">Both</option></select>
+      <select id="ro" style="width:auto"><option value="new">Sort: Newest first</option><option value="old">Sort: Oldest first</option><option value="stage">Sort: Stage</option><option value="name">Sort: Name A–Z</option><option value="score">Sort: Best scores</option></select></div>
+      <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('rp')}<button class="btn small" id="addcan">+ Add candidate</button><button class="btn ghost small" id="rdl">Download</button></div><div id="rcnt" class="small muted" style="margin-top:6px"></div></div>
+    <div class="card"><div class="scroll freeze"><table class="stu" id="rl"></table></div></div>`;
+  foldCards(pane); freezeBar(pane);
+  const avg = (c) => { const xs = ROUNDS.map(([, k]) => c[k + 'Pct']).filter((x) => x !== undefined && x !== ''); return xs.length ? Math.round(xs.reduce((a, b) => a + Number(b), 0) / xs.length) : -1; };
+  let rows = [];
+  const pg = pager('rp', () => drawPage());
+  const draw = () => { pg.reset(); drawPage(); };
+  const drawPage = () => {
+    const q = $('#rq').value.trim().toLowerCase(), v = $('#rv').value, st = $('#rs').value, t = $('#rt').value, c = $('#rc').value;
+    rows = cans.filter((x) => (!v || x.position === v) && (!st || x.stage === st) && (!c || x.campus === c)
+      && (t === '' || (t === 'active' ? !['Rejected', 'Withdrawn', 'On hold'].includes(x.status) && x.stage !== 'Joined' : t === 'Joined' ? x.stage === 'Joined' : x.status === t))
+      && (!q || [x.name, x.phone, x.no, x.qualification, x.email].join(' ').toLowerCase().includes(q)));
+    const SO = { new: (a, b) => String(b.applied || '').localeCompare(String(a.applied || '')), old: (a, b) => String(a.applied || '').localeCompare(String(b.applied || '')), stage: (a, b) => REC_STAGES.indexOf(b.stage) - REC_STAGES.indexOf(a.stage), name: (a, b) => (a.name || '').localeCompare(b.name || ''), score: (a, b) => avg(b) - avg(a) };
+    rows.sort(SO[$('#ro').value]);
+    $('#rcnt').innerHTML = `<b>${rows.length}</b> candidates`;
+    $('#rl').innerHTML = rows.length ? `<tr><th>No.</th><th>Applied</th><th>Name</th><th>Position</th><th>Campus</th><th>Qualification · exp.</th><th>R1</th><th>R2</th><th>R3</th><th>Stage</th></tr>` + pg.slice(rows).map((x) => `<tr data-id="${esc(x.id)}">
+      <td class="small nowrap">${esc(x.no || '')}</td><td class="nowrap">${esc(dmy(x.applied))}</td><td><b>${esc(x.name)}</b><div class="small muted">${esc(x.phone || '')}</div></td><td>${esc(x.position || '')}</td><td>${campusName(x.campus)}</td>
+      <td class="small">${esc(x.qualification || '')}${x.experience !== undefined && x.experience !== '' ? ` · ${esc(x.experience)} yr` : ''}</td>${ROUNDS.map(([, k]) => `<td>${x[k + 'Pct'] !== undefined && x[k + 'Pct'] !== '' ? `<b>${esc(x[k + 'Pct'])}%</b>` : '–'}</td>`).join('')}<td>${recPill(x)}</td></tr>`).join('') : '<tr><td class="muted">No candidates match.</td></tr>';
+    $$('#rl tr[data-id]').forEach((el) => (el.onclick = () => candidateView(cans.find((x) => x.id === el.dataset.id), () => paneRecruit())));
+  };
+  ['#rq', '#rv', '#rs', '#rt', '#rc', '#ro'].forEach((k) => ($(k).oninput = $(k).onchange = draw));
+  $('#addcan').onclick = () => candidateForm(null, vac, () => paneRecruit());
+  $('#addvac').onclick = () => vacancyForm(null, () => paneRecruit());
+  $$('[data-ev]').forEach((b) => (b.onclick = () => vacancyForm(vac.find((v) => v.id === b.dataset.ev), () => paneRecruit())));
+  $('#rdl').onclick = () => downloadCsv(`EGS candidates ${todayIso()}.csv`, [['No.', 'Applied', 'Name', 'Phone', 'Email', 'Position', 'Campus', 'Qualification', 'Experience', 'Current salary', 'Expected salary', 'Notice', 'Source', 'Stage', 'Status', 'R1 %', 'R2 %', 'R3 %', 'Decision', 'Offered salary', 'Joining date', 'Employee ID'],
+    ...rows.map((x) => [x.no, x.applied, x.name, x.phone, x.email, x.position, campusName(x.campus), x.qualification, x.experience, x.currentSalary, x.expectedSalary, x.notice, x.source, x.stage, x.status, x.r1Pct, x.r2Pct, x.r3Pct, x.decision, x.offeredSalary, x.joiningDate, x.employeeId])]);
+  draw();
+}
+function modalBox(title, inner, wide) {
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="mbox" style="max-width:${wide ? 860 : 640}px;width:calc(100% - 24px);max-height:90vh;overflow:auto"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">${title}</h2><button class="linkbtn" data-x>✕ Close</button></div>${inner}</div>`;
+  document.body.appendChild(m); $('[data-x]', m).onclick = () => m.remove(); return m;
+}
+function vacancyForm(v, done) {
+  v = v || { status: 'Open', openings: 1, campus: 'SMART' };
+  const m = modalBox(v.id ? 'Edit vacancy' : 'Add vacancy', `<div class="grid2" style="margin-top:10px">${fld('vp', 'Position * (e.g. TGT – Science)', v.position || '')}<div><label for="vc">Campus</label><select id="vc">${['SMART', 'STAR', 'BOTH'].map((c) => `<option value="${c}" ${v.campus === c ? 'selected' : ''}>${campusName(c)}</option>`).join('')}</select></div>
+    ${fld('vs', 'Subject / area', v.subject || '')}${fld('vo', 'Openings', v.openings || 1, 'type="number" min="1"')}${fld('vf', 'Fill by', v.fillBy || '', 'type="date"')}${fld('vpan', 'Demo / interview panel', v.panel || '')}
+    <div><label for="vst">Status</label><select id="vst">${['Open', 'Closed'].map((x) => `<option ${v.status === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>${fld('vn', 'Notes', v.notes || '')}</div><button class="btn" id="vsave" style="margin-top:12px">Save</button>`);
+  $('#vsave', m).onclick = () => busy($('#vsave', m), async () => {
+    const x = { position: $('#vp', m).value.trim(), campus: $('#vc', m).value, subject: $('#vs', m).value.trim(), openings: Number($('#vo', m).value) || 1, fillBy: $('#vf', m).value, panel: $('#vpan', m).value.trim(), status: $('#vst', m).value, notes: $('#vn', m).value.trim(), updated: serverTimestamp() };
+    if (!x.position) return toast('Enter the position.');
+    try { if (v.id) await updateDoc(doc(db, 'vacancies', v.id), x); else await setDoc(doc(collection(db, 'vacancies')), { ...x, opened: todayIso(), created: serverTimestamp() }); m.remove(); toast('Saved.'); done(); } catch (e) { toast(niceError(e)); }
+  });
+}
+function candidateForm(c, vac, done) {
+  c = c || { campus: 'SMART', applied: todayIso(), source: 'Walk-in' };
+  const m = modalBox(c.id ? 'Edit candidate' : 'Add candidate', `<div class="grid2" style="margin-top:10px">${fld('cn', 'Full name *', c.name || '')}${fld('cp', 'Mobile *', c.phone || '', 'type="tel" inputmode="numeric" maxlength="14"')}${fld('ce', 'Email', c.email || '', 'type="email"')}
+    <div><label for="cv">Vacancy</label><select id="cv"><option value="">Not for a listed vacancy</option>${vac.filter((v) => v.status !== 'Closed' || v.id === c.vacancyId).map((v) => `<option value="${esc(v.id)}" ${c.vacancyId === v.id ? 'selected' : ''}>${esc(v.position)} – ${campusName(v.campus)}</option>`).join('')}</select></div>
+    ${fld('cpo', 'Position * (filled from the vacancy)', c.position || '')}<div><label for="cc">Campus</label><select id="cc">${['SMART', 'STAR', 'BOTH'].map((x) => `<option value="${x}" ${c.campus === x ? 'selected' : ''}>${campusName(x)}</option>`).join('')}</select></div>
+    ${fld('cq', 'Qualification', c.qualification || '')}${fld('cx', 'Experience (years)', c.experience ?? '', 'type="number" step="0.5" min="0"')}${fld('ccs', 'Current salary (₹/month)', c.currentSalary || '', 'inputmode="numeric"')}${fld('ces', 'Expected salary (₹/month)', c.expectedSalary || '', 'inputmode="numeric"')}
+    ${fld('cnp', 'Notice period', c.notice || '')}<div><label for="cs">Source</label><select id="cs">${REC_SOURCES.map((x) => `<option ${c.source === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+    ${fld('cr', 'Resume link (Google Drive)', c.resume || '')}${fld('ca', 'Applied on', c.applied || todayIso(), 'type="date"')}${fld('cno', 'Notes', c.notes || '')}</div><button class="btn" id="csave" style="margin-top:12px">Save</button>`, true);
+  $('#cv', m).onchange = () => { const v = vac.find((x) => x.id === $('#cv', m).value); if (v) { $('#cpo', m).value = v.position; $('#cc', m).value = v.campus; } };
+  $('#csave', m).onclick = () => busy($('#csave', m), async () => {
+    const x = { name: $('#cn', m).value.trim(), phone: mobile10($('#cp', m).value), email: $('#ce', m).value.trim(), vacancyId: $('#cv', m).value, position: $('#cpo', m).value.trim(), campus: $('#cc', m).value, qualification: $('#cq', m).value.trim(),
+      experience: $('#cx', m).value, currentSalary: $('#ccs', m).value.trim(), expectedSalary: $('#ces', m).value.trim(), notice: $('#cnp', m).value.trim(), source: $('#cs', m).value, resume: $('#cr', m).value.trim(), applied: $('#ca', m).value, notes: $('#cno', m).value.trim(), updated: serverTimestamp() };
+    if (!x.name || !x.position) return toast('Enter the name and the position.');
+    if (x.phone.length !== 10) return toast('Enter a 10-digit mobile number.');
+    try {
+      if (c.id) await updateDoc(doc(db, 'candidates', c.id), x);
+      else { const no = await canNo(); await setDoc(doc(db, 'candidates', no), { ...x, no, stage: 'Applied', status: 'Active', hr: {}, onboarding: {}, rounds: [], created: serverTimestamp(), history: [historyEntry('Candidate added')] }); }
+      m.remove(); toast('Saved.'); done();
+    } catch (e) { toast(niceError(e)); }
+  });
+}
+function candidateView(c, done) {
+  const idx = REC_STAGES.indexOf(c.stage || 'Applied'), hr = c.hr || {}, ob = c.onboarding || {}, closed = ['Rejected', 'Withdrawn'].includes(c.status);
+  const roundBox = ([name, k], i) => {
+    const reached = idx >= 2 + i, r = (c.rounds || []).filter((x) => x.round === name).slice(-1)[0];
+    return `<div class="kid"><b class="kidh">${esc(name)}</b>${r ? ` <span class="pill ${r.result === 'Pass' ? 'g' : r.result === 'Fail' ? 'r' : 'y'}">${esc(r.score)}/${esc(r.max)} · ${esc(r.pct)}% · ${esc(r.result)}</span><div class="small muted">${esc(dmy(r.date))}${r.panel ? ' · ' + esc(r.panel) : ''}${r.notes ? ' · ' + esc(r.notes) : ''}</div>` : ''}
+      ${name === 'R1 Written test' && c.r1Paper ? `<div class="small">Paper: <b>${esc(c.r1Paper)}</b>${c.r1PaperUrl ? ` · <a href="${esc(c.r1PaperUrl)}" target="_blank" rel="noopener">Open paper</a>` : ''}</div>` : ''}
+      ${reached && !closed && (!r || c.stage === name) ? `<div class="grid2" style="margin-top:6px">${fld('s' + k, 'Marks', '', 'type="number" step="0.5"')}${fld('m' + k, 'Out of', name === 'R1 Written test' ? 40 : 100, 'type="number"')}${fld('p' + k, 'Panel', '')}<div><label>Result</label><select id="x${k}"><option value="">Choose</option><option>Pass</option><option>Hold</option><option>Fail</option></select></div></div>${fld('n' + k, 'Notes', '')}<button class="btn small" data-round="${esc(name)}|${k}" style="margin-top:6px">Save ${esc(name)}</button>` : !reached ? '<div class="small muted">Opens after the earlier step.</div>' : ''}</div>`;
+  };
+  const m = modalBox(`${esc(c.name)} <span class="small muted" style="font-weight:400">${esc(c.no || '')}</span> ${recPill(c)}`, `
+    <div class="small muted" style="margin:4px 0 8px">${esc(c.position || '')} · ${campusName(c.campus)} · ${esc(c.phone || '')}${c.email ? ' · ' + esc(c.email) : ''} · applied ${esc(dmy(c.applied))} · ${esc(c.source || '')}</div>
+    <div class="small">${esc(c.qualification || '')}${c.experience !== undefined && c.experience !== '' ? ` · ${esc(c.experience)} years` : ''}${c.currentSalary ? ` · now ₹${esc(c.currentSalary)}` : ''}${c.expectedSalary ? ` · expects ₹${esc(c.expectedSalary)}` : ''}${c.notice ? ` · notice ${esc(c.notice)}` : ''}${c.resume ? ` · <a href="${esc(c.resume)}" target="_blank" rel="noopener">Resume</a>` : ''}</div>
+    <div class="stepper">${REC_STAGES.map((st, i) => `<span class="${i < idx ? 'done' : i === idx ? 'now' : ''}">${esc(st)}</span>`).join('')}</div>
+    <div class="kid"><b class="kidh">HR screening</b> <span class="small muted">all must pass before Round 1</span>
+      ${HR_CHECKS.map((k) => `<div class="row" style="justify-content:space-between;align-items:center;margin:4px 0"><span class="small">${esc(k)}</span><select data-hr="${esc(k)}" style="width:auto;min-height:34px" ${closed ? 'disabled' : ''}>${['Pending', 'Pass', 'Fail'].map((o) => `<option ${(hr[k] || 'Pending') === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`).join('')}
+      ${idx <= 1 && !closed ? '<button class="btn small" id="clearhr" style="margin-top:6px">Clear HR screening → Round 1</button>' : ''}</div>
+    ${ROUNDS.map(roundBox).join('')}
+    ${idx >= 5 ? `<div class="kid"><b class="kidh">Decision</b>${c.decision ? ` <span class="pill ${c.decision === 'Selected' ? 'g' : 'y'}">${esc(c.decision)}</span>` : ''}
+      ${!closed && idx <= 6 ? `<div class="grid2" style="margin-top:6px"><div><label>Decision</label><select id="dd"><option value="">Choose</option>${['Selected', 'On hold', 'Rejected'].map((o) => `<option ${c.decision === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>${fld('dsal', 'Offered salary (₹/month)', c.offeredSalary || '')}${fld('dj', 'Joining date', c.joiningDate || '', 'type="date"')}${fld('dr', 'Reason (if on hold / rejected)', '')}</div><button class="btn small" id="dsave" style="margin-top:6px">Save decision</button>` : ''}</div>` : ''}
+    ${idx >= 6 ? `<div class="kid"><b class="kidh">Offer &amp; onboarding</b>${c.joiningDate ? ` <span class="small muted">joining ${esc(dmy(c.joiningDate))}</span>` : ''}
+      ${ONBOARD.map((k) => `<label class="row" style="gap:8px;align-items:center;margin:4px 0;font-size:14px"><input type="checkbox" data-ob="${esc(k)}" ${ob[k] ? 'checked' : ''} ${closed ? 'disabled' : ''} style="width:auto;min-height:0">${esc(k)}${ob[k] ? ` <span class="small muted">${esc(dmy(ob[k]))}</span>` : ''}</label>`).join('')}
+      ${c.stage !== 'Joined' && !closed ? `<div class="grid2" style="margin-top:6px">${fld('jid', 'Employee ID (e.g. EGS112)', c.employeeId || '')}${fld('jd', 'Joined on', c.joiningDate || todayIso(), 'type="date"')}</div><button class="btn small" id="joined" style="margin-top:6px">Mark joined → add to the staff list</button>` : c.employeeId ? `<p class="small">Employee ID <b>${esc(c.employeeId)}</b> · joined ${esc(dmy(c.joinedOn))}</p>` : ''}</div>` : ''}
+    <div class="row" style="margin-top:10px;gap:8px">${!closed ? '<button class="btn ghost small" id="cedit">Edit details</button><button class="btn ghost small" id="crej" style="color:#B3261E;border-color:#B3261E">Reject</button><button class="btn ghost small" id="cwd">Withdrawn</button>' + (c.status === 'On hold' ? '<button class="btn ghost small" id="cact">Back to active</button>' : '') : '<button class="btn ghost small" id="cact">Re-open</button>'}</div>
+    <div class="kid"><b class="kidh">History</b>${(c.history || []).slice().reverse().map((h) => `<div class="small">${esc(dmy(h.at))} · ${esc(h.what)}${h.by ? ' · ' + esc(h.by) : ''}</div>`).join('') || '<div class="small muted">–</div>'}</div>`, true);
+  const save = async (ch, what) => { await updateDoc(doc(db, 'candidates', c.id), { ...ch, updated: serverTimestamp(), history: arrayUnion(historyEntry(what)) }); Object.assign(c, ch); m.remove(); toast('Saved.'); done(); };
+  $$('[data-hr]', m).forEach((sel) => (sel.onchange = async () => { try { const hr2 = { ...(c.hr || {}), [sel.dataset.hr]: sel.value }; await updateDoc(doc(db, 'candidates', c.id), { hr: hr2, stage: idx === 0 ? 'HR screening' : c.stage, updated: serverTimestamp() }); c.hr = hr2; if (idx === 0) c.stage = 'HR screening'; toast('Saved.'); } catch (e) { toast(niceError(e)); } }));
+  if ($('#clearhr', m)) $('#clearhr', m).onclick = () => busy($('#clearhr', m), async () => {
+    const hr2 = c.hr || {}; const notPass = HR_CHECKS.filter((k) => hr2[k] !== 'Pass');
+    if (notPass.length && !confirm(`${notPass.length} check(s) are not "Pass" yet. Move to Round 1 anyway?`)) return;
+    try { await save({ stage: 'R1 Written test' }, 'HR screening cleared → Round 1'); } catch (e) { toast(niceError(e)); }
+  });
+  $$('[data-round]', m).forEach((b) => (b.onclick = () => busy(b, async () => {
+    const [name, k] = b.dataset.round.split('|'), sc = Number($('#s' + k, m).value), mx = Number($('#m' + k, m).value), res = $('#x' + k, m).value;
+    if (!mx || $('#s' + k, m).value === '' || !res) return toast('Enter marks, out of, and the result.');
+    const pct = Math.round((sc / mx) * 100), r = { round: name, score: sc, max: mx, pct, result: res, panel: $('#p' + k, m).value.trim(), notes: $('#n' + k, m).value.trim(), date: todayIso(), by: S.profile.name || '' };
+    const i = REC_STAGES.indexOf(name), next = res === 'Pass' ? REC_STAGES[i + 1] : c.stage;
+    const ch = { rounds: [...(c.rounds || []), r], [k + 'Pct']: pct, stage: REC_STAGES.indexOf(next) > idx ? next : c.stage };
+    if (res === 'Fail') { ch.status = 'Rejected'; ch.statusReason = `${name}: ${pct}%`; }
+    try { await save(ch, `${name}: ${sc}/${mx} (${pct}%) – ${res}`); } catch (e) { toast(niceError(e)); }
+  })));
+  if ($('#dsave', m)) $('#dsave', m).onclick = () => busy($('#dsave', m), async () => {
+    const d = $('#dd', m).value; if (!d) return toast('Choose the decision.');
+    const ch = { decision: d, offeredSalary: $('#dsal', m).value.trim(), joiningDate: $('#dj', m).value };
+    if (d === 'Selected') { ch.stage = 'Offer'; ch.status = 'Active'; } else if (d === 'On hold') { ch.status = 'On hold'; ch.statusReason = $('#dr', m).value.trim(); } else { ch.status = 'Rejected'; ch.statusReason = $('#dr', m).value.trim(); }
+    try { await save(ch, `Decision: ${d}${ch.statusReason ? ' – ' + ch.statusReason : ''}`); } catch (e) { toast(niceError(e)); }
+  });
+  $$('[data-ob]', m).forEach((cb) => (cb.onchange = async () => { const ob2 = { ...(c.onboarding || {}), [cb.dataset.ob]: cb.checked ? todayIso() : '' }; try { await updateDoc(doc(db, 'candidates', c.id), { onboarding: ob2, stage: c.stage === 'Offer' ? 'Onboarding' : c.stage, updated: serverTimestamp() }); c.onboarding = ob2; toast('Saved.'); } catch (e) { toast(niceError(e)); } }));
+  if ($('#joined', m)) $('#joined', m).onclick = () => busy($('#joined', m), async () => {
+    const eid = $('#jid', m).value.trim(), jd = $('#jd', m).value;
+    if (!eid) return toast('Enter the Employee ID.');
+    try {
+      await setDoc(doc(db, 'staff', eid.replace(/[^\w-]/g, '_')), { empId: eid, name: c.name, designation: c.position, campus: c.campus, mobile: c.phone, email: c.email || '', doj: jd, qualification: c.qualification || '', empType: 'Probation', active: true, access: 'none', appMaster: true, source: 'Recruitment ' + c.no, updated: serverTimestamp() }, { merge: true });
+      await save({ stage: 'Joined', employeeId: eid, joinedOn: jd, status: 'Joined', onboarding: { ...(c.onboarding || {}), 'Added to the staff list (Employee ID)': todayIso() } }, `Joined – Employee ID ${eid}`);
+      toast(`${c.name} added to Staff & logins. Give them access there to email their login.`);
+    } catch (e) { toast(niceError(e)); }
+  });
+  if ($('#cedit', m)) $('#cedit', m).onclick = () => { m.remove(); getDocs(collection(db, 'vacancies')).then((x) => candidateForm(c, x.docs.map((d) => ({ id: d.id, ...d.data() })), done)); };
+  if ($('#crej', m)) $('#crej', m).onclick = async () => { const why = prompt('Reason for rejecting:'); if (why === null) return; try { await save({ status: 'Rejected', statusReason: why }, 'Rejected – ' + why); } catch (e) { toast(niceError(e)); } };
+  if ($('#cwd', m)) $('#cwd', m).onclick = async () => { const why = prompt('Reason (candidate withdrew):'); if (why === null) return; try { await save({ status: 'Withdrawn', statusReason: why }, 'Withdrawn – ' + why); } catch (e) { toast(niceError(e)); } };
+  if ($('#cact', m)) $('#cact', m).onclick = async () => { try { await save({ status: 'Active', statusReason: '' }, 'Back to active'); } catch (e) { toast(niceError(e)); } };
 }
 
 // Every payment on a child's record, oldest first: { kind, rec }
