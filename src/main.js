@@ -995,7 +995,7 @@ function paneSettings() {
     <div class="card" data-fold><h2>Names &amp; Terms</h2><p class="muted small" style="margin:0">Change a name here and it changes everywhere in the app.</p>
     <div class="scroll"><table><tr><th>Used for</th><th>Name shown</th></tr>${Object.keys(DEFAULT_NAMES).map((k) => `<tr><td class="muted">${esc(NAME_LABELS[k])}</td><td><input data-n="${k}" value="${esc(N(k))}"></td></tr>`).join('')}</table></div>
     <button class="btn" id="sn" style="margin-top:12px">Save names</button></div>
-    <div class="card" data-fold><h2>Bring in old admissions data <span class="fsum">from the old Apps Script sheet</span></h2><p class="muted small" style="margin:0">Choose the file <b>EGS old admissions (for the app).json</b> or <b>EGS old recruitment and question bank (for the app).json</b>. Leads, enquiries, every call and the old WhatsApp messages come in as one record per family (by mobile). Importing again updates the same families – nothing is doubled.</p>
+    <div class="card" data-fold><h2>Bring in old admissions data <span class="fsum">from the old Apps Script sheet</span></h2><p class="muted small" style="margin:0">Choose the file <b>EGS old admissions (for the app).json</b>, <b>EGS old recruitment and question bank (for the app).json</b> or <b>EGS walk-in register … (for the app).json</b>. Leads, enquiries, every call and the old WhatsApp messages come in as one record per family (by mobile). Importing again updates the same families – nothing is doubled.</p>
     <input type="file" id="oldf" accept=".json" style="margin-top:10px"><div id="oldout"></div></div>
     <div class="card" data-fold><h2>Apps Script address (documents and payments)</h2><p class="muted small" style="margin:0">Paste the web app address of the Apps Script (it ends with <b>/exec</b>). Parents' documents are saved in your Google Drive folder "EGS Admission Documents", and online payments are checked through it.</p>
     <label for="uu">Upload address</label><input id="uu" value="${esc(S.app.uploadUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec">
@@ -1037,6 +1037,32 @@ function paneSettings() {
               }
             }
             $('#oldprog').innerHTML = '<b>Done.</b> Open Recruitment → Vacancies & candidates.';
+          } catch (e) { $('#oldprog').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
+        });
+        return;
+      }
+      if (data.kind === 'egs-walkin-register' && Array.isArray(data.families)) {
+        const fams = data.families;
+        $('#oldout').innerHTML = `<div class="note" style="margin-top:10px"><b>${fams.length} walk-in families</b> from the register. New ones are added to Leads & calls as <b>Enquiry</b>; families already in the app keep their calls and get the register details added.<div style="margin-top:8px"><button class="btn small" id="oldgo">Import now</button></div><div id="oldprog" class="small muted"></div></div>`;
+        $('#oldgo').onclick = () => busy($('#oldgo'), async () => {
+          let added = 0, joined = 0;
+          try {
+            for (const f of fams) {
+              const ref = doc(db, 'leads', f.mobile), cur = await getDoc(ref);
+              const onlyEleven = f.children.length && f.children.every((k) => k.grade === 'Grade 11');
+              if (cur.exists()) {
+                const c = cur.data(), have = new Set((c.children || []).map((k) => `${k.name}|${k.grade}`));
+                await updateDoc(ref, { children: [...(c.children || []), ...f.children.filter((k) => !have.has(`${k.name}|${k.grade}`))], remarks: [c.remarks, f.remarks].filter(Boolean).join(' | '),
+                  walkIn: f.leadDate.slice(0, 10), parentName: c.parentName || f.parentName, area: c.area || f.area,
+                  ...(['New', 'Not answered', 'Call back', 'Form sent', ''].includes(c.stage || '') && !onlyEleven ? { stage: 'Enquiry', nextCall: todayIso() } : {}), updated: serverTimestamp() });
+                joined++;
+              } else {
+                await setDoc(ref, { ...f, leadNo: await nextNo('lead'), stage: onlyEleven ? 'Lost' : 'Enquiry', reason: onlyEleven ? 'Class not offered (Grade 11)' : '', callsMade: 0, calls: [], nextCall: todayIso(), walkIn: f.leadDate.slice(0, 10), importedAt: serverTimestamp(), updated: serverTimestamp() });
+                added++;
+              }
+              $('#oldprog').textContent = `${added + joined} of ${fams.length} saved…`;
+            }
+            $('#oldprog').innerHTML = `<b>Done.</b> ${added} new, ${joined} already in the app (details added). Next: <b>Leads & calls</b> → stage <b>Enquiry</b> → <b>Give app login to all shown</b>, so each family gets the login link on WhatsApp and can start the application.`;
           } catch (e) { $('#oldprog').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
         });
         return;
@@ -1356,7 +1382,7 @@ async function giveAppLogin(l, out) {
   const e = l.enquiry || {};
   const existing = (await getDocs(query(collection(db, 'students'), where('familyId', '==', m)))).docs.map((d) => (d.data().name || '').toLowerCase());
   let kids = (l.children || []).filter((k) => k.name && k.name !== '?');
-  if (!kids.length) kids = [{ name: `Child of ${l.parentName || 'parent'}`, grade: (l.children || [])[0]?.grade || '' }];
+  if (!kids.length) { const gs = [...new Set((l.children || []).map((k) => k.grade).filter((g) => GRADES.includes(g)))]; kids = (gs.length ? gs : ['']).map((g, i) => ({ name: gs.length > 1 ? `Child ${i + 1} of ${l.parentName || 'parent'}` : `Child of ${l.parentName || 'parent'}`, grade: g })); }
   const seen = new Set();
   kids = kids.filter((k) => { const n = k.name.trim().toLowerCase(); if (seen.has(n)) return false; seen.add(n); return true; });
   const b = writeBatch(db);
@@ -2801,7 +2827,7 @@ async function canNo() {
 }
 // The school's vacancy list for 2027–28 (VP, 18 Dec 2026). Hindi and Biology are priorities.
 const VACANCY_LIST = [
-  ...['English', 'Mathematics', 'Physics', 'Chemistry', 'Biology', 'Computer Science', 'Hindi', 'Tamil', 'Arabic', 'History', 'Geography', 'Economics', 'Commerce / Accountancy', 'Business Studies', 'Physical Education'].map((x) => ['PGT', x, 'SMART', x === 'Hindi' || x === 'Biology' ? 2 : 1]),
+  ...['English', 'Biology', 'Hindi', 'Social Science', 'Physical Education'].map((x) => ['TGT', x, 'SMART', 1, x === 'Physical Education' ? 'Male candidate' : x === 'Hindi' || x === 'Biology' ? 'Priority' : '']),
   ...['English', 'Mathematics', 'EVS / Science', 'Social Studies', 'Hindi', 'Tamil', 'Arabic', 'Computer Science', 'Art & Craft', 'Music', 'Physical Education'].map((x) => ['PRT', x, 'BOTH', x === 'Hindi' ? 2 : 1]),
   ['Lab Assistant', 'Science labs', 'SMART', 1], ['Librarian', 'Library', 'BOTH', 1], ['Senior HR', 'Human resources', 'BOTH', 1],
   ['Head of Marketing', 'Marketing, admissions and media', 'BOTH', 1], ['Media Executive', 'Photos, video, social media', 'BOTH', 1],
@@ -2856,10 +2882,10 @@ async function paneRecruit() {
     const have = new Set(vac.map((v) => `${v.position}|${v.subject || ''}`.toLowerCase()));
     const todo = VACANCY_LIST.filter(([pos, sub]) => !have.has(`${pos}|${sub}`.toLowerCase()));
     if (!todo.length) return toast('These vacancies are already in the list.');
-    if (!confirm(`Add ${todo.length} vacancies (PGT and PRT for every subject, Lab Assistant, Librarian, Senior HR, Head of Marketing, Media Executive, Admission Counsellor, Drivers, Attenders)? You can edit or close any of them afterwards.`)) return;
+    if (!confirm(`Add ${todo.length} vacancies (TGT English, Biology, Hindi, Social Science and PE; PRT for every subject; Lab Assistant, Librarian, Senior HR, Head of Marketing, Media Executive, Admission Counsellor, Drivers, Attenders)? You can edit or close any of them afterwards.`)) return;
     try {
       const b = writeBatch(db);
-      todo.forEach(([position, subject, campus, openings]) => b.set(doc(collection(db, 'vacancies')), { position, subject, campus, openings, status: 'Open', notes: '', created: serverTimestamp(), updated: serverTimestamp() }));
+      todo.forEach(([position, subject, campus, openings, notes]) => b.set(doc(collection(db, 'vacancies')), { position, subject, campus, openings, status: 'Open', notes: notes || '', created: serverTimestamp(), updated: serverTimestamp() }));
       await b.commit(); toast(`${todo.length} vacancies added.`); paneRecruit();
     } catch (e) { toast(niceError(e)); }
   });
