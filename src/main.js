@@ -3589,3 +3589,42 @@ window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); wind
 window.addEventListener('appinstalled', () => { window.__inst = null; $$('#inst').forEach((b) => b.remove()); toast('Installed. Open "Elite Global" from your home screen.'); });
 try { fcmSupported().then((ok) => ok && onMessage(getMessaging(fb), (m) => { const d = m.data || {}; toast(`${d.title || 'Elite Global School'}: ${d.body || ''}`); })).catch(() => {}); } catch (e) {}
 window.addEventListener('offline', () => toast('You are offline. Changes need the internet.'));
+
+// ---------- Long dropdowns: a "Type to find…" box above any list with 15 or more choices ----------
+const SS_MIN = 15;
+function ssEnhance(sel) {
+  if (sel.dataset.nosearch != null || sel.multiple) return;
+  const n = sel.options.length;
+  let box = sel.__ss;
+  if (box) { box.inp.style.display = n < SS_MIN ? 'none' : ''; return; }
+  if (n < SS_MIN) return;
+  const wrap = document.createElement('div'); wrap.className = 'ssw';
+  const inp = document.createElement('input'); inp.type = 'search'; inp.className = 'ssq'; inp.placeholder = 'Type to find…'; inp.autocomplete = 'off'; inp.setAttribute('aria-label', 'Search the list');
+  const list = document.createElement('div'); list.className = 'ssl'; list.setAttribute('role', 'listbox');
+  if (sel.style.width === 'auto' || getComputedStyle(sel.parentNode).display.includes('flex')) wrap.classList.add('ssin');
+  sel.parentNode.insertBefore(wrap, sel); wrap.append(inp, list, sel);
+  sel.__ss = { wrap, inp };
+  let hits = [], cur = 0;
+  const pick = (o) => { sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); sel.dispatchEvent(new Event('input', { bubbles: true })); inp.value = ''; list.style.display = 'none'; inp.blur(); };
+  const draw = () => {
+    const words = inp.value.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) { list.style.display = 'none'; return; }
+    hits = [...sel.options].filter((o) => !o.disabled && words.every((w) => (o.text + ' ' + (o.parentNode.label || '')).toLowerCase().includes(w))).slice(0, 60);
+    cur = 0;
+    list.innerHTML = hits.length ? hits.map((o, i) => `<div class="ssi${i === 0 ? ' on' : ''}" data-i="${i}">${esc(o.text)}${o.parentNode.label ? ` <span class="muted small">${esc(o.parentNode.label)}</span>` : ''}</div>`).join('') : '<div class="ssi muted">Nothing matches</div>';
+    list.style.display = 'block';
+  };
+  inp.addEventListener('input', draw);
+  inp.addEventListener('focus', draw);
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!hits.length) return; cur = (cur + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length; list.querySelectorAll('.ssi').forEach((d, i) => d.classList.toggle('on', i === cur)); list.children[cur]?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (hits[cur]) pick(hits[cur]); }
+    else if (e.key === 'Escape') { inp.value = ''; list.style.display = 'none'; }
+  });
+  list.addEventListener('mousedown', (e) => { const d = e.target.closest('[data-i]'); if (d) { e.preventDefault(); pick(hits[Number(d.dataset.i)]); } });
+  inp.addEventListener('blur', () => setTimeout(() => (list.style.display = 'none'), 150));
+}
+let ssQueued = false;
+function ssScan() { ssQueued = false; document.querySelectorAll('select').forEach(ssEnhance); }
+new MutationObserver(() => { if (!ssQueued) { ssQueued = true; requestAnimationFrame(ssScan); } }).observe(document.body, { childList: true, subtree: true });
+ssScan();

@@ -319,3 +319,12 @@ body[data-view=staff] .top>.in{max-width:1440px}
 .stagebar{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}.stagebar span{font-size:12px;background:#F4F6FB;border:1px solid var(--line);border-radius:999px;padding:4px 10px}
 .stepper{display:flex;flex-wrap:wrap;gap:4px;margin:12px 0}.stepper span{font-size:11.5px;padding:4px 8px;border-radius:6px;background:#F1F3F8;color:#8A93AD}
 .stepper span.done{background:#E7F5EC;color:#1E7B45}.stepper span.now{background:#24336A;color:#fff;font-weight:700}
+
+/* Long dropdowns: type-to-find box */
+.ssw{position:relative}
+.ssw.ssin{display:inline-block;vertical-align:bottom;min-width:220px}
+.ssw .ssq{margin:0 0 4px}
+.ssw .ssq{width:100%;padding:6px 10px;font-size:14px;border:1px dashed #b9c1d6;border-radius:10px;background:#fafbff}
+.ssw .ssl{display:none;position:absolute;left:0;right:0;top:100%;z-index:50;max-height:260px;overflow:auto;background:#fff;border:1px solid #d6dbea;border-radius:10px;box-shadow:0 8px 24px rgba(20,30,70,.15);margin-top:2px}
+.ssw .ssi{padding:8px 12px;cursor:pointer;font-size:14px}
+.ssw .ssi.on,.ssw .ssi:hover{background:#eef1fb}
