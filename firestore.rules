@@ -153,6 +153,8 @@ service cloud.firestore {
     match /candidates/{id} { allow read, write: if isAdmin() || hasRole('hr'); }
     match /questions/{id} { allow read, write: if isAdmin() || hasRole('hr'); }
     match /papers/{id} { allow read, write: if isAdmin() || hasRole('hr'); }
+    // VP family profile – Director/admin only (never visible to parents or other staff)
+    match /profiles/{sid} { allow read, write: if isAdmin(); }
 
     // Leads & calls (Meta ads, register, phone calls) – includes the old admissions sheet
     match /leads/{id} {

@@ -610,6 +610,7 @@ async function studentDetail(s) {
   const fam = s.familyId ? (await getDoc(doc(db, 'families', s.familyId))).data() || {} : {};
   let sibs = [];
   try { sibs = (await getDocs(query(collection(db, 'students'), where('familyId', '==', s.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => x.id !== s.id); } catch (e) { /* ignore */ }
+  if (S.profile.role === 'admin') { try { const pr = await getDoc(doc(db, 'profiles', s.id)); s.scorecard = pr.exists() ? pr.data() : null; } catch (e) { s.scorecard = null; } }
   const hist = (s.history || []).slice().reverse().map((h) => `<tr><td>${esc(fmtDate(h.at))}</td><td>${esc(h.what)}</td><td class="muted">${esc(h.by || '')}</td></tr>`).join('');
   const st = s.status || 'Enquiry';
   pane.innerHTML = `<div><button class="btn ghost small" id="back">← All students</button></div>
@@ -625,6 +626,7 @@ async function studentDetail(s) {
   <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button></div><div id="invout"></div></div>
   ${officeSteps(s)}
   ${adminAppCard(s)}
+  ${scorecardCard(s)}
   <div class="card" data-fold><h2>History <span class="fsum">${(s.history || []).length} entries</span></h2><div class="scroll"><table><tr><th>Date</th><th>What happened</th><th>By</th></tr>${hist || '<tr><td colspan="3" class="muted">No history yet.</td></tr>'}</table></div></div>`;
   $('#back').onclick = () => paneStudents();
   foldCards(pane);
@@ -636,6 +638,7 @@ async function studentDetail(s) {
     });
   }
   bindAdminApp(s);
+  bindScorecard(s);
   $('#inv').onclick = () => busy($('#inv'), () => makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: fam.parentMobile || s.parentMobile, familyId: s.familyId }, $('#invout'), [s.name, ...sibs.map((x) => x.name)].join(' & ')));
   const reload = async () => { const fresh = await getDoc(doc(db, 'students', s.id)); studentDetail({ id: s.id, ...fresh.data() }); };
   bindOfficeSteps(s, reload);
@@ -3491,6 +3494,55 @@ function viewAppPreview(k, app, opts = {}) {
 function printApplication(s) { downloadApplication(s, s.application); }
 
 // ---------- office: application + ₹500 on a student ----------
+// ---------- VP family profile (scorecard): 8 items, each 1–5. A planning aid only – never an admission test (RTE). ----------
+const SC_ITEMS = [
+  { k: 'distance', l: 'Distance from home to the campus', opts: ['More than 12 km', '8–12 km', '5–8 km', '2–5 km', 'Within 2 km'] },
+  { k: 'written', l: 'Written activity (child)', opts: ['Needs a lot of support', 'Needs support', 'On track', 'Good', 'Very good'] },
+  { k: 'parent', l: 'Parent interaction (Vice Principal)', opts: ['Not aligned', 'Some concerns', 'Fine', 'Good', 'Very good'] },
+  { k: 'child', l: 'Child interaction (Principal)', opts: ['Needs a lot of support', 'Needs support', 'On track', 'Good', 'Very good'] },
+  { k: 'age', l: 'Age fits the class', auto: true, opts: ['Far outside', 'Outside', 'Borderline', 'Nearly', 'Fits'] },
+  { k: 'docs', l: 'Documents complete', auto: true, opts: ['None', 'Few', 'Half', 'Most', 'All'] },
+  { k: 'income', l: 'Fee comfort (Vice Principal)', opts: ['Will struggle', 'May need a plan', 'Comfortable with a plan', 'Comfortable', 'Very comfortable'] },
+  { k: 'engage', l: 'Parent engagement (Vice Principal)', opts: ['Very low', 'Low', 'Fair', 'Good', 'Very good'] },
+];
+// expected age (completed years on 31 May of the year the class starts)
+const SC_AGE = { 'Pre-KG': 2.5, LKG: 3.5, UKG: 4.5 };
+function scAgeScore(s) {
+  const dob = s.dob || s.application?.dob; if (!dob) return 0;
+  const g = String(s.application?.grade || s.grade || '');
+  let want = SC_AGE[g]; if (want == null) { const n = parseInt(g.replace(/\D/g, ''), 10); if (!n) return 0; want = n + 5; }
+  const ref = new Date('2027-05-31'), d = new Date(dob); if (isNaN(d)) return 0;
+  const age = (ref - d) / (365.25 * 864e5), off = Math.abs(age - (want + 0.5));
+  return off <= 0.6 ? 5 : off <= 1 ? 4 : off <= 1.5 ? 3 : off <= 2.5 ? 2 : 1;
+}
+function scDocsScore(s) {
+  const d = s.application?.docs; if (!d) return 1;
+  const req = DOC_LIST.filter((x) => x.req && !x.fx), got = req.filter((x) => d[x.k]).length;
+  return Math.max(1, Math.round((got / (req.length || 1)) * 4) + 1);
+}
+function scAuto(s) { return { age: scAgeScore(s), docs: scDocsScore(s) }; }
+function scTotal(m) { return SC_ITEMS.reduce((a, it) => a + (Number(m[it.k]) || 0), 0); }
+function scBand(t, n) { if (n < SC_ITEMS.length) return 'Not finished'; return t >= 32 ? 'Strong fit' : t >= 24 ? 'Good fit' : t >= 16 ? 'Needs support' : 'Talk again'; }
+function scorecardCard(s) {
+  if (!['admin'].includes(S.profile.role)) return '';
+  const sc = s.scorecard || {}, m = { ...scAuto(s), ...(sc.m || {}) };
+  const done = SC_ITEMS.filter((it) => Number(m[it.k])).length, t = scTotal(m);
+  const rows = SC_ITEMS.map((it) => `<tr><td>${esc(it.l)}${it.auto ? ' <span class="small muted">(filled by the app – change if wrong)</span>' : ''}</td><td><select data-sc="${it.k}" style="width:auto"><option value="">–</option>${it.opts.map((o, i) => `<option value="${i + 1}" ${Number(m[it.k]) === i + 1 ? 'selected' : ''}>${i + 1} · ${esc(o)}</option>`).join('')}</select></td></tr>`).join('');
+  return `<div class="card" data-fold><h2>Family profile (Vice Principal) <span class="fsum">${done ? `${t} / 40 · ${scBand(t, done)}` : 'Not filled'}</span></h2>
+  <p class="small muted" style="margin-top:0">For planning support and seats only. It is <b>not</b> an entrance test and does not decide admission. Only the Director/admin sees it.</p>
+  <div class="scroll"><table>${rows}<tr><td><b>Total</b></td><td><b id="sctot">${t} / 40</b> <span id="scband" class="pill">${scBand(t, done)}</span></td></tr></table></div>
+  <label for="scn">Notes</label><textarea id="scn" rows="2">${esc(sc.note || '')}</textarea>
+  <div class="row" style="margin-top:8px"><button class="btn small" id="scsave">Save profile</button>${sc.at ? `<span class="small muted">Saved ${esc(fmtDate(sc.at))} by ${esc(sc.by || '')}</span>` : ''}</div></div>`;
+}
+function bindScorecard(s) {
+  if (!$('#scsave')) return;
+  const read = () => { const m = {}; $$('[data-sc]').forEach((x) => { if (x.value) m[x.dataset.sc] = Number(x.value); }); return m; };
+  $$('[data-sc]').forEach((x) => (x.onchange = () => { const m = read(), n = Object.keys(m).length, t = scTotal(m); $('#sctot').textContent = `${t} / 40`; $('#scband').textContent = scBand(t, n); }));
+  $('#scsave').onclick = () => busy($('#scsave'), async () => {
+    const m = read(), t = scTotal(m), sc = { m, total: t, filled: Object.keys(m).length, band: scBand(t, Object.keys(m).length), note: $('#scn').value.trim(), at: new Date().toISOString(), by: S.profile.name || S.profile.mobile };
+    try { await setDoc(doc(db, 'profiles', s.id), { ...sc, studentId: s.id, name: s.name || '', grade: s.grade || '', campus: s.campus || '' }); s.scorecard = sc; toast('Profile saved.'); $('#scsave').closest('.card').querySelector('.fsum').textContent = `${t} / 40 · ${sc.band}`; } catch (e) { toast(niceError(e)); }
+  });
+}
 function adminAppCard(s) {
   const a = s.application;
   const fee = s.appFee;
