@@ -6,10 +6,24 @@ import {
   signOut, setPersistence, browserLocalPersistence, browserSessionPersistence
 } from 'firebase/auth';
 import {
-  getFirestore, doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where, orderBy,
-  writeBatch, runTransaction, serverTimestamp, arrayUnion, limit,
-  deleteDoc,
+  getFirestore, doc, getDoc, getDocs, setDoc as fsSetDoc, updateDoc as fsUpdateDoc, collection, query, where, orderBy,
+  writeBatch as fsWriteBatch, runTransaction as fsRunTransaction, serverTimestamp, arrayUnion, limit,
+  deleteDoc as fsDeleteDoc,
 } from 'firebase/firestore';
+// Free plan: 50,000 database reads a day. Big lists (leads, students, enquiries, receipts…) are read once and kept for
+// 10 minutes while moving between pages; any save clears the copy, and ↻ always fetches fresh.
+const LCACHE = new Map();
+const cacheClear = () => LCACHE.clear();
+async function cachedList(key, fn, ttl = 10 * 60e3) {
+  const c = LCACHE.get(key);
+  if (c && Date.now() - c.at < ttl) return c.data.map((x) => ({ ...x }));
+  const data = await fn(); LCACHE.set(key, { at: Date.now(), data }); return data.map((x) => ({ ...x }));
+}
+const setDoc = (...a) => { cacheClear(); return fsSetDoc(...a); };
+const updateDoc = (...a) => { cacheClear(); return fsUpdateDoc(...a); };
+const deleteDoc = (...a) => { cacheClear(); return fsDeleteDoc(...a); };
+const runTransaction = (...a) => { cacheClear(); return fsRunTransaction(...a); };
+const writeBatch = (...a) => { cacheClear(); const b = fsWriteBatch(...a), commit = b.commit.bind(b); b.commit = () => { cacheClear(); return commit(); }; return b; };
 import { firebaseConfig } from './config.js';
 import { getMessaging, getToken, isSupported as fcmSupported, onMessage } from 'firebase/messaging';
 import qrcode from 'qrcode-generator';
@@ -502,7 +516,7 @@ function statusGroup(st) {
 async function loadStudents() {
   const c = myCampus();
   const q = c === 'BOTH' ? query(collection(db, 'students'), limit(5000)) : query(collection(db, 'students'), where('campus', '==', c), limit(5000));
-  return (await getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() }));
+  return cachedList('students-' + c, async () => (await getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() })));
 }
 function downloadCsv(name, rows) {
   const csv = rows.map((r) => r.map((v) => { v = String(v ?? ''); return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }).join(',')).join('\r\n');
@@ -1342,7 +1356,7 @@ const STAGES = ['New', 'Not answered', 'Call back', 'Form sent', 'Enquiry', 'Vis
 const STAGE_PILL = { New: '', 'Not answered': 'y', 'Call back': 'y', 'Form sent': 'g', Enquiry: 'g', Visited: 'g', Applied: 'g', Lost: 'r', Junk: 'r' };
 const todayIso = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 const shortDay = (iso) => dmy(iso);
-async function loadLeads() { return (await getDocs(query(collection(db, 'leads'), limit(10000)))).docs.map((d) => ({ id: d.id, ...d.data() })); }
+async function loadLeads() { return cachedList('leads', async () => (await getDocs(query(collection(db, 'leads'), limit(10000)))).docs.map((d) => ({ id: d.id, ...d.data() }))); }
 async function paneLeads() {
   const pane = $('#pane');
   pane.innerHTML = '<div class="card muted">Loading…</div>';
@@ -1549,7 +1563,7 @@ async function paneDashboard() {
   pane.innerHTML = '<div class="card muted">Loading…</div>';
   let leads = [], studs = [], enqs = [];
   try { [leads, studs] = await Promise.all([loadLeads(), loadStudents()]); } catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
-  try { enqs = (await getDocs(query(collection(db, 'enquiries'), limit(5000)))).docs.map((d) => d.data()); } catch (e) { /* office may not read */ }
+  try { enqs = await cachedList('enquiries', async () => (await getDocs(query(collection(db, 'enquiries'), limit(5000)))).docs.map((d) => d.data())); } catch (e) { /* office may not read */ }
   const camp = myCampus();
   if (camp !== 'BOTH') leads = leads.filter((l) => !l.campus || l.campus === camp);
   const tsIso = (t) => (t?.seconds ? new Date(t.seconds * 1000).toISOString().slice(0, 10) : typeof t === 'string' ? t.slice(0, 10) : '');
@@ -3068,7 +3082,7 @@ async function panePayments() {
   pane.innerHTML = '<div class="card muted">Loading…</div>';
   let rcs = [], studs = [];
   try {
-    [rcs, studs] = await Promise.all([getDocs(query(collection(db, 'receipts'), limit(10000))).then((x) => x.docs.map((d) => ({ _id: d.id, ...d.data() }))), loadStudents()]);
+    [rcs, studs] = await Promise.all([cachedList('receipts', async () => (await getDocs(query(collection(db, 'receipts'), limit(10000)))).docs.map((d) => ({ _id: d.id, ...d.data() }))), loadStudents()]);
   } catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
   const camp = myCampus();
   if (camp !== 'BOTH') rcs = rcs.filter((r) => r.campus === camp);
