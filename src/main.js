@@ -3630,3 +3630,26 @@ let ssQueued = false;
 function ssScan() { ssQueued = false; document.querySelectorAll('select').forEach(ssEnhance); }
 new MutationObserver(() => { if (!ssQueued) { ssQueued = true; requestAnimationFrame(ssScan); } }).observe(document.body, { childList: true, subtree: true });
 ssScan();
+
+// ---------- New version check: when the app comes back to the screen (and every 15 min), compare with the server ----------
+(() => {
+  const mine = (document.querySelector('script[src*="app.js"]')?.getAttribute('src') || '').split('v=')[1] || '';
+  if (!mine) return;
+  let shown = false, last = 0;
+  const check = async () => {
+    if (shown || Date.now() - last < 60000) return; last = Date.now();
+    try {
+      const html = await (await fetch('index.html?chk=' + Date.now(), { cache: 'no-store' })).text();
+      const now = (/app\.js\?v=(\d+)/.exec(html) || [])[1];
+      if (!now || now === mine) return;
+      shown = true;
+      const bar = document.createElement('div'); bar.className = 'newver';
+      bar.innerHTML = '<span>A newer version of the app is ready.</span><button class="btn small" id="nvgo">Refresh now</button>';
+      document.body.appendChild(bar);
+      bar.querySelector('#nvgo').onclick = () => location.reload();
+    } catch (e) { /* offline – try later */ }
+  };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+  window.addEventListener('focus', check);
+  setInterval(check, 15 * 60000);
+})();
