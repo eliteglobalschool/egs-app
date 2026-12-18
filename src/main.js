@@ -985,7 +985,11 @@ function paneSettings() {
   const pane = $('#pane');
   const a = S.admission;
   const sample = (c) => `${a[c].prefix}${a.year}${'1'.padStart(Number(a[c].digits) || 4, '0')}`;
-  pane.innerHTML = `<div class="card" data-fold><h2>Admission number format</h2>
+  pane.innerHTML = `<div class="card" data-fold="open"><h2>WhatsApp check</h2>
+    <p class="muted small" style="margin:0 0 8px">Sends the enquiry-form WhatsApp to <b>your own</b> mobile through Gallabox and shows exactly what Gallabox answered. Use it whenever parents say they did not get a message.</p>
+    <div class="row" style="gap:8px"><input id="wtm" placeholder="Your mobile (10 digits)" value="${esc(S.profile.mobile || '')}" style="width:200px"><button class="btn small" id="wtgo">Send a test to me</button></div>
+    <div id="wtout" class="small" style="margin-top:8px"></div></div>
+  <div class="card" data-fold><h2>Admission number format</h2>
     <p class="muted small" style="margin:0">New numbers only. Old students keep their numbers. A number is never reused.</p>
     <div class="grid2"><div><label>Year in the number</label><input id="ay" value="${esc(a.year)}" maxlength="4"></div><div></div>
     <div><label>Smart Campus short form</label><input id="sp" value="${esc(a.SMART.prefix)}"></div><div><label>Smart Campus digits</label><input id="sd" type="number" min="3" max="6" value="${esc(a.SMART.digits)}"></div>
@@ -1018,6 +1022,17 @@ function paneSettings() {
     <button class="btn" id="ssl" style="margin-top:12px">Save slots</button></div>
     <div class="card" data-fold><h2>Daily backup</h2><p class="muted small" style="margin:0">A copy of everything is saved in your Google Drive (folder "EGS Backups") every day by 4 pm. To switch it on, create a code, then follow the steps on the "EGS app code" page.</p>
     <button class="btn ghost" id="bk" style="margin-top:12px">Create backup code</button><div id="bkout"></div></div>`;
+  $('#wtgo').onclick = () => busy($('#wtgo'), async () => {
+    $('#wtout').innerHTML = 'Asking Gallabox…';
+    try {
+      const r = await callScript({ action: 'waTest', mobile: mobile10($('#wtm').value) });
+      const plain = r.error ? r.error : r.gbOk ? `Gallabox <b>accepted</b> the message (code ${r.code}). If it does not arrive on your phone within a minute, the problem is inside Gallabox/Meta (account, 2FA, credits or the template) – open Gallabox → the conversation with your number to see why.`
+        : `Gallabox <b>refused</b> the message (code ${r.code}).`;
+      $('#wtout').innerHTML = `<div class="note">${plain}<br><span class="muted">Template: ${esc(r.template || '')} · Automatic WhatsApp: ${r.auto ? 'on' : 'OFF'} · Keys present: ${Object.entries(r.props || {}).map(([k, v]) => `${k.replace('GALLABOX_', '')} ${v ? '✓' : '✗'}`).join(', ')}</span>
+        ${r.body ? `<pre style="white-space:pre-wrap;font-size:11px;background:#F6F7FB;padding:8px;border-radius:8px;margin-top:6px">${esc(r.body)}</pre>` : ''}
+        ${(r.log || []).length ? `<details style="margin-top:6px"><summary>Last WhatsApp sends</summary><table style="font-size:11px">${r.log.map((x) => `<tr><td class="nowrap">${esc(dmyTime(x.at))}</td><td>…${esc(x.to)}</td><td>${esc(x.t)}</td><td>${x.ok ? '✓' : '✗'} ${esc(x.code)}</td><td>${esc(x.body)}</td></tr>`).join('')}</table></details>` : ''}</div>`;
+    } catch (e) { $('#wtout').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
+  });
   foldCards(pane);
   $('#oldf').onchange = async () => {
     const f = $('#oldf').files[0]; if (!f) return;
@@ -1503,7 +1518,13 @@ function leadDetail(l, back) {
     if (kids.length) ch.children = kids;
     try {
       await updateDoc(doc(db, 'leads', l.id), ch); Object.assign(l, ch, { calls: [...(l.calls || []), call] });
-      if (o[1] === 'Form sent') { notifyWA('form', { mobile: l.mobile, name: l.parentName || 'Parent' }); toast('Call saved. The enquiry form link is being sent on WhatsApp.'); }
+      if (o[1] === 'Form sent') {
+        toast('Call saved. Sending the enquiry form link on WhatsApp…');
+        callScript({ action: 'wa', event: 'form', mobile: l.mobile, name: l.parentName || 'Parent' }).then((r) => {
+          if (r.sent) toast('Enquiry form link sent on WhatsApp (Gallabox accepted it).');
+          else waFailBox(l, r.reason);
+        }).catch((e) => waFailBox(l, e.message));
+      }
       else toast('Call saved.');
       leadDetail(l, back);
     } catch (e) { toast(niceError(e)); }
@@ -1725,7 +1746,7 @@ async function sendFormLink(l, quiet) {
   if (!l || mobile10(l.mobile).length !== 10) { if (!quiet) toast('No valid mobile number.'); return false; }
   try {
     const r = await callScript({ action: 'wa', event: 'form', mobile: mobile10(l.mobile), name: l.parentName || 'Parent' });
-    if (!r.sent) { if (!quiet) toast(r.reason === 'already sent' ? 'The form link was already sent to this number in the last 6 hours.' : r.reason === 'off' ? 'WhatsApp sending is switched off.' : 'Not sent: ' + (r.reason || 'please try again.')); return false; }
+    if (!r.sent) { if (!quiet) waFailBox(l, r.reason); return false; }
     const ch = { formSentAt: new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 19), formSentBy: S.profile.name || S.profile.mobile || '', updated: serverTimestamp() };
     if (['New', 'Not answered', 'Call back', 'Lost', ''].includes(l.stage || '')) ch.stage = 'Form sent';
     if (!l.nextCall || l.nextCall < todayIso()) ch.nextCall = new Date(Date.now() + 5.5 * 3600e3 + 2 * 864e5).toISOString().slice(0, 10);
@@ -1877,6 +1898,13 @@ async function callScript(body) {
   return out;
 }
 // Automatic WhatsApp (Gallabox, via Apps Script). Never blocks the screen; quietly does nothing if not set up.
+// When the automatic WhatsApp could not be sent: say so plainly and offer "WhatsApp from my phone"
+function waFailBox(l, reason) {
+  const why = reason === 'already sent' ? 'It was already sent to this number in the last 6 hours.' : reason === 'off' ? 'Automatic WhatsApp is switched off.' : 'Gallabox did not accept it' + (reason ? ` (${reason})` : '') + '.';
+  const m = modalBox('WhatsApp not sent automatically', `<p>${esc(why)}</p><p>Please send it from your phone now – the message with the new form link is ready:</p>
+    <p><a class="btn" target="_blank" rel="noopener" href="${esc(waFormLink(l))}" id="wafb">WhatsApp from my phone</a></p>`);
+  $('#wafb', m).addEventListener('click', () => markFormSent(l, 'from phone'));
+}
 function notifyWA(event, extra = {}) {
   if (!S.app.uploadUrl || S.app.waAuto === false) return;
   callScript({ action: 'wa', event, ...extra }).then((r) => { if (r.sent) toast('WhatsApp message sent to the parent.'); else if (r.reason && /approved|Gallabox/.test(r.reason)) console.warn('WhatsApp not sent: ' + r.reason); }).catch((e) => console.warn('WhatsApp: ' + e.message));
