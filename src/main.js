@@ -450,13 +450,14 @@ function viewTeacher() {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['pay', 'Payments'], ['rec', 'Recruitment'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'slots', 'pay', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['rec', 'staff'] };
+const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['pay', 'Payments'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'slots', 'pay', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['rec', 'qp', 'staff'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Admissions', ['dash', 'leads', 'enq', 'slots']], ['Students', ['students', 'classes', 'add', 'old']], ['Finance', ['pay']], ['Recruitment', ['rec']], ['School', ['staff', 'settings']]];
-const NAV_LABEL = { slots: 'Interaction Slots', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
+const NAV_GROUPS = [['Admissions', ['dash', 'leads', 'enq', 'slots']], ['Students', ['students', 'classes', 'add', 'old']], ['Finance', ['pay']], ['Recruitment', ['rec', 'qp']], ['School', ['staff', 'settings']]];
+const NAV_LABEL = { qp: 'Question papers', slots: 'Interaction Slots', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
 const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const NAV_ICON = {
+  qp: ic('<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h6"/>'),
   slots: ic('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M8 13h3M8 17h6"/>'),
   rec: ic('<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2 13h20"/>'),
   dash: ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
@@ -486,7 +487,7 @@ function viewAdmin() {
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button[data-t]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
   $$('.side .sgh').forEach((h) => (h.onclick = () => { const g = h.closest('.sg'), shut = g.classList.toggle('shut'); h.setAttribute('aria-expanded', String(!shut)); const list = navShut().filter((x) => x !== h.dataset.g); if (shut) list.push(h.dataset.g); try { localStorage.setItem('egs_navshut', JSON.stringify(list)); } catch (e) { /* ignore */ } }));
-  ({ rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ qp: paneQPapers, rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 const navShut = () => { try { return JSON.parse(localStorage.getItem('egs_navshut') || '[]'); } catch (e) { return []; } };
@@ -2407,6 +2408,228 @@ function tickCountdowns() {
 }
 const payAdvance = (k) => cfOn() ? cfPay(k, 'advance').catch((e) => toast(e.message || niceError(e))) : viewPay(k, { amount: FEE.advance, title: N('advanceFee'), onDone: async (p) => { await claimPay(k, 'advance', p); toast('Thank you. The office will check and send the receipt.'); viewParent(); } });
 const payBalance = (k) => { const f = feeInfo(k); if (cfOn()) return viewPayAmount(k, f.balance, (amt) => cfPay(k, 'balance', amt)); viewPay(k, { amount: f.balance, title: `${N('enrolFee')} – balance`, onDone: async (p) => { await claimPay(k, 'balance', p); toast('Thank you. The office will check and send the receipt.'); viewParent(); } }); };
+
+// ---------- Question bank & question papers (18 Dec 2026) – same rules as the old portal's generator ----------
+const QP_TYPE_ORDER = { MCQ: 1, Fill: 2, Short: 3, Long: 4, Activity: 5, Oral: 6, Prompt: 7, Rubric: 8 };
+const QP_TYPE_NAME = { MCQ: 'Multiple choice', Fill: 'Fill in the blanks', Short: 'Short answer', Long: 'Long answer', Activity: 'Activity', Oral: 'Oral', Prompt: 'Prompt', Rubric: 'Rubric' };
+const QP_POSITIONS = (() => {
+  const P = {};
+  P['NTT – Pre-Primary Teacher'] = { minutes: 60, sections: [['Early Years Pedagogy', 16], ['English Communication', 8], ['Pre-Primary', 16]] };
+  ['English', 'Maths', 'EVS', 'Tamil', 'Hindi', 'Arabic', 'Computer'].forEach((s) => {
+    P['PRT – ' + s] = { minutes: 60, sections: s === 'English' ? [['Pedagogy', 10], ['PRT English', 30]] : [['Pedagogy', 10], ['English Communication', 6], ['PRT ' + s, 24]] };
+  });
+  ['English', 'Maths', 'Science', 'Biology', 'Social Science', 'Tamil', 'Hindi', 'Arabic', 'Computer'].forEach((s) => {
+    const bank = s === 'Biology' ? 'TGT Science' : 'TGT ' + s;      // no separate TGT Biology bank yet – uses TGT Science
+    P['TGT – ' + s] = { minutes: 60, sections: s === 'English' ? [['Pedagogy', 8], ['TGT English', 32]] : [['Pedagogy', 8], ['English Communication', 6], [bank, 26]] };
+  });
+  P['TGT – Physical Education'] = { minutes: 45, sections: [['Pedagogy', 15], ['English Communication', 15]] };
+  ['English', 'Maths', 'Physics', 'Chemistry', 'Biology', 'Computer Science', 'Accountancy', 'Business Studies', 'Economics'].forEach((s) => {
+    P['PGT – ' + s] = { minutes: 75, sections: [['Pedagogy', 6], ['PGT ' + s + ' (XI–XII)', 20], ['PGT ' + s + ' (Graduate)', 14]] };
+  });
+  P['Admin / Front Office'] = { minutes: 45, sections: [['English Communication', 12], ['Admin and Front Office', 18]] };
+  P['Accountant'] = { minutes: 45, sections: [['English Communication', 8], ['Accounts', 22]] };
+  P['Office Assistant'] = { minutes: 30, sections: [['Office Assistant', 14], ['English Communication', 6]] };
+  P['Librarian / Lab Assistant / Media / Marketing / HR'] = { minutes: 30, sections: [['English Communication', 15], ['Admin and Front Office', 15]] };
+  return P;
+})();
+const QP_ENTRY = { 'Grade 1': 'UKG', 'Grade 2': 'G1', 'Grade 3': 'G2', 'Grade 4': 'G3', 'Grade 5': 'G4', 'Grade 6': 'G5', 'Grade 7': 'G6', 'Grade 8': 'G7', 'Grade 9': 'G8' };
+const QP_LEVEL_PLAN = { UKG: [40, 60], G1: [40, 60], G2: [50, 75], G3: [50, 75], G4: [50, 75], G5: [60, 90], G6: [60, 90], G7: [60, 90], G8: [60, 90] };
+const qpSort = (l) => l.slice().sort((a, b) => (QP_TYPE_ORDER[a.type] || 9) - (QP_TYPE_ORDER[b.type] || 9) || a.marks - b.marks || String(a.id).localeCompare(String(b.id)));
+// Fill `target` marks: some long answers, ~40% short, ~35% objective; less-used questions first, with randomness so papers differ
+function qpPick(pool, target, avoid = new Set()) {
+  const ranked = pool.filter((q) => !avoid.has(q.id)).map((q) => ({ q, r: (q.used || 0) * 2 + Math.random() * 3 })).sort((a, b) => a.r - b.r).map((x) => x.q);
+  const group = (q) => (q.type === 'MCQ' || q.type === 'Fill' ? 'obj' : q.type === 'Short' ? 'short' : q.type === 'Long' ? 'long' : 'other');
+  const share = { short: 0.4, obj: 0.35, other: 1 }, picked = [], used = new Set();
+  let total = 0;
+  const longCap = target < 20 ? Math.floor(target * 0.45) : Math.round(target * 0.3), longMax = target < 20 ? 1 : 99;
+  ['long', 'short', 'obj', 'other'].forEach((g) => {
+    const cap = g === 'long' ? longCap : Math.round(target * share[g]); let m = 0, n = 0;
+    ranked.forEach((q) => { if (used.has(q.id) || group(q) !== g || (g === 'long' && n >= longMax)) return; if (m + q.marks <= cap && total + q.marks <= target) { picked.push(q); used.add(q.id); m += q.marks; n++; total += q.marks; } });
+  });
+  ranked.forEach((q) => { if (!used.has(q.id) && total + q.marks <= target) { picked.push(q); used.add(q.id); total += q.marks; } });
+  return qpSort(picked);
+}
+async function qpLoad(force) {
+  if (S.qbank && !force) return S.qbank;
+  const snap = await getDocs(collection(db, 'questions'));
+  S.qbank = snap.docs.map((d) => { const q = d.data(); return { ...q, id: d.id, marks: Number(q.marks) || 1, options: Array.isArray(q.options) ? q.options : String(q.options || '').split(';').map((o) => o.trim()).filter(Boolean) }; }).filter((q) => q.active !== false && q.active !== 'No');
+  return S.qbank;
+}
+const qpSum = (l) => l.reduce((a, q) => a + q.marks, 0);
+
+async function paneQPapers() {
+  const pane = $('#pane'); pane.innerHTML = '<p class="muted">Loading the question bank…</p>';
+  let bank, papers = [], cands = [];
+  try {
+    [bank, papers, cands] = await Promise.all([qpLoad(), getDocs(collection(db, 'papers')).then((s) => s.docs.map((d) => ({ ...d.data(), id: d.id }))), getDocs(collection(db, 'candidates')).then((s) => s.docs.map((d) => ({ ...d.data(), id: d.id })))]);
+  } catch (e) { pane.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
+  papers.sort((a, b) => String(b.id).localeCompare(String(a.id)));
+  const active = cands.filter((c) => !['Rejected', 'Joined', 'Withdrawn'].includes(c.status)).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  pane.innerHTML = `
+  <div class="card" data-fold="open" data-key="qp-make"><h2>Make a question paper</h2>
+    <div class="grid2">
+      <div><label>Paper for</label><select id="qk"><option value="Staff">Staff written test (Round 1)</option><option value="Student">Student written activity (admission)</option></select></div>
+      <div id="qposw"><label>Post</label><select id="qpos">${Object.keys(QP_POSITIONS).map((p) => `<option>${esc(p)}</option>`).join('')}</select></div>
+      <div id="qclsw" style="display:none"><label>Class applied for</label><select id="qcls">${Object.keys(QP_ENTRY).map((c) => `<option>${c}</option>`).join('')}</select></div>
+      <div><label>Candidate</label><select id="qcand"><option value="">— type a name instead —</option>${active.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}${c.position ? ' · ' + esc(c.position) : ''}</option>`).join('')}</select><input id="qname" placeholder="Name (if not in the list)" style="margin-top:6px"></div>
+      <div><label>Date</label><input type="date" id="qdate" value="${todayIso()}"></div>
+      <div><label>Campus</label><select id="qcamp"><option value="SMART">Smart Campus, Madhavaram</option><option value="STAR">Star Campus, Villivakkam</option></select></div>
+      <div><label>Time (minutes)</label><input type="number" id="qmin" min="10" value="60"></div>
+    </div>
+    <p class="small muted" id="qplan" style="margin:8px 0 0"></p>
+    <button class="btn" id="qgo" style="margin-top:10px">Pick the questions</button>
+    <div id="qdraft"></div></div>
+  <div class="card" data-fold data-key="qp-list"><h2>Papers made <span class="pill">${papers.length}</span></h2><div class="list">${papers.slice(0, 60).map((p) => `<div class="item"><div class="grow"><b>${esc(p.id)}</b> · ${esc(p.for || '')}${p.candidate ? ' · ' + esc(p.candidate) : ''}<div class="small muted">${esc(dmy(p.date || p.created || ''))} · ${esc(String(p.total || ''))} marks · ${esc(String(p.minutes || ''))} min · ${esc(p.by || '')}</div></div>
+      <div class="row" style="gap:6px">${p.questionIds ? `<button class="btn ghost small" data-pp="${esc(p.id)}">Paper</button><button class="btn ghost small" data-pk="${esc(p.id)}">Answer key</button>` : ''}${p.paperUrl ? `<a class="btn ghost small" target="_blank" rel="noopener" href="${esc(p.paperUrl)}">Old PDF</a>` : ''}</div></div>`).join('') || '<p class="muted">No papers yet.</p>'}</div></div>
+  <div class="card" data-fold data-key="qp-bank"><h2>Question bank <span class="pill">${bank.length}</span></h2>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><select id="bl" style="width:auto"><option value="">All levels</option>${[...new Set(bank.map((q) => q.level))].sort().map((l) => `<option>${esc(l)}</option>`).join('')}</select>
+      <select id="bs" style="width:auto"><option value="">All subjects</option>${[...new Set(bank.map((q) => q.subject))].sort().map((s) => `<option>${esc(s)}</option>`).join('')}</select>
+      <select id="bt" style="width:auto"><option value="">All types</option>${Object.keys(QP_TYPE_NAME).map((t) => `<option value="${t}">${QP_TYPE_NAME[t]}</option>`).join('')}</select>
+      <input id="bq" placeholder="Search words" style="width:200px"><button class="btn ghost small" id="badd">+ Add a question</button></div>
+    <div id="bout" style="margin-top:10px"></div></div>`;
+  foldCards(pane);
+  const kindSel = () => {
+    const staff = $('#qk').value === 'Staff';
+    $('#qposw').style.display = staff ? '' : 'none'; $('#qclsw').style.display = staff ? 'none' : '';
+    const sec = qpSections();
+    $('#qmin').value = staff ? QP_POSITIONS[$('#qpos').value].minutes : QP_LEVEL_PLAN[QP_ENTRY[$('#qcls').value]][1];
+    $('#qplan').innerHTML = sec.map(([s, m]) => { const have = bank.filter((q) => q.level === qpLevel() && q.subject === s); return `${esc(s)}: <b>${m}</b> marks <span class="muted">(${have.length} questions in the bank)</span>`; }).join(' · ') +
+      (staff ? '' : '<br>This is the written part of the Student Interaction – it is not an entrance test and does not decide admission.');
+  };
+  const qpLevel = () => ($('#qk').value === 'Staff' ? 'STAFF' : QP_ENTRY[$('#qcls').value]);
+  const qpSections = () => {
+    if ($('#qk').value === 'Staff') return QP_POSITIONS[$('#qpos').value].sections;
+    const lv = qpLevel(), subs = [...new Set(bank.filter((q) => q.level === lv).map((q) => q.subject))], total = QP_LEVEL_PLAN[lv][0];
+    const per = Math.floor(total / Math.max(1, subs.length));
+    return subs.map((s, i) => [s, i === subs.length - 1 ? total - per * (subs.length - 1) : per]);
+  };
+  ['#qk', '#qpos', '#qcls'].forEach((s) => ($(s).onchange = kindSel));
+  $('#qcand').onchange = () => { const c = cands.find((x) => x.id === $('#qcand').value); if (c && c.position) { const p = Object.keys(QP_POSITIONS).find((k) => k.toLowerCase() === String(c.position).toLowerCase()); if (p) { $('#qpos').value = p; kindSel(); } } };
+  kindSel();
+  // ---- draft ----
+  let draft = null;
+  const drawDraft = () => {
+    const tot = draft.sections.reduce((a, s) => a + qpSum(s.items), 0);
+    $('#qdraft').innerHTML = `<div class="note" style="margin-top:12px"><b>${esc(draft.forWhat)}</b>${draft.candidate ? ' · ' + esc(draft.candidate) : ''} · <b>${tot}</b> marks · ${draft.minutes} min
+      <div class="small muted">Change any question with ↻ (another from the same section) or ✕ (remove). Then save – the paper and its answer key open ready to print or save as PDF.</div></div>
+      ${draft.sections.map((s, si) => `<h3 style="margin:14px 0 6px;font-size:15px">Section ${'ABCDEFG'[si]} · ${esc(s.subject)} <span class="small muted">${qpSum(s.items)} of ${s.target} marks</span></h3>
+        ${s.items.map((q, qi) => `<div class="item" style="align-items:flex-start"><div class="grow small"><b>${qi + 1}.</b> ${esc(q.question)} <span class="muted">· ${esc(QP_TYPE_NAME[q.type] || q.type)} · ${q.marks} mark${q.marks === 1 ? '' : 's'} · ${esc(q.difficulty || '')}</span></div>
+          <div class="row" style="gap:4px"><button class="btn ghost small" data-sw="${si}:${qi}" title="Another question">↻</button><button class="btn ghost small" data-rm="${si}:${qi}" title="Remove">✕</button></div></div>`).join('') || '<p class="muted small">No questions in the bank for this section yet.</p>'}
+        <button class="linkbtn small" data-more="${si}">+ Add one more question here</button>`).join('')}
+      <div class="row" style="margin-top:14px;gap:8px"><button class="btn" id="qsave">Save paper and open it</button><button class="btn ghost" id="qagain">Pick again</button></div>`;
+    $$('[data-sw]').forEach((b) => (b.onclick = () => { const [si, qi] = b.dataset.sw.split(':').map(Number), s = draft.sections[si], old = s.items[qi];
+      const inUse = new Set(draft.sections.flatMap((x) => x.items.map((q) => q.id)));
+      const alt = s.pool.filter((q) => !inUse.has(q.id) && q.type === old.type && q.marks === old.marks); const alt2 = alt.length ? alt : s.pool.filter((q) => !inUse.has(q.id) && q.marks <= old.marks);
+      if (!alt2.length) return toast('No other question of this kind in the bank.'); s.items[qi] = alt2[Math.floor(Math.random() * alt2.length)]; s.items = qpSort(s.items); drawDraft(); }));
+    $$('[data-rm]').forEach((b) => (b.onclick = () => { const [si, qi] = b.dataset.rm.split(':').map(Number); draft.sections[si].items.splice(qi, 1); drawDraft(); }));
+    $$('[data-more]').forEach((b) => (b.onclick = () => { const s = draft.sections[Number(b.dataset.more)], inUse = new Set(draft.sections.flatMap((x) => x.items.map((q) => q.id)));
+      const left = s.pool.filter((q) => !inUse.has(q.id)); if (!left.length) return toast('No more questions in this section.'); s.items = qpSort([...s.items, left[Math.floor(Math.random() * left.length)]]); drawDraft(); }));
+    $('#qagain').onclick = () => $('#qgo').click();
+    $('#qsave').onclick = () => busy($('#qsave'), async () => {
+      try {
+        const n = papers.reduce((m, p) => Math.max(m, Number((/QP-(\d+)/.exec(p.id) || [])[1] || 0)), 0) + 1, id = 'QP-' + String(n).padStart(4, '0');
+        const all = draft.sections.flatMap((s) => s.items), cand = cands.find((c) => c.id === draft.candId);
+        const rec = { created: todayIso(), date: draft.date, by: S.profile.name || '', kind: draft.kind, for: draft.forWhat, candidate: draft.candidate, candidateId: draft.candId || '', campus: draft.campus,
+          subjects: draft.sections.map((s) => s.subject).join(', '), sections: draft.sections.map((s) => ({ subject: s.subject, ids: s.items.map((q) => q.id) })), questionIds: all.map((q) => q.id),
+          total: qpSum(all), minutes: draft.minutes, status: 'Active', at: serverTimestamp() };
+        await setDoc(doc(db, 'papers', id), rec);
+        const b = writeBatch(db); all.forEach((q) => b.update(doc(db, 'questions', q.id), { used: (q.used || 0) + 1 })); await b.commit(); all.forEach((q) => (q.used = (q.used || 0) + 1));
+        if (cand && draft.kind === 'Staff') { try { await updateDoc(doc(db, 'candidates', cand.id), { r1Paper: id, updated: serverTimestamp() }); } catch (e) { /* ignore */ } }
+        papers.unshift({ id, ...rec });
+        qpPrint({ id, ...rec }, draft.sections, false);
+        toast(`${id} saved. Use "Answer key" below for the marking key.`);
+        $('#qdraft').innerHTML = `<div class="note" style="margin-top:12px"><b>${id} saved.</b> <button class="btn small" id="qp1">Print paper</button> <button class="btn ghost small" id="qk1">Print answer key</button></div>`;
+        $('#qp1').onclick = () => qpPrint({ id, ...rec }, draft.sections, false); $('#qk1').onclick = () => qpPrint({ id, ...rec }, draft.sections, true);
+      } catch (e) { toast(niceError(e)); }
+    });
+  };
+  $('#qgo').onclick = () => {
+    const lv = qpLevel(), cand = cands.find((c) => c.id === $('#qcand').value);
+    const name = (cand ? cand.name : $('#qname').value.trim());
+    const seen = new Set(cand ? papers.filter((p) => p.candidateId === cand.id || (p.candidate && p.candidate === cand.name)).flatMap((p) => p.questionIds || []) : []);
+    draft = { kind: $('#qk').value, forWhat: $('#qk').value === 'Staff' ? $('#qpos').value : $('#qcls').value, candidate: name, candId: cand ? cand.id : '', date: $('#qdate').value || todayIso(), campus: $('#qcamp').value, minutes: Number($('#qmin').value) || 60,
+      sections: qpSections().map(([subject, target]) => { const pool = bank.filter((q) => q.level === lv && q.subject === subject && !['Rubric', 'Prompt'].includes(q.type)); return { subject, target, pool, items: qpPick(pool, target, seen) }; }) };
+    drawDraft();
+  };
+  // ---- reprint saved papers ----
+  const reprint = (id, key) => { const p = papers.find((x) => x.id === id), byId = Object.fromEntries(bank.map((q) => [q.id, q]));
+    const secs = p.sections ? p.sections.map((s) => ({ subject: s.subject, items: qpSort(s.ids.map((i) => byId[i]).filter(Boolean)) }))
+      : Object.values((p.questionIds || []).map((i) => byId[i]).filter(Boolean).reduce((m, q) => ((m[q.subject] = m[q.subject] || { subject: q.subject, items: [] }).items.push(q), m), {})).map((s) => ({ ...s, items: qpSort(s.items) }));
+    qpPrint(p, secs, key); };
+  $$('[data-pp]').forEach((b) => (b.onclick = () => reprint(b.dataset.pp, false)));
+  $$('[data-pk]').forEach((b) => (b.onclick = () => reprint(b.dataset.pk, true)));
+  // ---- bank browser ----
+  const drawBank = () => {
+    const l = $('#bl').value, s = $('#bs').value, t = $('#bt').value, w = $('#bq').value.trim().toLowerCase();
+    const list = bank.filter((q) => (!l || q.level === l) && (!s || q.subject === s) && (!t || q.type === t) && (!w || (q.question + ' ' + (q.topic || '')).toLowerCase().includes(w)));
+    $('#bout').innerHTML = `<p class="small muted">${list.length} questions${list.length > 100 ? ' – showing the first 100; narrow it with the filters' : ''}</p>` + list.slice(0, 100).map((q) => `<div class="item" style="align-items:flex-start"><div class="grow small"><b>${esc(q.id)}</b> · ${esc(q.level)} · ${esc(q.subject)}${q.topic ? ' · ' + esc(q.topic) : ''} · ${esc(QP_TYPE_NAME[q.type] || q.type)} · ${q.marks} m · ${esc(q.difficulty || '')} · used ${q.used || 0}<div style="margin-top:3px">${esc(q.question)}</div>${q.options.length ? `<div class="muted">${q.options.map((o, i) => '(' + 'abcd'[i] + ') ' + esc(o)).join('  ')}</div>` : ''}<div class="muted">Answer: ${esc(q.answer || '')}</div></div><button class="btn ghost small" data-qe="${esc(q.id)}">Edit</button></div>`).join('');
+    $$('[data-qe]').forEach((b) => (b.onclick = () => qpEdit(bank.find((q) => q.id === b.dataset.qe), drawBank)));
+  };
+  ['#bl', '#bs', '#bt'].forEach((x) => ($(x).onchange = drawBank)); $('#bq').oninput = drawBank;
+  $('#badd').onclick = () => qpEdit({ level: $('#bl').value || 'STAFF', subject: $('#bs').value || '', type: $('#bt').value || 'MCQ', marks: 1, difficulty: 'Medium', options: [], question: '', answer: '', topic: '' }, drawBank);
+  drawBank();
+}
+
+function qpEdit(q, redraw) {
+  const isNew = !q.id;
+  const m = modalBox(isNew ? 'Add a question' : 'Edit ' + q.id, `<div class="grid2">
+    <div><label>Level</label><input id="ql" value="${esc(q.level)}" placeholder="STAFF, G5, UKG…"></div><div><label>Subject / bank section</label><input id="qs" value="${esc(q.subject)}"></div>
+    <div><label>Topic</label><input id="qt" value="${esc(q.topic || '')}"></div><div><label>Type</label><select id="qy">${Object.keys(QP_TYPE_NAME).map((t) => `<option value="${t}" ${t === q.type ? 'selected' : ''}>${QP_TYPE_NAME[t]}</option>`).join('')}</select></div>
+    <div><label>Marks</label><input id="qm" type="number" min="0.5" step="0.5" value="${esc(q.marks)}"></div><div><label>Difficulty</label><select id="qd">${['Easy', 'Medium', 'Hard'].map((d) => `<option ${d === q.difficulty ? 'selected' : ''}>${d}</option>`).join('')}</select></div></div>
+    <label>Question</label><textarea id="qq" rows="3">${esc(q.question)}</textarea>
+    <label>Options (multiple choice only – one per line)</label><textarea id="qo" rows="3">${esc((q.options || []).join('\n'))}</textarea>
+    <label>Answer / points to look for</label><textarea id="qa" rows="2">${esc(q.answer || '')}</textarea>
+    <div class="row" style="margin-top:10px;gap:8px"><button class="btn" id="qsv">Save</button>${isNew ? '' : '<button class="btn ghost" id="qoff">Stop using this question</button>'}</div>`);
+  $('#qsv', m).onclick = () => busy($('#qsv', m), async () => {
+    const v = { level: $('#ql', m).value.trim(), subject: $('#qs', m).value.trim(), topic: $('#qt', m).value.trim(), type: $('#qy', m).value, marks: Number($('#qm', m).value) || 1, difficulty: $('#qd', m).value,
+      question: $('#qq', m).value.trim(), options: $('#qo', m).value.split('\n').map((o) => o.trim()).filter(Boolean), answer: $('#qa', m).value.trim(), active: true, updated: serverTimestamp(), updatedBy: S.profile.name || '' };
+    if (!v.level || !v.subject || !v.question) return toast('Level, subject and question are needed.');
+    if (v.type === 'MCQ' && v.options.length < 2) return toast('Add at least two options.');
+    try {
+      let id = q.id;
+      if (isNew) { const n = S.qbank.reduce((mx, x) => Math.max(mx, Number((/Q(\d+)/.exec(x.id) || [])[1] || 0)), 0) + 1; id = 'Q' + String(n).padStart(4, '0'); v.used = 0; v.addedBy = S.profile.name || ''; }
+      await setDoc(doc(db, 'questions', id), v, { merge: true });
+      if (isNew) S.qbank.push({ ...v, id }); else Object.assign(q, v);
+      m.remove(); toast('Saved.'); redraw();
+    } catch (e) { toast(niceError(e)); }
+  });
+  if ($('#qoff', m)) $('#qoff', m).onclick = () => busy($('#qoff', m), async () => { try { await updateDoc(doc(db, 'questions', q.id), { active: false }); S.qbank = S.qbank.filter((x) => x.id !== q.id); m.remove(); toast('That question will not be used again.'); redraw(); } catch (e) { toast(niceError(e)); } });
+}
+
+// Printable A4 paper (or answer key). The browser's Print → "Save as PDF" makes the PDF.
+function qpPrint(p, sections, key) {
+  const w = window.open('', '_blank'); if (!w) return toast('Please allow pop-ups for this site.');
+  const staff = p.kind === 'Staff', camp = p.campus === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram';
+  const title = staff ? 'Staff Recruitment · Written Test (Round 1)' : 'Student Interaction · Written activity';
+  const total = sections.reduce((a, s) => a + qpSum(s.items), 0); let n = 0;
+  const space = (q) => q.type === 'MCQ' ? '' : q.type === 'Fill' ? '' : q.type === 'Short' ? '<div class="ln"></div>'.repeat(q.marks <= 1 ? 1 : q.marks === 2 ? 3 : Math.min(8, q.marks + 2)) : q.type === 'Long' ? '<div class="ln"></div>'.repeat(Math.min(14, Math.max(6, Math.round(q.marks * 1.8)))) : q.type === 'Activity' ? '<div class="box"></div>' : '';
+  const body = sections.map((s, si) => `<div class="sec">Section ${'ABCDEFG'[si]} – ${esc(s.subject)} <span>(${qpSum(s.items)} marks)</span></div>` + s.items.map((q) => { n++;
+    const opts = q.type === 'MCQ' ? `<div class="opts">${q.options.map((o, i) => `<span>(${'abcd'[i]}) ${esc(o)}</span>`).join('')}</div>` : '';
+    return `<div class="q"><div class="qh"><b>${n}.</b><div class="qt">${esc(q.question)}${opts}${key ? `<div class="ans">Answer: ${esc(q.answer || '—')}</div>` : space(q)}</div><div class="mk">[${q.marks}]</div></div></div>`; }).join('')).join('');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(p.id)}${key ? ' answer key' : ''} – ${esc(p.for || '')}</title><style>
+    @page{size:A4;margin:14mm}body{font-family:Arial,sans-serif;color:#1c2333;font-size:12.5px;margin:0}
+    .bar{position:sticky;top:0;background:#fff;padding:8px 0;border-bottom:1px solid #ddd;margin-bottom:10px}.bar button{background:#24336A;color:#fff;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;font-weight:bold}
+    .hd{text-align:center;border-bottom:2px solid #24336A;padding-bottom:6px}.hd h1{margin:0;color:#24336A;font-size:20px}.hd .s{font-size:11px;color:#555}.hd h2{margin:6px 0 0;font-size:15px}
+    table.info{width:100%;border-collapse:collapse;margin:10px 0}table.info td{border:1px solid #c9cfdb;padding:5px 8px;font-size:12px}
+    .ins{border:1px solid #c9cfdb;padding:6px 10px;margin-bottom:8px;font-size:11.5px}.ins b{color:#24336A}
+    .sec{background:#EEF1F7;font-weight:bold;color:#24336A;padding:6px 8px;margin:14px 0 6px}.sec span{font-weight:normal;color:#555}
+    .q{break-inside:avoid;margin:8px 0}.qh{display:flex;gap:8px}.qt{flex:1}.mk{white-space:nowrap;color:#555}
+    .opts{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:4px}.ln{border-bottom:1px solid #9aa1b6;height:22px}.box{border:1px solid #9aa1b6;height:110px;margin-top:6px}
+    .ans{margin-top:4px;color:#1F7A45;font-weight:bold}.ft{margin-top:20px;border-top:1px solid #ddd;padding-top:6px;font-size:10px;color:#777;text-align:center}
+    @media print{.bar{display:none}}</style></head><body>
+    <div class="bar"><button onclick="window.print()">Print / Save as PDF</button></div>
+    <div class="hd"><h1>ELITE GLOBAL SCHOOL</h1><div class="s">${esc(camp)}${p.campus === 'STAR' ? ' · Recognised by the Govt. of Tamil Nadu : 1753/A4/2012' : ' · CBSE curriculum'}</div><h2>${esc(title)}${key ? ' – ANSWER KEY' : ''}</h2></div>
+    <table class="info"><tr><td><b>${staff ? 'Post' : 'Class applied for'}:</b> ${esc(p.for || '')}</td><td><b>Paper No.:</b> ${esc(p.id)}</td></tr>
+      <tr><td><b>Name:</b> ${esc(p.candidate || '')}</td><td><b>Date:</b> ${esc(dmy(p.date || p.created || todayIso()))}</td></tr>
+      <tr><td><b>Time:</b> ${esc(String(p.minutes || ''))} minutes</td><td><b>Maximum marks:</b> ${total}</td></tr></table>
+    <div class="ins"><b>${key ? 'Notes for the examiner' : 'Instructions'}</b><br>${key ? '1. Award the marks shown against each question; give part marks for partly correct answers.<br>2. For short and long answers, accept any correct wording or method.'
+      : staff ? `1. This paper has ${n} questions in ${sections.length} sections. All questions are compulsory.<br>2. Marks for each question are shown on the right.<br>3. Write your answers in the space given. Show working for numerical questions.<br>4. Mobile phones are not allowed in the examination room.`
+      : `1. Read every question carefully. For multiple-choice questions, tick (✓) the correct answer.<br>2. Write neatly in the space given.<br>3. This activity helps us know your child better – it is not an entrance test and does not decide admission.`}</div>
+    ${body}
+    ${key ? '' : `<table class="info" style="margin-top:18px"><tr><td><b>For office use – marks obtained:</b> ______ / ${total}</td><td><b>Checked by:</b></td></tr></table>`}
+    <div class="ft">Elite Global School · ${esc(p.id)} · ${esc(p.for || '')}</div></body></html>`);
+  w.document.close();
+}
 
 // ---------- Interaction Slot plan (17 Dec 2026) ----------
 // Mon Smart · Tue Star · Wed Smart · Thu Star · Fri Smart · Sat Star (only when opened). No Sundays, no TN public holidays, no closed periods.
