@@ -415,15 +415,16 @@ function statusPill(s) {
 }
 
 // ---------- parent ----------
-async function viewParent() {
-  const p = S.profile;
+async function viewParent(pv) {
+  if (!pv && S.preview) pv = S.preview; // buttons inside the preview (Back from a page) stay in the preview
+  const p = pv ? { name: pv.parentName || 'Parent', familyId: 'preview' } : S.profile;
   document.body.dataset.view = 'parent';
-  render(`<div class="wrap">${topBar(`Hello, ${(p.name || '').split(' ')[0] || 'Parent'}`, 'Elite Global School', 'Staff view')}<div class="body" id="kids"><div class="muted">Loading…</div></div></div>`);
+  render(`<div class="wrap">${pv ? pvBar() : ''}${topBar(`Hello, ${(p.name || '').split(' ')[0] || 'Parent'}`, 'Elite Global School', 'Staff view')}<div class="body" id="kids"><div class="muted">Loading…</div></div></div>`);
   bindOut();
+  if (pv) bindPvBar();
   if (!p.familyId) { $('#kids').innerHTML = '<div class="card">Your children will appear here once the school links them to your account.</div>'; return; }
   try {
-    const snap = await getDocs(query(collection(db, 'students'), where('familyId', '==', p.familyId)));
-    const kids = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const kids = pv ? pv.kids : (await getDocs(query(collection(db, 'students'), where('familyId', '==', p.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() }));
     if (!kids.length) { $('#kids').innerHTML = '<div class="card">No children are linked yet. Please contact the school office.</div>'; return; }
     $('#kids').innerHTML = kids.map((k) => `<div class="card">
       <div class="row"><div class="grow"><div style="font-size:18px;font-weight:700">${esc(k.name)}</div>
@@ -437,11 +438,62 @@ async function viewParent() {
     $$('[data-bal]').forEach((b) => (b.onclick = () => payBalance(kids.find((x) => x.id === b.dataset.bal))));
     $$('[data-slot]').forEach((b) => (b.onclick = () => viewSlots(kids.find((x) => x.id === b.dataset.slot))));
     let rcs = [];
-    try { rcs = (await getDocs(query(collection(db, 'receipts'), where('familyId', '==', p.familyId)))).docs.map((d) => d.data()); } catch (e) {}
+    if (!pv) try { rcs = (await getDocs(query(collection(db, 'receipts'), where('familyId', '==', p.familyId)))).docs.map((d) => d.data()); } catch (e) {}
     $$('[data-rc]').forEach((b) => (b.onclick = () => { const [sid, i] = b.dataset.rc.split('|'); const k = kids.find((x) => x.id === sid); openReceipts([paymentsOf(k)[Number(i)]].map((x) => receiptFor(k, x, rcs))); }));
     $$('[data-rcall]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.rcall); openReceipts(paymentsOf(k).map((x) => receiptFor(k, x, rcs))); }));
-    tickCountdowns(); advancePopup(kids);
+    tickCountdowns(); advancePopup(kids, !!pv);
   } catch (e) { $('#kids').innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; }
+}
+
+// ---------- Parent view preview (admin): see exactly what a parent sees, at any stage. Nothing is saved. ----------
+const PV_STAGES = [
+  ['enquiry', '1 · Just got the login (after the enquiry form)'],
+  ['draft', '2 · Application started, not submitted'],
+  ['paid', '3 · Application submitted + ₹500 paid'],
+  ['slot', '4 · Interaction Slot booked'],
+  ['offered', '5 · Admission offered'],
+  ['confirmed', '6 · Enrolment confirmed'],
+];
+function pvKid(stage, campus, grade) {
+  const now = new Date(), iso = now.toISOString(), inDays = (n) => isoDay(new Date(Date.now() + n * 864e5));
+  const k = { id: 'preview-' + stage, name: 'Sample Child', grade, campus, familyId: 'preview', status: 'Enquiry', parentName: 'Sample Parent' };
+  const app = { campus, grade, childName: 'Sample Child', dob: '2022-03-10' };
+  if (stage === 'draft') k.application = app;
+  if (['paid', 'slot', 'offered', 'confirmed'].includes(stage)) Object.assign(k, { application: app, appSubmitted: true, appSubmittedAt: iso, appFee: { amount: 500, at: iso, mode: 'Cashfree', ref: 'PREVIEW' }, appSlNo: (campus === 'SMART' ? 'SMT' : 'STR') + '/27/0000', status: 'Application submitted' });
+  if (['slot', 'offered', 'confirmed'].includes(stage)) Object.assign(k, { status: 'Slot booked', slot: { date: inDays(3), time: '09:00 am', id: 'pv', arrive: '09:00 am' } });
+  if (['offered', 'confirmed'].includes(stage)) Object.assign(k, { status: 'Admission Offered', admissionNo: (campus === 'SMART' ? 'SMT' : 'STR') + '270000', offeredAt: iso, docsVerified: true, interactionDone: true, meetingDone: true });
+  if (stage === 'confirmed') Object.assign(k, { status: 'Enrolment Confirmed', advanceFee: { amount: 10000, at: iso, mode: 'UPI' }, payments: [{ amount: 10000, at: iso, mode: 'UPI' }] });
+  return k;
+}
+function pvBar() {
+  const pv = S.preview;
+  return `<div class="pvbar"><b>Parent view – preview.</b> Buttons are shown but do nothing; no real data changes.
+    ${pv.real ? '' : `<select id="pvst">${PV_STAGES.map(([v, l]) => `<option value="${v}" ${pv.stage === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+    <select id="pvc"><option value="STAR" ${pv.campus === 'STAR' ? 'selected' : ''}>Star Campus</option><option value="SMART" ${pv.campus === 'SMART' ? 'selected' : ''}>Smart Campus</option></select>`}
+    <button class="btn small" id="pvback">← Back to staff view</button></div>`;
+}
+function bindPvBar() {
+  const pv = S.preview;
+  $('#pvback').onclick = () => { const b = pv.back; S.preview = null; document.removeEventListener('click', pvBlock, true); b ? b() : route(); };
+  if ($('#pvst')) {
+    const re = () => { pv.stage = $('#pvst').value; pv.campus = $('#pvc').value; pv.kids = [pvKid(pv.stage, pv.campus, pv.campus === 'SMART' ? 'Grade 2' : 'UKG')]; viewParent(pv); };
+    $('#pvst').onchange = re; $('#pvc').onchange = re;
+  }
+}
+function pvBlock(e) {
+  if (!S.preview) return;
+  const b = e.target.closest('button, a'); if (!b) return;
+  if (b.closest('.pvbar')) return;
+  if (b.closest('.modal') && /later|close|not now|✕|×|ok/i.test(b.textContent.trim())) return;
+  if (b.id === 'back' || b.id === 'rf') return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  toast('Preview: here the parent would ' + (b.textContent.trim().slice(0, 50) || 'continue') + '.');
+}
+function openParentPreview(opts) {
+  S.preview = { stage: 'enquiry', campus: 'STAR', parentName: 'Sample Parent', ...opts };
+  if (!S.preview.kids) S.preview.kids = [pvKid(S.preview.stage, S.preview.campus, 'UKG')];
+  document.addEventListener('click', pvBlock, true);
+  window.scrollTo(0, 0); viewParent(S.preview);
 }
 
 // ---------- teacher ----------
@@ -623,7 +675,7 @@ async function studentDetail(s) {
   </div></div>
   <div class="card" data-fold><h2>Family <span class="fsum">${esc(fam.parentName || s.parentName || '')} · ${esc(fam.parentMobile || s.parentMobile || '')}${sibs.length ? ` · ${sibs.length} sibling${sibs.length > 1 ? 's' : ''}` : ''}</span></h2><p style="margin:0"><b>${esc(fam.parentName || s.parentName || '')}</b> · ${esc(fam.parentMobile || s.parentMobile || '')}${fam.area ? ` · ${esc(fam.area)}` : ''}</p>
   ${sibs.length ? `<p class="muted small">Brothers and sisters: ${sibs.map((x) => `${esc(x.name)} (${esc(x.grade)}, ${x.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')}</p>` : ''}
-  <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button></div><div id="invout"></div></div>
+  <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button>${S.profile.role === 'admin' ? ' <button class="btn ghost small" id="pvs">See what the parent sees</button>' : ''}</div><div id="invout"></div></div>
   ${officeSteps(s)}
   ${adminAppCard(s)}
   ${scorecardCard(s)}
@@ -639,6 +691,7 @@ async function studentDetail(s) {
   }
   bindAdminApp(s);
   bindScorecard(s);
+  if ($('#pvs')) $('#pvs').onclick = () => openParentPreview({ real: true, parentName: fam.parentName || s.parentName || 'Parent', kids: [s, ...sibs], back: () => studentDetail(s) });
   $('#inv').onclick = () => busy($('#inv'), () => makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: fam.parentMobile || s.parentMobile, familyId: s.familyId }, $('#invout'), [s.name, ...sibs.map((x) => x.name)].join(' & ')));
   const reload = async () => { const fresh = await getDoc(doc(db, 'students', s.id)); studentDetail({ id: s.id, ...fresh.data() }); };
   bindOfficeSteps(s, reload);
@@ -1563,6 +1616,14 @@ function leadDetail(l, back) {
 
 // ---------- Dashboard: funnel, conversion, lost reasons, sources, callers, year on year ----------
 async function paneDashboard() {
+  await paneDashboard0();
+  if (S.profile.role !== 'admin' || !$('#pane')) return;
+  const c = document.createElement('div'); c.className = 'card'; c.style.cssText = 'display:flex;gap:12px;align-items:center;flex-wrap:wrap';
+  c.innerHTML = '<div class="grow"><b>Parent view</b> <span class="muted small">– see the parent app at each stage (sample child, nothing is saved)</span></div><button class="btn small" id="pvopen">Open parent view</button>';
+  $('#pane').prepend(c);
+  $('#pvopen').onclick = () => openParentPreview({ back: () => route() });
+}
+async function paneDashboard0() {
   const pane = $('#pane');
   pane.innerHTML = '<div class="card muted">Loading…</div>';
   let leads = [], studs = [], enqs = [];
@@ -2396,11 +2457,11 @@ function parentNext(k) {
   return out;
 }
 // pop-up once a day during the Reservation Period
-function advancePopup(kids) {
+function advancePopup(kids, force) {
   const k = kids.find((x) => feeInfo(x).showAdvance && !(x.parentPay || {}).advance);
   if (!k) return;
   const key = `egs_adv_${k.id}_${isoDay(new Date())}`;
-  try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) { /* ignore */ }
+  if (!force) try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) { /* ignore */ }
   const f = feeInfo(k);
   const m = document.createElement('div');
   m.className = 'modal';
