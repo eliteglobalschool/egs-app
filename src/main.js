@@ -995,7 +995,7 @@ function paneSettings() {
     <div class="card" data-fold><h2>Names &amp; Terms</h2><p class="muted small" style="margin:0">Change a name here and it changes everywhere in the app.</p>
     <div class="scroll"><table><tr><th>Used for</th><th>Name shown</th></tr>${Object.keys(DEFAULT_NAMES).map((k) => `<tr><td class="muted">${esc(NAME_LABELS[k])}</td><td><input data-n="${k}" value="${esc(N(k))}"></td></tr>`).join('')}</table></div>
     <button class="btn" id="sn" style="margin-top:12px">Save names</button></div>
-    <div class="card" data-fold><h2>Bring in old admissions data <span class="fsum">from the old Apps Script sheet</span></h2><p class="muted small" style="margin:0">Choose the file <b>EGS old admissions (for the app).json</b>, <b>EGS old recruitment and question bank (for the app).json</b> or <b>EGS walk-in register … (for the app).json</b>. Leads, enquiries, every call and the old WhatsApp messages come in as one record per family (by mobile). Importing again updates the same families – nothing is doubled.</p>
+    <div class="card" data-fold><h2>Bring in old admissions data <span class="fsum">from the old Apps Script sheet</span></h2><p class="muted small" style="margin:0">Choose the file <b>EGS old admissions (for the app).json</b>, <b>EGS old recruitment and question bank (for the app).json</b> or <b>EGS walk-in register … (for the app).json</b> or <b>EGS old portal calls 16–17 Dec (for the app).json</b>. Leads, enquiries, every call and the old WhatsApp messages come in as one record per family (by mobile). Importing again updates the same families – nothing is doubled.</p>
     <input type="file" id="oldf" accept=".json" style="margin-top:10px"><div id="oldout"></div></div>
     <div class="card" data-fold><h2>Apps Script address (documents and payments)</h2><p class="muted small" style="margin:0">Paste the web app address of the Apps Script (it ends with <b>/exec</b>). Parents' documents are saved in your Google Drive folder "EGS Admission Documents", and online payments are checked through it.</p>
     <label for="uu">Upload address</label><input id="uu" value="${esc(S.app.uploadUrl || '')}" placeholder="https://script.google.com/macros/s/…/exec">
@@ -1037,6 +1037,34 @@ function paneSettings() {
               }
             }
             $('#oldprog').innerHTML = '<b>Done.</b> Open Recruitment → Vacancies & candidates.';
+          } catch (e) { $('#oldprog').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
+        });
+        return;
+      }
+      if (data.kind === 'egs-old-topup' && Array.isArray(data.families)) {
+        // Calls recorded in the old portal after the first copy (16–17 Dec). Adds the missing calls; updates the stage only
+        // where nobody has recorded a newer call in the new app; never moves a family backwards from Enquiry / Visited / Applied.
+        const fams = data.families, ADV = ['Enquiry', 'Visited', 'Applied'];
+        $('#oldout').innerHTML = `<div class="note" style="margin-top:10px"><b>${fams.length} families</b> with calls or changes made in the old portal after the first copy (${fams.reduce((a, f) => a + f.newCalls.length, 0)} calls). Calls recorded in the new app are kept.<div style="margin-top:8px"><button class="btn small" id="oldgo">Bring them in now</button></div><div id="oldprog" class="small muted"></div></div>`;
+        $('#oldgo').onclick = () => busy($('#oldgo'), async () => {
+          let upd = 0, made = 0, calls = 0;
+          try {
+            for (const f of fams) {
+              const ref = doc(db, 'leads', f.id), cur = await getDoc(ref);
+              if (!cur.exists()) { await setDoc(ref, { ...f, newCalls: null, allCalls: null, calls: f.allCalls, callsMade: f.allCalls.length, lastOutcome: f.allCalls.length ? f.allCalls[f.allCalls.length - 1].outcome : '', imported: true, importedAt: serverTimestamp(), updated: serverTimestamp() }); made++; continue; }
+              const c = cur.data(), have = new Set((c.calls || []).map((x) => `${x.at}|${x.by}|${x.outcome}`));
+              const add = f.newCalls.filter((x) => !have.has(`${x.at}|${x.by}|${x.outcome}`));
+              const all = [...(c.calls || []), ...add].sort((x, y) => String(x.at || '').localeCompare(String(y.at || '')));
+              const appLast = (c.calls || []).reduce((m, x) => (String(x.at || '') > m ? String(x.at) : m), ''), oldLast = f.newCalls.reduce((m, x) => (x.at > m ? x.at : m), '');
+              const ch = { calls: all, callsMade: all.length, updated: serverTimestamp() };
+              if (all.length) ch.lastOutcome = all[all.length - 1].outcome || '';
+              if (oldLast >= appLast && !(ADV.includes(c.stage) && !ADV.includes(f.stage)) && !c.appLogin) {
+                ch.stage = f.stage; ch.reason = f.reason || ''; if (f.nextCall) ch.nextCall = f.nextCall; if (f.telecaller) ch.telecaller = f.telecaller;
+              }
+              await updateDoc(ref, ch); upd++; calls += add.length;
+              $('#oldprog').textContent = `${upd + made} of ${fams.length} done…`;
+            }
+            $('#oldprog').innerHTML = `<b>Done.</b> ${upd} families updated, ${calls} calls added${made ? `, ${made} new families` : ''}.`;
           } catch (e) { $('#oldprog').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
         });
         return;
