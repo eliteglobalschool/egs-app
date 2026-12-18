@@ -1531,7 +1531,7 @@ function leadDetail(l, back) {
       await updateDoc(doc(db, 'leads', l.id), ch); Object.assign(l, ch, { calls: [...(l.calls || []), call] });
       if (o[1] === 'Form sent') {
         toast('Call saved. Sending the enquiry form link on WhatsApp…');
-        callScript({ action: 'wa', event: 'form', mobile: l.mobile, name: l.parentName || 'Parent' }).then((r) => {
+        callScript({ action: 'wa', event: 'form', mobile: l.mobile, name: l.parentName || 'Parent', child: (l.children || []).map((k) => k.name).filter((n) => n && n !== '?' && !/^Child( \d+)? of /.test(n)).join(' & ') || 'your child' }).then((r) => {
           if (r.sent) toast('Enquiry form link sent on WhatsApp (Gallabox accepted it).');
           else waFailBox(l, r.reason);
         }).catch((e) => waFailBox(l, e.message));
@@ -1756,7 +1756,7 @@ async function paneEnquiries() {
 async function sendFormLink(l, quiet) {
   if (!l || mobile10(l.mobile).length !== 10) { if (!quiet) toast('No valid mobile number.'); return false; }
   try {
-    const r = await callScript({ action: 'wa', event: 'form', mobile: mobile10(l.mobile), name: l.parentName || 'Parent' });
+    const r = await callScript({ action: 'wa', event: 'form', mobile: mobile10(l.mobile), name: l.parentName || 'Parent', child: (l.children || []).map((k) => k.name).filter((n) => n && n !== '?' && !/^Child( \d+)? of /.test(n)).join(' & ') || 'your child' });
     if (!r.sent) { if (!quiet) waFailBox(l, r.reason); return false; }
     const ch = { formSentAt: new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 19), formSentBy: S.profile.name || S.profile.mobile || '', updated: serverTimestamp() };
     if (['New', 'Not answered', 'Call back', 'Lost', ''].includes(l.stage || '')) ch.stage = 'Form sent';
