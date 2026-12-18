@@ -981,6 +981,8 @@ async function paneStaff() {
   try { await load(); draw(); } catch (e) { $('#stbl').innerHTML = `<tr><td class="err">${esc(niceError(e))}</td></tr>`; }
 }
 
+const WA_KEYS = [['form', 'Enquiry form link', 'egs_enquiry_form'], ['invite', 'App login link', 'egs_app_account_ready'], ['paid', 'Payment received', 'egs_payment_received'],
+  ['slot', 'Interaction Slot confirmed', 'egs_slot_confirmed'], ['offer', 'Admission offered', 'egs_admission_offered'], ['slotsOpen', 'Interaction Slots open', '(empty until approved)']];
 function paneSettings() {
   const pane = $('#pane');
   const a = S.admission;
@@ -988,7 +990,11 @@ function paneSettings() {
   pane.innerHTML = `<div class="card" data-fold="open"><h2>WhatsApp check</h2>
     <p class="muted small" style="margin:0 0 8px">Sends the enquiry-form WhatsApp to <b>your own</b> mobile through Gallabox and shows exactly what Gallabox answered. Use it whenever parents say they did not get a message.</p>
     <div class="row" style="gap:8px"><input id="wtm" placeholder="Your mobile (10 digits)" value="${esc(S.profile.mobile || '')}" style="width:200px"><button class="btn small" id="wtgo">Send a test to me</button></div>
-    <div id="wtout" class="small" style="margin-top:8px"></div></div>
+    <div id="wtout" class="small" style="margin-top:8px"></div>
+    <h3 style="margin:16px 0 4px;font-size:15px">WhatsApp messages – Gallabox template names</h3>
+    <p class="muted small" style="margin:0 0 6px">Type the exact name of each approved template in Gallabox. Change a name here when you make a new version – no Script Properties, no code. Leave "Slots open" empty until Meta approves it.</p>
+    <div class="grid2" id="wtpl">${WA_KEYS.map(([k, label, def]) => `<div><label>${esc(label)}</label><input data-wk="${k}" placeholder="${esc(def)}"></div>`).join('')}</div>
+    <button class="btn small" id="wtsave" style="margin-top:8px">Save template names</button></div>
   <div class="card" data-fold><h2>Admission number format</h2>
     <p class="muted small" style="margin:0">New numbers only. Old students keep their numbers. A number is never reused.</p>
     <div class="grid2"><div><label>Year in the number</label><input id="ay" value="${esc(a.year)}" maxlength="4"></div><div></div>
@@ -1022,6 +1028,11 @@ function paneSettings() {
     <button class="btn" id="ssl" style="margin-top:12px">Save slots</button></div>
     <div class="card" data-fold><h2>Daily backup</h2><p class="muted small" style="margin:0">A copy of everything is saved in your Google Drive (folder "EGS Backups") every day by 4 pm. To switch it on, create a code, then follow the steps on the "EGS app code" page.</p>
     <button class="btn ghost" id="bk" style="margin-top:12px">Create backup code</button><div id="bkout"></div></div>`;
+  getDoc(doc(db, 'settings', 'whatsapp')).then((d) => { const v = d.exists() ? d.data() : {}; $$('[data-wk]').forEach((i) => (i.value = v[i.dataset.wk] || '')); }).catch(() => {});
+  $('#wtsave').onclick = () => busy($('#wtsave'), async () => {
+    const v = {}; $$('[data-wk]').forEach((i) => { const t = i.value.trim(); if (t && !/^[a-z0-9_]+$/.test(t)) throw toast(`"${t}" – template names use only small letters, numbers and _`); v[i.dataset.wk] = t; });
+    try { await setDoc(doc(db, 'settings', 'whatsapp'), { ...v, updated: serverTimestamp() }); toast('Saved. The server uses the new names within 5 minutes.'); } catch (e) { toast(niceError(e)); }
+  });
   $('#wtgo').onclick = () => busy($('#wtgo'), async () => {
     $('#wtout').innerHTML = 'Asking Gallabox…';
     try {
