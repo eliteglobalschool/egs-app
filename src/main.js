@@ -2597,11 +2597,15 @@ async function paneQPapers() {
     const tot = draft.sections.reduce((a, s) => a + qpSum(s.items), 0);
     $('#qdraft').innerHTML = `<div class="note" style="margin-top:12px"><b>${esc(draft.forWhat)}</b>${draft.candidate ? ' · ' + esc(draft.candidate) : ''} · <b>${tot}</b> marks · ${draft.minutes} min
       <div class="small muted">Change any question with ↻ (another from the same section) or ✕ (remove). Then save – the paper and its answer key open ready to print or save as PDF.</div></div>
-      ${draft.sections.map((s, si) => `<h3 style="margin:14px 0 6px;font-size:15px">Section ${'ABCDEFG'[si]} · ${esc(s.subject)} <span class="small muted">${qpSum(s.items)} of ${s.target} marks</span></h3>
-        ${s.items.map((q, qi) => `<div class="item" style="align-items:flex-start"><div class="grow small"><b>${qi + 1}.</b> ${esc(q.question)} <span class="muted">· ${esc(QP_TYPE_NAME[q.type] || q.type)} · ${q.marks} mark${q.marks === 1 ? '' : 's'} · ${esc(q.difficulty || '')}</span></div>
-          <div class="row" style="gap:4px"><button class="btn ghost small" data-sw="${si}:${qi}" title="Another question">↻</button><button class="btn ghost small" data-rm="${si}:${qi}" title="Remove">✕</button></div></div>`).join('') || '<p class="muted small">No questions in the bank for this section yet.</p>'}
-        <button class="linkbtn small" data-more="${si}">+ Add one more question here</button>`).join('')}
+      <div style="margin-top:10px" class="small"><button class="linkbtn small" id="qopen" style="display:inline-block;width:auto">Open all sections</button> &nbsp;·&nbsp; <button class="linkbtn small" id="qshut" style="display:inline-block;width:auto">Close all</button></div>
+      ${draft.sections.map((s, si) => `<details class="qsec" data-si="${si}" ${draft.open.has(si) ? 'open' : ''}><summary>Section ${'ABCDEFG'[si]} · ${esc(s.subject)} <span class="small muted">${s.items.length} question${s.items.length === 1 ? '' : 's'} · ${qpSum(s.items)} of ${s.target} marks</span>${qpSum(s.items) !== s.target ? ' <span class="pill y">check marks</span>' : ''}</summary>
+        ${s.items.map((q, qi) => `<div class="qrow"><div class="small" style="flex:1;min-width:0"><b>${qi + 1}.</b> ${esc(q.question)} <span class="muted">· ${esc(QP_TYPE_NAME[q.type] || q.type)} · ${q.marks} mark${q.marks === 1 ? '' : 's'} · ${esc(q.difficulty || '')}</span></div>
+          <div style="display:flex;gap:4px;flex:none"><button class="btn ghost small" data-sw="${si}:${qi}" title="Another question">↻</button><button class="btn ghost small" data-rm="${si}:${qi}" title="Remove">✕</button></div></div>`).join('') || '<p class="muted small">No questions in the bank for this section yet.</p>'}
+        <button class="linkbtn small" data-more="${si}">+ Add one more question here</button></details>`).join('')}
       <div class="row" style="margin-top:14px;gap:8px"><button class="btn" id="qsave">Save paper and open it</button><button class="btn ghost" id="qagain">Pick again</button></div>`;
+    $$('#qdraft details.qsec').forEach((d) => d.addEventListener('toggle', () => { const i = Number(d.dataset.si); d.open ? draft.open.add(i) : draft.open.delete(i); }));
+    $('#qopen').onclick = () => $$('#qdraft details.qsec').forEach((d) => (d.open = true));
+    $('#qshut').onclick = () => $$('#qdraft details.qsec').forEach((d) => (d.open = false));
     $$('[data-sw]').forEach((b) => (b.onclick = () => { const [si, qi] = b.dataset.sw.split(':').map(Number), s = draft.sections[si], old = s.items[qi];
       const inUse = new Set(draft.sections.flatMap((x) => x.items.map((q) => q.id)));
       const alt = s.pool.filter((q) => !inUse.has(q.id) && q.type === old.type && q.marks === old.marks); const alt2 = alt.length ? alt : s.pool.filter((q) => !inUse.has(q.id) && q.marks <= old.marks);
@@ -2632,7 +2636,7 @@ async function paneQPapers() {
     const lv = qpLevel(), cand = cands.find((c) => c.id === $('#qcand').value);
     const name = (cand ? cand.name : $('#qname').value.trim());
     const seen = new Set(cand ? papers.filter((p) => p.candidateId === cand.id || (p.candidate && p.candidate === cand.name)).flatMap((p) => p.questionIds || []) : []);
-    draft = { kind: $('#qk').value, forWhat: $('#qk').value === 'Staff' ? $('#qpos').value : $('#qcls').value, candidate: name, candId: cand ? cand.id : '', date: $('#qdate').value || todayIso(), campus: $('#qcamp').value, minutes: Number($('#qmin').value) || 60,
+    draft = { open: new Set(), kind: $('#qk').value, forWhat: $('#qk').value === 'Staff' ? $('#qpos').value : $('#qcls').value, candidate: name, candId: cand ? cand.id : '', date: $('#qdate').value || todayIso(), campus: $('#qcamp').value, minutes: Number($('#qmin').value) || 60,
       sections: qpSections().map(([subject, target]) => { const pool = bank.filter((q) => q.level === lv && q.subject === subject && !['Rubric', 'Prompt'].includes(q.type)); return { subject, target, pool, items: qpPick(pool, target, seen) }; }) };
     drawDraft();
   };
