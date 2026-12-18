@@ -1847,7 +1847,6 @@ function viewAppIntro(k) {
   const started = !!k.application, online = payOn(camp);
   const steps = [
     `<b>Application</b> – fill this form, upload the documents and pay the ${N('appFee')} of ₹500${online ? ' online' : ' at the campus office'}. That day is Day 0.`,
-    `<b>${N('reservation')}</b> – 5 working days (Sundays not counted) to pay the ₹10,000 ${N('advanceFee')} for the ${N('concession')} (${N('enrolFee')} ₹20,000 instead of ₹25,000).`,
     `<b>${N('slot')}</b> – choose a date and time in the app, right after paying the ₹500.`,
     `<b>Documents verified</b> – on that day, bring the originals with one photocopy each; the office checks them against your uploads.`,
     `<b>${N('assessment')}</b> – about 2 hours with your child. It is not an entrance test.`,
@@ -2110,7 +2109,6 @@ async function viewApplication(k) {
     <h3 class="h3">What happens next</h3>
     <ol class="tl small-tl">
       <li class="now"><b>Check, submit and pay ₹500</b><span>${payOn(radio('a_camp') || camp0) ? (cfOn() ? 'Online on the next screen – UPI, card or net banking.' : 'Online by UPI, on the next screen.') : 'At the campus office.'} That day is Day 0.</span></li>
-      <li><b>${esc(N('reservation'))}</b><span>5 working days to pay the ₹10,000 ${esc(N('advanceFee'))} for the ${esc(N('concession'))}.</span></li>
       <li><b>${esc(N('slot'))}</b><span>Choose a date and time in the app straight away. Bring the original documents on that day.</span></li>
       <li><b>${esc(N('assessment'))} and ${esc(N('parentsMeeting'))}</b><span>Then ${esc(N('offered'))}, balance fees and ${esc(N('confirmed'))}.</span></li>
     </ol>
