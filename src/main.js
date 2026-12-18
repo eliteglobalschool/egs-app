@@ -1036,7 +1036,7 @@ function paneSettings() {
   $('#wtgo').onclick = () => busy($('#wtgo'), async () => {
     $('#wtout').innerHTML = 'Asking Gallabox…';
     try {
-      const r = await callScript({ action: 'waTest', mobile: mobile10($('#wtm').value) });
+      const r = await callScript({ action: 'waTest', mobile: mobile10($('#wtm').value) }, true);
       const plain = r.error ? r.error : r.gbOk ? `Gallabox <b>accepted</b> the message (code ${r.code}). If it does not arrive on your phone within a minute, the problem is inside Gallabox/Meta (account, 2FA, credits or the template) – open Gallabox → the conversation with your number to see why.`
         : `Gallabox <b>refused</b> the message (code ${r.code}).`;
       $('#wtout').innerHTML = `<div class="note">${plain}<br><span class="muted">Template: ${esc(r.template || '')} · Automatic WhatsApp: ${r.auto ? 'on' : 'OFF'} · Keys present: ${Object.entries(r.props || {}).map(([k, v]) => `${k.replace('GALLABOX_', '')} ${v ? '✓' : '✗'}`).join(', ')}</span>
@@ -1895,7 +1895,7 @@ async function prepareFile(file, isPhoto) {
   return { blob, mime: 'image/jpeg' };
 }
 // ---------- Apps Script (documents + Cashfree payments) ----------
-async function callScript(body) {
+async function callScript(body, raw) {
   if (!S.app.uploadUrl) throw new Error('This is not switched on yet. Please contact the school office.');
   const idToken = await auth.currentUser.getIdToken();
   let res;
@@ -1905,7 +1905,7 @@ async function callScript(body) {
   finally { clearTimeout(tm); }
   let out = {};
   try { out = await res.json(); } catch (e) { throw new Error('The school server did not answer. Please try again.'); }
-  if (!out.ok) throw new Error(out.error || 'Something went wrong. Please try again.');
+  if (!out.ok && !(raw && !out.error)) throw new Error(out.error || 'Something went wrong. Please try again.');
   return out;
 }
 // Automatic WhatsApp (Gallabox, via Apps Script). Never blocks the screen; quietly does nothing if not set up.
