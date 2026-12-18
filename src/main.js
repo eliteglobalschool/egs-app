@@ -464,13 +464,14 @@ function viewTeacher() {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['pay', 'Payments'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'slots', 'pay', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['rec', 'qp', 'staff'] };
+const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['paper', 'Paper forms (₹300)'], ['pay', 'Payments'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'slots', 'paper', 'pay', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['rec', 'qp', 'staff'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Admissions', ['dash', 'leads', 'enq', 'slots']], ['Students', ['students', 'classes', 'add', 'old']], ['Finance', ['pay']], ['Recruitment', ['rec', 'qp']], ['School', ['staff', 'settings']]];
-const NAV_LABEL = { qp: 'Question papers', slots: 'Interaction Slots', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
+const NAV_GROUPS = [['Admissions', ['dash', 'leads', 'enq', 'slots', 'paper']], ['Students', ['students', 'classes', 'add', 'old']], ['Finance', ['pay']], ['Recruitment', ['rec', 'qp']], ['School', ['staff', 'settings']]];
+const NAV_LABEL = { paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
 const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const NAV_ICON = {
+  paper: ic('<path d="M7 3h10v18l-5-3-5 3z"/><path d="M10 8h4M10 12h4"/>'),
   qp: ic('<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h6"/>'),
   slots: ic('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M8 13h3M8 17h6"/>'),
   rec: ic('<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2 13h20"/>'),
@@ -501,7 +502,7 @@ function viewAdmin() {
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button[data-t]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
   $$('.side .sgh').forEach((h) => (h.onclick = () => { const g = h.closest('.sg'), shut = g.classList.toggle('shut'); h.setAttribute('aria-expanded', String(!shut)); const list = navShut().filter((x) => x !== h.dataset.g); if (shut) list.push(h.dataset.g); try { localStorage.setItem('egs_navshut', JSON.stringify(list)); } catch (e) { /* ignore */ } }));
-  ({ qp: paneQPapers, rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 const navShut = () => { try { return JSON.parse(localStorage.getItem('egs_navshut') || '[]'); } catch (e) { return []; } };
@@ -2422,6 +2423,73 @@ function tickCountdowns() {
 }
 const payAdvance = (k) => cfOn() ? cfPay(k, 'advance').catch((e) => toast(e.message || niceError(e))) : viewPay(k, { amount: FEE.advance, title: N('advanceFee'), onDone: async (p) => { await claimPay(k, 'advance', p); toast('Thank you. The office will check and send the receipt.'); viewParent(); } });
 const payBalance = (k) => { const f = feeInfo(k); if (cfOn()) return viewPayAmount(k, f.balance, (amt) => cfPay(k, 'balance', amt)); viewPay(k, { amount: f.balance, title: `${N('enrolFee')} – balance`, onDone: async (p) => { await claimPay(k, 'balance', p); toast('Thank you. The office will check and send the receipt.'); viewParent(); } }); };
+
+// ---------- Paper application forms (₹300 bought at the school before the app) – 18 Dec 2026 ----------
+// One screen for the Admin Manager: family + child + the ₹300 (who received it, form number, date) → receipt, application number,
+// lead (stage Applied) and – if wanted – the parent's app login by WhatsApp. Nothing more is due from these families for the application.
+async function panePaperForms() {
+  const pane = $('#pane'); pane.innerHTML = '<p class="muted">Loading…</p>';
+  let studs = [], staff = [];
+  try { [studs, staff] = await Promise.all([loadStudents(), getDocs(collection(db, 'users')).then((s) => s.docs.map((d) => d.data()).filter((u) => u.role && u.role !== 'parent')).catch(() => [])]); } catch (e) { pane.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
+  const done = studs.filter((s) => s.appFee && s.appFee.paperForm).sort((a, b) => String(b.appFee.at || '').localeCompare(String(a.appFee.at || '')));
+  const names = [...new Set([S.profile.name, ...staff.map((u) => u.name)].filter(Boolean))].sort();
+  pane.innerHTML = `<div class="card" data-fold="open" data-key="pf-new"><h2>Enter a paper application form</h2>
+    <p class="muted small" style="margin:0 0 8px">For families who bought the printed application form at the school (₹300) before the app. Each one gets a receipt and an application number; nothing more is due for the application. Fill one form at a time.</p>
+    <div class="grid2">
+      <div><label>Parent's name *</label><input id="pfp"></div><div><label>Parent's mobile (WhatsApp) *</label><input id="pfm" inputmode="numeric" maxlength="10"></div>
+      <div><label>Child's name *</label><input id="pfc"></div><div><label>Class applied for *</label><select id="pfg"><option value="">Choose</option>${GRADES.map((g) => `<option>${g}</option>`).join('')}</select></div>
+      <div><label>Campus *</label><select id="pfx"><option value="">Choose</option><option value="SMART">Smart Campus, Madhavaram</option><option value="STAR">Star Campus, Villivakkam</option></select></div><div><label>Area</label><input id="pfa"></div>
+      <div><label>Paper form number *</label><input id="pfn" placeholder="Printed number on the form"></div><div><label>Date the money was received *</label><input type="date" id="pfd" value="${todayIso()}"></div>
+      <div><label>Amount received (₹) *</label><input type="number" id="pfr" value="300" min="0"></div><div><label>Paid by</label><select id="pfy"><option>Cash</option><option>UPI</option><option>Card</option><option>Cheque</option></select></div>
+      <div><label>Money received by (name) *</label><input id="pfb" list="pfstaff" placeholder="Who took the cash"><datalist id="pfstaff">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist></div>
+      <div><label>Form status</label><select id="pfs"><option value="taken">Form taken – not returned yet</option><option value="returned">Filled form returned to the school</option></select></div>
+    </div>
+    <label>Notes</label><input id="pfo" placeholder="Anything else (sibling, previous school…)">
+    <label style="margin-top:8px"><input type="checkbox" id="pfl" checked> Send the parent the app login link on WhatsApp now (they finish the form and upload documents in the app – no payment step)</label>
+    <div class="row" style="margin-top:10px;gap:8px"><button class="btn" id="pfgo">Save, give receipt and application number</button></div>
+    <div id="pfout"></div></div>
+  <div class="card" data-fold="${done.length ? 'open' : ''}" data-key="pf-list"><h2>Paper forms entered <span class="pill">${done.length}</span></h2>
+    ${done.length ? `<div class="scroll"><table><tr><th>App. No.</th><th>Child</th><th>Class</th><th>Campus</th><th>Parent · mobile</th><th>Form no.</th><th>₹</th><th>Received by</th><th>Date</th><th>Entered by</th><th>Form</th></tr>
+      ${done.map((s) => `<tr data-id="${esc(s.id)}" style="cursor:pointer"><td>${esc(s.appSlNo || '')}</td><td><b>${esc(s.name)}</b></td><td>${esc(s.grade || '')}</td><td>${campusShort(s.campus)}</td><td>${esc(s.parentName || '')}<br>${esc(s.parentMobile || '')}</td><td>${esc(s.appFee.ref || '')}</td><td>${esc(String(s.appFee.amount))}</td><td>${esc(s.appFee.receivedBy || '')}</td><td class="nowrap">${esc(dmy(String(s.appFee.at || '').slice(0, 10)))}</td><td>${esc(s.appFee.by || '')}</td><td>${s.paperFormReturned ? '<span class="pill g">Returned</span>' : '<span class="pill y">Not returned</span>'}</td></tr>`).join('')}</table></div>` : '<p class="muted">None entered yet.</p>'}</div>`;
+  foldCards(pane);
+  $$('tr[data-id]', pane).forEach((tr) => (tr.onclick = () => { const s = done.find((x) => x.id === tr.dataset.id); if (s) studentDetail(s, panePaperForms); }));
+  $('#pfgo').onclick = () => busy($('#pfgo'), async () => {
+    const v = { p: $('#pfp').value.trim(), m: mobile10($('#pfm').value), c: $('#pfc').value.trim(), g: $('#pfg').value, x: $('#pfx').value, a: $('#pfa').value.trim(), n: $('#pfn').value.trim(), d: $('#pfd').value, r: Number($('#pfr').value), y: $('#pfy').value, b: $('#pfb').value.trim(), s: $('#pfs').value, o: $('#pfo').value.trim() };
+    const miss = [['Parent\'s name', v.p], ['Mobile', v.m.length === 10], ['Child\'s name', v.c], ['Class', v.g], ['Campus', v.x], ['Form number', v.n], ['Date', v.d], ['Amount', v.r > 0], ['Received by', v.b]].filter((x) => !x[1]).map((x) => x[0]);
+    if (miss.length) return toast('Please fill: ' + miss.join(', '));
+    if (v.x === 'STAR' && v.g === 'Pre-KG') return toast('Star Campus has no Pre-KG.');
+    try {
+      // 1. the family's lead (kept with all its calls if it already exists)
+      const lref = doc(db, 'leads', v.m), lcur = await getDoc(lref);
+      const l = lcur.exists() ? { id: v.m, ...lcur.data() } : { id: v.m, mobile: v.m, parentName: v.p, area: v.a, campus: v.x, children: [], calls: [], callsMade: 0, source: 'Paper form', leadDate: v.d + 'T10:00:00', year: '2027-28', leadNo: await nextNo('lead') };
+      const kids = [...(l.children || []).filter((k) => k.name && k.name.toLowerCase() !== v.c.toLowerCase() && !/^Child( \d+)? of /.test(k.name)), { name: v.c, grade: v.g }];
+      Object.assign(l, { parentName: l.parentName || v.p, area: l.area || v.a, campus: v.x, children: kids });
+      const { id: _lid, ...lsave } = l;
+      await setDoc(lref, { ...lsave, stage: 'Applied', paperForm: { no: v.n, at: v.d, by: S.profile.name || '' }, remarks: [l.remarks, `Paper form ${v.n} (₹${v.r}, ${v.d}, received by ${v.b})${v.o ? ' – ' + v.o : ''}`].filter(Boolean).join(' | '), updated: serverTimestamp() }, { merge: true });
+      // 2. family + child (+ login link)
+      const out = $('#pfout'); out.innerHTML = '';
+      if ($('#pfl').checked) await giveAppLogin(l, out);
+      else {
+        const b = writeBatch(db);
+        b.set(doc(db, 'families', v.m), { parentName: v.p, parentMobile: v.m, area: v.a, updated: serverTimestamp() }, { merge: true });
+        const ex = (await getDocs(query(collection(db, 'students'), where('familyId', '==', v.m)))).docs.some((d) => (d.data().name || '').toLowerCase() === v.c.toLowerCase());
+        if (!ex) b.set(doc(collection(db, 'students')), { name: v.c, grade: v.g, campus: v.x, familyId: v.m, parentName: v.p, parentMobile: v.m, status: 'Enquiry', source: 'Paper form', created: serverTimestamp(), history: [historyEntry('Added from a paper application form')] });
+        await b.commit();
+      }
+      // 3. the child's record → ₹ payment, receipt and application number
+      const sd = (await getDocs(query(collection(db, 'students'), where('familyId', '==', v.m)))).docs.map((d) => ({ id: d.id, ...d.data() })).find((s) => (s.name || '').toLowerCase() === v.c.toLowerCase());
+      if (!sd) throw new Error('The child could not be created. Please try again.');
+      if (sd.appFee) { out.insertAdjacentHTML('afterbegin', `<div class="note" style="margin-top:10px">${esc(v.c)} already has the application fee recorded (${esc(sd.appFee.rno || '')}). Nothing was charged twice.</div>`); return; }
+      await updateDoc(doc(db, 'students', sd.id), { grade: v.g, campus: v.x, paperFormNo: v.n, paperFormReturned: v.s === 'returned', ...(v.o ? { notes: v.o } : {}) });
+      Object.assign(sd, { grade: v.g, campus: v.x });
+      const fee = { amount: v.r, mode: v.y + ' (paper form)', ref: v.n, at: new Date(v.d + 'T10:00:00+05:30').toISOString(), by: S.profile.name || S.profile.mobile, receivedBy: v.b, paperForm: true, note: `Paper application form ${v.n} bought for ₹${v.r} – nothing more is due for the application` };
+      await recordPayment(sd, 'app', fee, {});
+      const sl = await giveAppSlNo(sd);
+      out.insertAdjacentHTML('afterbegin', `<div class="note" style="margin-top:10px"><b>Saved.</b> ${esc(v.c)} · ${esc(v.g)} · Application No. <b>${esc(sl)}</b> · receipt given for ₹${v.r} (received by ${esc(v.b)}).${$('#pfl').checked ? ' The login link was sent to the parent.' : ''} <button class="btn ghost small" id="pfnext">Enter the next form</button></div>`);
+      $('#pfnext').onclick = () => panePaperForms();
+    } catch (e) { toast(niceError(e)); }
+  });
+}
 
 // ---------- Question bank & question papers (18 Dec 2026) – same rules as the old portal's generator ----------
 const QP_TYPE_ORDER = { MCQ: 1, Fill: 2, Short: 3, Long: 4, Activity: 5, Oral: 6, Prompt: 7, Rubric: 8 };
