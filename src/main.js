@@ -429,9 +429,11 @@ async function viewParent(pv) {
     $('#kids').innerHTML = kids.map((k) => `<div class="card">
       <div class="row"><div class="grow"><div style="font-size:18px;font-weight:700">${esc(k.name)}</div>
       <div class="muted small">${esc(k.grade)} · ${esc(CAMPUSES[k.campus] || '')}${k.admissionNo ? ` · Adm. No. <b>${esc(k.admissionNo)}</b>` : ''}</div></div>${statusPill(k)}</div>
-      ${['Withdrawn', 'Admission could not be offered'].includes(k.status) ? '' : stepsHtml(k)}
+      <div class="kidgrid"><div class="kidmain">
+      ${['Withdrawn', 'Admission could not be offered', 'Enquiry', 'Enrolment Confirmed'].includes(k.status) ? '' : '<div class="kicker nextk">Your next step</div>'}
       ${k.reuploadNote && ['Application submitted', 'Slot booked'].includes(k.status) ? `<div class="note" style="margin-top:12px"><b>Please upload again:</b> ${esc(k.reuploadNote)} <button class="btn ghost small" data-app="${k.id}" data-form="1">Open form</button></div>` : ''}
-      ${parentNext(k)}${paidListHtml(k)}</div>`).join('') +
+      ${parentNext(k)}${paidListHtml(k)}</div>
+      ${['Withdrawn', 'Admission could not be offered'].includes(k.status) ? '' : `<aside class="kidside">${stepsHtml(k)}</aside>`}</div></div>`).join('') +
       `<div class="note">Coming soon in this app: attendance, homework, timetable and circulars.</div>`;
     $$('[data-app]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.app); return k.appSubmitted && !k.appUnlocked && !k.reuploadNote && b.dataset.form !== '1' ? viewAppPreview(k, k.application || {}) : k.appSubmitted ? viewApplication(k) : viewAppIntro(k); }));
     $$('[data-adv]').forEach((b) => (b.onclick = () => payAdvance(kids.find((x) => x.id === b.dataset.adv))));
@@ -1864,7 +1866,11 @@ function parentAppBox(k) {
   if (k.status !== 'Enquiry' && !k.appSubmitted) return '';
   if (k.appSubmitted && !k.appFee) return `<div class="note" style="margin-top:12px"><b>Application received.</b> ${k.application?.payment?.utr ? `Your ₹500 UPI payment (ref. ${esc(k.application.payment.utr)}) is being checked by the office. You'll get the receipt on WhatsApp.` : `Please pay the ${esc(N('appFee'))} of ₹500 at the campus office.`} <button class="btn ghost small" data-app="${k.id}" style="margin-left:6px">View application</button></div>`;
   if (k.appSubmitted) return '';
-  return `${offerBox(k)}<div style="margin-top:12px"><button class="btn block" data-app="${k.id}">${k.application ? 'Continue application form' : 'Fill application form'}</button></div>`;
+  const started = !!k.application;
+  return `${offerBox(k)}<div class="todo"><div class="kicker" style="margin:0">What to do now</div>
+    <div class="todoh">${started ? `Finish ${esc(k.name)}'s application form` : `Fill ${esc(k.name)}'s application form`}</div>
+    <p>${started ? 'Your answers are saved. Continue from where you stopped.' : 'It takes about 15 minutes. Keep these ready: your child\'s photo, birth certificate and Aadhaar, and a parent\'s Aadhaar.'}</p>
+    <button class="btn block todob" data-app="${k.id}">${started ? 'Continue the application form' : 'Start the application form'} →</button></div>`;
 }
 // Aadhaar numbers carry a Verhoeff check digit: this catches typing mistakes
 const VD = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
@@ -2383,12 +2389,17 @@ const STEP_KEYS = [
   ['Admission Offered', () => N('offered')],
   ['Enrolment Confirmed', () => `Balance fees · ${N('confirmed')}`]
 ];
+// Progress tracker – shows where the family is; it is not a menu (nothing here is tapped)
 function stepsHtml(s) {
   const idx = STATUS.indexOf(s.status || 'Enquiry'); // 0 = Enquiry
-  return `<div class="steps">${STEP_KEYS.map(([k, l], i) => {
-    const si = STATUS.indexOf(k), done = idx >= si, now = !done && idx === si - 1;
-    return `<div><span class="dot ${done ? 'done' : now ? 'now' : ''}">${done ? '✓' : ''}</span><span class="${done || now ? '' : 'muted'}">${esc(l())}</span></div>`;
-  }).join('')}</div>`;
+  const rows = STEP_KEYS.map(([k, l]) => { const si = STATUS.indexOf(k); return { l: l(), done: idx >= si }; });
+  const nDone = rows.filter((r) => r.done).length, n = rows.length, all = nDone === n;
+  const nowI = all ? -1 : rows.findIndex((r) => !r.done);
+  return `<div class="journey" aria-label="Admission progress">
+    <div class="jh"><span>Your admission journey</span><b>${all ? 'Complete' : `Step ${nowI + 1} of ${n}`}</b></div>
+    <div class="jbar"><i style="width:${Math.round((nDone / n) * 100)}%"></i></div>
+    <ol class="jsteps">${rows.map((r, i) => `<li class="${r.done ? 'done' : i === nowI ? 'now' : ''}"><span class="jd">${r.done ? '✓' : i + 1}</span><span class="jl">${esc(r.l)}${i === nowI ? ' <em>You are here</em>' : ''}</span></li>`).join('')}</ol>
+    <div class="jnote">This shows your progress and updates by itself.</div></div>`;
 }
 
 // ---------- one payment screen for every fee (UPI + reference number; Cashfree later) ----------
