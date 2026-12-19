@@ -1617,7 +1617,21 @@ function leadDetail(l, back) {
 }
 
 // ---------- Dashboard: funnel, conversion, lost reasons, sources, callers, year on year ----------
+// Children whose fee was paid at the office and whose parent then submitted the form, but who were left at "Enquiry"
+async function healPaidEnquiries() {
+  if (!['admin', 'office'].includes(S.profile.role) || healPaidEnquiries.done) return;
+  healPaidEnquiries.done = true;
+  try {
+    const snap = await getDocs(query(collection(db, 'students'), where('status', '==', 'Enquiry'), where('appSubmitted', '==', true)));
+    for (const d of snap.docs) {
+      const x = d.data(); if (!x.appFee) continue;
+      if (!campusOk(x.campus)) continue;
+      try { await updateDoc(doc(db, 'students', d.id), { status: 'Application submitted', history: arrayUnion(historyEntry('Moved to Application submitted (fee paid at the office, form submitted by the parent)')) }); } catch (e) { /* not this campus */ }
+    }
+  } catch (e) { console.warn('heal', e); }
+}
 async function paneDashboard() {
+  healPaidEnquiries();
   await paneDashboard0();
   if (S.profile.role !== 'admin' || !$('#pane')) return;
   const c = document.createElement('div'); c.className = 'card'; c.style.cssText = 'display:flex;gap:12px;align-items:center;flex-wrap:wrap';
@@ -1694,6 +1708,7 @@ async function paneDashboard0() {
 
 // ---------- Enquiries & follow-up: who is stuck at which step, so the office can call them ----------
 async function paneEnquiries() {
+  healPaidEnquiries();
   const pane = $('#pane');
   const formLink = appLink('form=enquiry');
   pane.innerHTML = '<div class="card muted">Loading…</div>';
@@ -1865,7 +1880,7 @@ function offerBox(k) {
 function parentAppBox(k) {
   if (k.status !== 'Enquiry' && !k.appSubmitted) return '';
   if (k.appSubmitted && !k.appFee) return `<div class="note" style="margin-top:12px"><b>Application received.</b> ${k.application?.payment?.utr ? `Your ₹500 UPI payment (ref. ${esc(k.application.payment.utr)}) is being checked by the office. You'll get the receipt on WhatsApp.` : `Please pay the ${esc(N('appFee'))} of ₹500 at the campus office.`} <button class="btn ghost small" data-app="${k.id}" style="margin-left:6px">View application</button></div>`;
-  if (k.appSubmitted) return '';
+  if (k.appSubmitted) return `<div class="carried" style="margin-top:12px">✓ <b>Application received.</b> The office is confirming it. You can choose your ${esc(N('slot'))} as soon as it is confirmed – please refresh (↻) in a little while.</div>`;
   const started = !!k.application;
   return `${offerBox(k)}<div class="todo"><div class="kicker" style="margin:0">What to do now</div>
     <div class="todoh">${started ? `Finish ${esc(k.name)}'s application form` : `Fill ${esc(k.name)}'s application form`}</div>
@@ -2272,8 +2287,9 @@ async function viewApplication(k) {
     return need;
   };
   // write the form fields without touching the uploaded documents (they are saved separately)
-  const write = (app, submit) => {
+  const write = (app, submit, moveOn) => {
     const ch = { appUpdated: serverTimestamp() };
+    if (moveOn) ch.status = 'Application submitted'; // fee already paid at the office (₹300 paper form): go straight to the Interaction Slot
     Object.entries(app).forEach(([key, val]) => (ch[`application.${key}`] = val));
     if (submit) { ch.appSubmitted = true; ch.appSubmittedAt = serverTimestamp(); if (k.appUnlocked) ch.appUnlocked = false; }
     return updateDoc(doc(db, 'students', k.id), ch);
@@ -2310,7 +2326,9 @@ async function viewApplication(k) {
       await write(app, false);
       return viewAppPreview({ ...k, application: { ...(k.application || {}), ...app, docs } }, app, { onSubmit: async () => {
         if (payOn(app.campus) && !k.appFee && !k.application?.payment) return viewAppPay(k, app);
-        await write(app, true); toast('Application submitted. Thank you!'); viewParent();
+        try { await write(app, true, (k.status || 'Enquiry') === 'Enquiry' && !!k.appFee); }
+        catch (e) { if (!/permission|insufficient/i.test(String(e?.code || e))) throw e; await write(app, true); }
+        toast('Application submitted. Thank you!'); viewParent();
       } });
     } catch (e) { $('#err').textContent = niceError(e); }
   });
@@ -2501,6 +2519,7 @@ const payBalance = (k) => { const f = feeInfo(k); if (cfOn()) return viewPayAmou
 // One screen for the Admin Manager: family + child + the ₹300 (who received it, form number, date) → receipt, application number,
 // lead (stage Applied) and – if wanted – the parent's app login by WhatsApp. Nothing more is due from these families for the application.
 async function panePaperForms() {
+  healPaidEnquiries();
   const pane = $('#pane'); pane.innerHTML = '<p class="muted">Loading…</p>';
   let studs = [], staff = [];
   try { [studs, staff] = await Promise.all([loadStudents(), getDocs(collection(db, 'users')).then((s) => s.docs.map((d) => d.data()).filter((u) => u.role && u.role !== 'parent')).catch(() => [])]); } catch (e) { pane.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
