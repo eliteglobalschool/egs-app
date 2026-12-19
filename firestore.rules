@@ -45,7 +45,7 @@ service cloud.firestore {
       );
       allow update: if isAdmin()
         // the office links a parent's children to an existing login
-        || ((hasRole('office') || isBackup()) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['familyId']) && resource.data.get('familyId', '') == '')
+        || ((hasRole('office') || hasRole('calldesk') || isBackup()) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['familyId']) && resource.data.get('familyId', '') == '')
         // each person saves their own phone's notification token
         || (signedIn() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fcm', 'fcmAt']));
     }
@@ -63,7 +63,7 @@ service cloud.firestore {
     match /invites/{tok} {
       allow get: if true;
       allow list, delete: if isAdmin();
-      allow create: if isAdmin() || (hasRole('office') && request.resource.data.role == 'parent')
+      allow create: if isAdmin() || ((hasRole('office') || hasRole('calldesk')) && request.resource.data.role == 'parent')
         || (hasRole('hr') && request.resource.data.role == 'teacher')
         || (isBackup() && request.resource.data.role == 'parent' && request.resource.data.familyId == request.resource.data.mobile);
       allow update: if isAdmin() || (signedIn() && resource.data.used == false && resource.data.mobile == myMobile()
@@ -106,12 +106,17 @@ service cloud.firestore {
     match /families/{fid} {
       allow read: if isStaff() || myFamily() == fid;
       allow write: if isOfficeAny();
+      // the call desk gives parent logins: makes / updates the family (one per mobile)
+      allow create, update: if hasRole('calldesk') && request.resource.data.parentMobile == fid;
       // the Apps Script server login turns a new online enquiry into a family (one per mobile)
       allow create, update: if isBackup() && request.resource.data.parentMobile == fid;
     }
     match /students/{sid} {
       allow read: if isStaff() || (signedIn() && myFamily() == resource.data.familyId);
       allow create: if canAdm(request.resource.data.campus);
+      // the call desk gives parent logins: adds the enquiry's children (status Enquiry only, nothing paid)
+      allow create: if hasRole('calldesk') && request.resource.data.status == 'Enquiry'
+        && request.resource.data.keys().hasOnly(['name', 'grade', 'campus', 'dob', 'gender', 'familyId', 'parentName', 'parentMobile', 'status', 'source', 'fromLead', 'created', 'history']);
       // ... and adds the enquiry's children
       allow create: if isBackup() && request.resource.data.status == 'Enquiry' && request.resource.data.familyId == request.resource.data.parentMobile;
       allow delete: if isAdmin();

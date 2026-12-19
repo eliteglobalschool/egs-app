@@ -1778,6 +1778,7 @@ async function paneEnquiries() {
   };
   const SECS = [];
   const sec = (id, title, help, rows, extra) => { SECS.push({ id, rows, extra }); return `<div class="card" data-fold data-key="fu-${id}"><h2>${title} <span class="pill ${rows.length ? 'y' : ''}" id="${id}n">${rows.length}</span></h2><p class="muted small" style="margin:0 0 8px">${help}</p>
+    ${id === 'f0' ? '<div class="row" style="margin:0 0 8px"><button class="btn small" id="f0bulk">Give app login on WhatsApp to everyone shown</button><span class="small muted" id="f0bulko"></span></div>' : ''}
     ${id === 'f1' ? `<div class="row" style="margin:0 0 8px"><button class="btn small" id="fbulk">Send the form link on WhatsApp to everyone shown (Not interested are skipped)</button><span class="small muted" id="fbulko"></span></div>` : ''}
     <div class="list" id="${id}"></div></div>`; };
   pane.innerHTML = `<div class="card filters"><div class="row"><input id="eq" class="grow" style="min-width:220px" placeholder="Search name, mobile, child, area or LD / ENQ no.">
@@ -1793,8 +1794,8 @@ async function paneEnquiries() {
         <div class="small muted">${(r.children || []).map((c) => `${esc(c.name)} (${esc(c.grade)}, ${campusName(c.campus)})`).join(', ')} · ${esc(fmtDate(r.created))}${r.heardFrom ? ' · ' + esc(r.heardFrom) : ''}${r.transport === 'Yes' ? ' · Transport' : ''}${r.message ? ' · “' + esc(r.message) + '”' : ''}</div><div data-eo></div></div>
         <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(r.mobile)}">Call</a>${myRole() === 'calldesk' ? '' : `<button class="btn small" data-acc="${esc(r.id)}">Accept + login link</button>`}<button class="btn ghost small" data-junk="${esc(r.id)}">Not genuine</button></div></div>`).join('') : '<div class="muted">No new online enquiries.</div>'}</div></div>
     ${sec('f1', '1 · Form link sent – enquiry not filled', 'The caller sent the enquiry form link, but the parent has not filled it yet. Call and help them fill it, or send the link again (older families got the old form link, so send them the new one).', g1, (r) => `<button class="btn ghost small" data-form>${r.l?.formSentAt ? 'Send form link again' : 'Send form link'}</button>${r.l ? `<a class="btn ghost small" data-wa target="_blank" rel="noopener" href="${esc(waFormLink(r.l))}">WhatsApp from my phone</a>` : ''}`)}
-    ${sec('f0', '1b · Enquiry received – no app login yet', 'These families made an enquiry but have not been given a parent login. Press "Give app login" (or the button in Leads & calls to do all at once).', g0, () => (myRole() === 'calldesk' ? '' : '<button class="btn ghost small" data-again>Give app login</button>'))}
-    ${sec('f2', '2 · Login link sent – parent has not signed in', 'The parent got the login link but has not set a PIN yet. Call them, or send the link again.', g2, () => (myRole() === 'calldesk' ? '' : '<button class="btn ghost small" data-again>Send link again</button>'))}
+    ${sec('f0', '1b · Enquiry received – no app login yet', 'These families filled the enquiry form but have not been given a parent login. Press "Give app login" for one family, or the button below for everyone shown – each parent gets the login link on WhatsApp.', g0, () => '<button class="btn ghost small" data-again>Give app login</button>')}
+    ${sec('f2', '2 · Login link sent – parent has not signed in', 'The parent got the login link but has not set a PIN yet. Call them, or send the link again.', g2, () => '<button class="btn ghost small" data-again>Send link again</button>')}
     ${sec('f3', '3 · Signed in – application not finished', 'The parent has a login but has not submitted the application form.', g3)}
     ${sec('f4', '4 · Application submitted – ₹500 not paid', 'The form is submitted but the application fee has not come in.', g4)}
     ${sec('f5', '5 · ₹500 paid – Interaction Slot not booked', 'Help the parent choose a date and time in the app (or book it for them from the office).', g5)}
@@ -1844,6 +1845,20 @@ async function paneEnquiries() {
     if (again) again.onclick = () => busy(again, async () => { const box = document.createElement('div'); el.after(box); try { await giveAppLogin(l, box); } catch (e) { toast(niceError(e)); } });
   }); }
   drawSecs();
+  const f0b = $('#f0bulk');
+  if (f0b) f0b.onclick = async () => {
+    const list = SECS.find((x) => x.id === 'f0').rows.filter(ok).map((r) => r.l).filter((l) => l && !l.appLogin);
+    if (!list.length) return toast('Nobody shown here needs a login.');
+    if (!confirm(`Give the app login to ${list.length} famil${list.length > 1 ? 'ies' : 'y'}? Each parent gets the login link on WhatsApp.`)) return;
+    f0b.disabled = true; let ok2 = 0, no = 0; const sink = document.createElement('div');
+    for (let i = 0; i < list.length; i++) {
+      $('#f0bulko').textContent = `Giving login ${i + 1} of ${list.length}… keep this page open.`;
+      try { await giveAppLogin(list[i], sink); ok2++; } catch (e) { no++; console.warn(e); }
+      await new Promise((w) => setTimeout(w, 400));
+    }
+    $('#f0bulko').textContent = `Done: ${ok2} famil${ok2 === 1 ? 'y' : 'ies'} got the login link${no ? `, ${no} could not be done (open them one by one)` : ''}.`;
+    f0b.disabled = false; cacheClear();
+  };
   const fbk = $('#fbulk');
   if (fbk) fbk.onclick = async () => {
     const shownL = SECS.find((x) => x.id === 'f1').rows.filter(ok).map((r) => r.l).filter(Boolean);
