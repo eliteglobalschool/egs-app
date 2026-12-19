@@ -204,6 +204,7 @@ onAuthStateChanged(auth, async (user) => {
     S.profile = { id: user.uid, ...p.data() };
     await loadSettings();
     if (params.get('paid')) return afterCashfree(params.get('paid'));
+    if (params.get('tab')) { S.tab = params.get('tab'); history.replaceState(null, '', location.pathname); }
     return route();
   } catch (e) {
     render(`<div class="wrap"><div class="center"><p class="err">${esc(niceError(e))}</p><button class="btn ghost" id="out">Sign out</button></div></div>`);
@@ -518,13 +519,14 @@ function viewTeacher() {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['paper', 'Paper forms (₹300)'], ['pay', 'Payments'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'slots', 'paper', 'pay', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['rec', 'qp', 'staff'] };
+const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['paper', 'Paper forms (₹300)'], ['pay', 'Payments'], ['conc', 'Concessions'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'slots', 'paper', 'pay', 'conc', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'conc', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['rec', 'qp', 'staff'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Admissions', ['dash', 'leads', 'enq', 'slots', 'paper']], ['Students', ['students', 'classes', 'add', 'old']], ['Finance', ['pay']], ['Recruitment', ['rec', 'qp']], ['School', ['staff', 'settings']]];
-const NAV_LABEL = { paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
+const NAV_GROUPS = [['Admissions', ['dash', 'leads', 'enq', 'slots', 'paper']], ['Students', ['students', 'classes', 'add', 'old']], ['Finance', ['pay', 'conc']], ['Recruitment', ['rec', 'qp']], ['School', ['staff', 'settings']]];
+const NAV_LABEL = { conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
 const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const NAV_ICON = {
+  conc: ic('<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/><path d="M10 15l5-5"/>'),
   paper: ic('<path d="M7 3h10v18l-5-3-5 3z"/><path d="M10 8h4M10 12h4"/>'),
   qp: ic('<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h6"/>'),
   slots: ic('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M8 13h3M8 17h6"/>'),
@@ -556,7 +558,7 @@ function viewAdmin() {
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button[data-t]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
   $$('.side .sgh').forEach((h) => (h.onclick = () => { const g = h.closest('.sg'), shut = g.classList.toggle('shut'); h.setAttribute('aria-expanded', String(!shut)); const list = navShut().filter((x) => x !== h.dataset.g); if (shut) list.push(h.dataset.g); try { localStorage.setItem('egs_navshut', JSON.stringify(list)); } catch (e) { /* ignore */ } }));
-  ({ paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 const navShut = () => { try { return JSON.parse(localStorage.getItem('egs_navshut') || '[]'); } catch (e) { return []; } };
@@ -682,6 +684,7 @@ async function studentDetail(s) {
   ${officeSteps(s)}
   ${adminAppCard(s)}
   ${scorecardCard(s)}
+  ${concCardHtml(s)}
   <div class="card" data-fold><h2>History <span class="fsum">${(s.history || []).length} entries</span></h2><div class="scroll"><table><tr><th>Date</th><th>What happened</th><th>By</th></tr>${hist || '<tr><td colspan="3" class="muted">No history yet.</td></tr>'}</table></div></div>`;
   $('#back').onclick = () => paneStudents();
   foldCards(pane);
@@ -694,6 +697,7 @@ async function studentDetail(s) {
   }
   bindAdminApp(s);
   bindScorecard(s);
+  if ($('#cask')) $('#cask').onclick = () => { S.concFor = s.id; S.tab = 'conc'; viewAdmin(); window.scrollTo({ top: 0 }); };
   if ($('#pvs')) $('#pvs').onclick = () => openParentPreview({ real: true, parentName: fam.parentName || s.parentName || 'Parent', kids: [s, ...sibs], back: () => studentDetail(s) });
   $('#inv').onclick = () => busy($('#inv'), () => makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: fam.parentMobile || s.parentMobile, familyId: s.familyId }, $('#invout'), [s.name, ...sibs.map((x) => x.name)].join(' & ')));
   const reload = async () => { const fresh = await getDoc(doc(db, 'students', s.id)); studentDetail({ id: s.id, ...fresh.data() }); };
@@ -3675,6 +3679,138 @@ async function mergeStudents(src, dst) {
     for (const r of rs) await updateDoc(doc(db, 'receipts', r.id), { studentId: dst.id, name: (dst.application || ch.application || {}).childName || dst.name, mergedFrom: src.name });
   } catch (e) { toast('Merged. The receipt still shows the old spelling until the new Firestore rules are published.'); }
   return { ...dst, ...ch, history: ch.history };
+}
+
+// ---------- Concessions: asked for by the accountant / office, approved by Management (Correspondent, Principal, VP) ----------
+// Approved concessions are saved on the child (students.concessions) and used by the fees screens.
+const TERM_FEE_2728 = { LKG: 58000, UKG: 59500, 'Grade 1': 65000, 'Grade 2': 65000, 'Grade 3': 65000, 'Grade 4': 67000, 'Grade 5': 67000, 'Grade 6': 69500, 'Grade 7': 69500, 'Grade 8': 72500, 'Grade 9': 72500 };
+const KIT_FEE_2728 = 10000;
+const CONC_TYPES = [
+  ['staff', 'Staff child', 'pct', 25], ['vp', "Vice Principal's child", 'pct', 50], ['tiger', 'Tiger / Sensorisch', 'pct', 20],
+  ['referral', "Referral (for the referring parent's child)", 'amt', 5000], ['transfer', 'Star Grade 5 → Smart Grade 6 transfer', 'amt', 2000],
+  ['sibling', 'Sibling', 'pct', 0], ['returning', 'Returning student benefit', 'amt', 0], ['special', 'Special concession', 'amt', 0],
+];
+const CONC_HEADS = [['term', 'Term (tuition) fee'], ['enrol', 'Enrolment Fee'], ['kit', 'Kit fee'], ['all', 'Term fee + kit']];
+const concHeadName = (h) => (CONC_HEADS.find((x) => x[0] === h) || [h, h])[1];
+function concBase(s, head) {
+  const g = s.grade || s.application?.grade, t = TERM_FEE_2728[g] || 0;
+  return head === 'term' ? t : head === 'enrol' ? FEE.enrol : head === 'kit' ? KIT_FEE_2728 : head === 'all' ? (t ? t + KIT_FEE_2728 : 0) : 0;
+}
+function concEstimate(s, c) { if (c.mode === 'amt') return Number(c.value) || 0; const b = concBase(s, c.appliesTo); return b ? Math.round((b * (Number(c.value) || 0)) / 100) : 0; }
+const concText = (c) => `${esc(c.label)} – ${c.mode === 'pct' ? `${esc(String(c.value))}%` : rupees(c.value)} on the ${esc(concHeadName(c.appliesTo).toLowerCase())}`;
+const canAskConc = () => ['admin', 'office', 'accounts'].includes(myRole());
+const concPill = (st) => `<span class="pill ${st === 'approved' ? 'g' : st === 'pending' ? 'y' : 'r'}">${st === 'approved' ? 'Approved' : st === 'pending' ? 'Waiting for approval' : 'Not approved'}</span>`;
+
+function concFormHtml(s) {
+  return `<div class="grid2">
+    <div><label>Concession *</label><select id="ct2">${CONC_TYPES.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
+    <div><label>On which fee *</label><select id="ch2">${CONC_HEADS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
+    <div><label>How much *</label><div class="row" style="gap:6px;flex-wrap:nowrap"><input id="cv2" type="number" min="0" style="flex:1"><select id="cm2" style="width:auto"><option value="pct">%</option><option value="amt">₹</option></select></div></div>
+    <div><label>Works out to</label><div id="ce2" class="muted" style="padding:10px 0">–</div></div></div>
+    <label>Reason / details * <span class="small muted">(for example: staff name and post, referring family, sibling's name)</span></label><textarea id="cr2" rows="2"></textarea>`;
+}
+function bindConcForm(getStudent) {
+  const typeSet = () => { const t = CONC_TYPES.find((x) => x[0] === $('#ct2').value); $('#cm2').value = t[2]; $('#cv2').value = t[3] || ''; est(); };
+  const est = () => { const st = getStudent(); const c = { mode: $('#cm2').value, value: Number($('#cv2').value), appliesTo: $('#ch2').value }; const e = st ? concEstimate(st, c) : 0;
+    $('#ce2').textContent = !st ? 'Choose the child first' : e ? `about ${rupees(e)}${c.mode === 'pct' ? ` (${c.value}% of ${rupees(concBase(st, c.appliesTo))})` : ''}` : c.mode === 'pct' ? 'The fee for this class is not set yet' : '–'; };
+  $('#ct2').onchange = typeSet; ['#cv2', '#cm2', '#ch2'].forEach((x) => ($(x).oninput = $(x).onchange = est));
+  typeSet();
+  return () => {
+    const st = getStudent(), t = CONC_TYPES.find((x) => x[0] === $('#ct2').value);
+    const c = { type: t[0], label: t[1], mode: $('#cm2').value, value: Number($('#cv2').value), appliesTo: $('#ch2').value, reason: $('#cr2').value.trim() };
+    if (!st) throw new Error('Please choose the child.');
+    if (!(c.value > 0)) throw new Error('Please enter how much.');
+    if (c.mode === 'pct' && c.value > 100) throw new Error('A percentage cannot be more than 100.');
+    if (c.reason.length < 3) throw new Error('Please write the reason.');
+    return { st, c };
+  };
+}
+async function askConcession(st, c) {
+  const ref = doc(collection(db, 'concessions'));
+  const data = { ...c, appliesToName: concHeadName(c.appliesTo), studentId: st.id, studentName: st.name, grade: st.grade || '', campus: st.campus || '', familyId: st.familyId || '', parentMobile: st.parentMobile || '',
+    estimate: concEstimate(st, c), status: 'pending', requestedBy: { uid: S.profile.id, name: S.profile.name || '', mobile: S.profile.mobile || '', role: myRole() }, requestedAt: new Date().toISOString(), created: serverTimestamp() };
+  await setDoc(ref, data);
+  try { await callScript({ action: 'concNotify', id: ref.id }); } catch (e) { console.warn('concNotify', e); }
+  return { id: ref.id, ...data };
+}
+async function decideConcession(c, approve, note) {
+  const now = new Date().toISOString(), by = S.profile.name || S.profile.mobile;
+  const b = writeBatch(db);
+  b.update(doc(db, 'concessions', c.id), { status: approve ? 'approved' : 'rejected', decidedBy: by, decidedByUid: S.profile.id, decidedAt: now, decisionNote: note || '' });
+  const hist = historyEntry(`Concession ${approve ? 'approved' : 'not approved'}: ${c.label} – ${c.mode === 'pct' ? c.value + '%' : '₹' + c.value} on the ${concHeadName(c.appliesTo).toLowerCase()} (asked by ${c.requestedBy?.name || ''})${note ? ' – ' + note : ''}`);
+  if (approve) b.update(doc(db, 'students', c.studentId), { concessions: arrayUnion({ id: c.id, type: c.type, label: c.label, mode: c.mode, value: c.value, appliesTo: c.appliesTo, reason: c.reason, approvedBy: by, approvedAt: now, askedBy: c.requestedBy?.name || '' }), history: arrayUnion(hist), updated: serverTimestamp() });
+  else b.update(doc(db, 'students', c.studentId), { history: arrayUnion(hist), updated: serverTimestamp() });
+  await b.commit();
+  try { await callScript({ action: 'concNotify', id: c.id, event: 'decided' }); } catch (e) { /* notification only */ }
+}
+
+async function paneConcessions() {
+  const pane = $('#pane'); pane.innerHTML = '<p class="muted">Loading…</p>';
+  let list = [], studs = [], cfg = {}, admins = [];
+  try {
+    const cq = myCampus() === 'BOTH' ? collection(db, 'concessions') : query(collection(db, 'concessions'), where('campus', '==', myCampus()));
+    [list, studs] = await Promise.all([getDocs(cq).then((q) => q.docs.map((d) => ({ id: d.id, ...d.data() }))), loadStudents()]);
+    if (myRole() === 'admin') {
+      try { const d = await getDoc(doc(db, 'settings', 'concession')); cfg = d.exists() ? d.data() : {}; } catch (e) { /* none */ }
+      try { admins = (await getDocs(query(collection(db, 'users'), where('role', '==', 'admin')))).docs.map((d) => d.data()); } catch (e) { /* none */ }
+    }
+  } catch (e) { pane.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
+  list = list.filter((c) => campusOk(c.campus)).sort((a, b) => String(b.requestedAt || '').localeCompare(String(a.requestedAt || '')));
+  const pending = list.filter((c) => c.status === 'pending'), isAdm = myRole() === 'admin';
+  const studTxt = (x) => `${x.name} · ${x.grade || ''} · ${campusShort(x.campus)} · ${x.parentName || ''} ${x.parentMobile || ''}${x.appSlNo ? ' · ' + x.appSlNo : ''}${x.admissionNo ? ' · ' + x.admissionNo : ''}`;
+  const pre = S.concFor ? studs.find((x) => x.id === S.concFor) : null; S.concFor = null;
+  const row = (c) => `<div class="item" data-c="${esc(c.id)}" style="align-items:flex-start"><div class="grow">
+      <b>${esc(c.studentName)}</b> <span class="small muted">· ${esc(c.grade)} · ${esc(campusShort(c.campus))}</span> ${concPill(c.status)}
+      <div>${concText(c)}${c.estimate ? ` <span class="muted">(about ${rupees(c.estimate)})</span>` : ''}</div>
+      <div class="small muted">Reason: ${esc(c.reason || '')}</div>
+      <div class="small muted">Asked by ${esc(c.requestedBy?.name || '')} on ${esc(fmtDate(c.requestedAt))}${c.decidedBy ? ` · ${c.status === 'approved' ? 'Approved' : 'Not approved'} by ${esc(c.decidedBy)} on ${esc(fmtDate(c.decidedAt))}` : ''}${c.decisionNote ? ` · “${esc(c.decisionNote)}”` : ''}</div></div>
+      ${c.status === 'pending' && isAdm ? `<div class="row" style="gap:6px;flex:none"><button class="btn small" data-ok="${esc(c.id)}">Approve</button><button class="btn ghost small" data-no="${esc(c.id)}">Reject</button></div>` : ''}</div>`;
+  pane.innerHTML = `<div class="card" data-fold="open" data-key="conc-wait"><h2>Waiting for approval <span class="pill ${pending.length ? 'y' : ''}">${pending.length}</span></h2>
+      <p class="muted small" style="margin:0 0 8px">${isAdm ? 'Approve or reject. An approved concession is applied to the child straight away and recorded with your name.' : 'The Correspondent, Principal or Vice Principal approves these. You will get a notification when it is decided.'}</p>
+      <div class="list">${pending.length ? pending.map(row).join('') : '<p class="muted">Nothing waiting.</p>'}</div></div>
+    ${canAskConc() ? `<div class="card" data-fold="${pre ? 'open' : ''}" data-key="conc-new"><h2>Ask for a concession</h2>
+      <label>Child *</label><input id="cs2" list="cs2l" placeholder="Type the child's or parent's name, mobile or application no." value="${pre ? esc(studTxt(pre)) : ''}" autocomplete="off">
+      <datalist id="cs2l">${studs.filter((x) => campusOk(x.campus) && !['Withdrawn', 'Admission could not be offered'].includes(x.status)).map((x) => `<option value="${esc(studTxt(x))}">`).join('')}</datalist>
+      ${concFormHtml()}
+      <div class="row" style="margin-top:10px"><button class="btn" id="cgo2">Send for approval</button></div><div id="cout2"></div></div>` : ''}
+    <div class="card" data-fold data-key="conc-all"><h2>All concessions <span class="pill">${list.length}</span></h2>
+      <div class="row" style="margin-bottom:8px"><select id="cf2" style="width:auto"><option value="">All</option><option value="approved">Approved</option><option value="pending">Waiting</option><option value="rejected">Not approved</option></select>
+      <button class="btn ghost small" id="cdl2">Download (CSV)</button></div><div class="list" id="call2"></div></div>
+    ${isAdm ? `<div class="card" data-fold data-key="conc-who"><h2>Who approves <span class="fsum">${(cfg.approvers || []).length ? esc((cfg.approvers || []).map((a) => a.name).join(', ')) : 'All Management logins'}</span></h2>
+      <p class="muted small" style="margin:0 0 8px">These people get the email and app notification for every new request. Any Management login can approve in the app.</p>
+      <div id="capp">${admins.map((u) => { const a = (cfg.approvers || []).find((x) => x.mobile === u.mobile); return `<div class="row" style="gap:8px;margin:6px 0;align-items:center"><label style="margin:0;display:flex;gap:6px;align-items:center;min-width:220px"><input type="checkbox" data-am="${esc(u.mobile)}" data-an="${esc(u.name || '')}" ${a ? 'checked' : ''} style="width:auto"> ${esc(u.name || u.mobile)}</label><input type="email" placeholder="Email" data-ae="${esc(u.mobile)}" value="${esc(a?.email || '')}" style="max-width:280px"></div>`; }).join('') || '<p class="muted">No Management logins found.</p>'}</div>
+      <button class="btn small" id="capps">Save approvers</button></div>` : ''}`;
+  foldCards(pane);
+  const drawAll = () => { const f = $('#cf2').value, l = list.filter((c) => !f || c.status === f); $('#call2').innerHTML = l.length ? l.map(row).join('') : '<p class="muted">None.</p>'; bindDecide($('#call2')); };
+  const bindDecide = (root) => {
+    $$('[data-ok]', root).forEach((b) => (b.onclick = () => busy(b, async () => { const c = list.find((x) => x.id === b.dataset.ok); const note = prompt('Note (optional):', '') ?? null; if (note === null) return; try { await decideConcession(c, true, note.trim()); toast('Approved and applied to the child.'); paneConcessions(); } catch (e) { toast(niceError(e)); } })));
+    $$('[data-no]', root).forEach((b) => (b.onclick = () => busy(b, async () => { const c = list.find((x) => x.id === b.dataset.no); const note = prompt('Why is it not approved? (the person who asked will see this)', ''); if (note === null) return; if (!note.trim()) return toast('Please write a short reason.'); try { await decideConcession(c, false, note.trim()); toast('Marked as not approved.'); paneConcessions(); } catch (e) { toast(niceError(e)); } })));
+  };
+  bindDecide(pane.querySelector('[data-key=conc-wait]'));
+  $('#cf2').onchange = drawAll; drawAll();
+  $('#cdl2').onclick = () => downloadCsv('concessions.csv', [['Child', 'Class', 'Campus', 'Concession', 'Mode', 'Value', 'On', 'About (₹)', 'Reason', 'Status', 'Asked by', 'Asked on', 'Decided by', 'Decided on', 'Note'],
+    ...list.map((c) => [c.studentName, c.grade, campusShort(c.campus), c.label, c.mode === 'pct' ? '%' : '₹', c.value, concHeadName(c.appliesTo), c.estimate || '', c.reason, c.status, c.requestedBy?.name || '', fmtDate(c.requestedAt), c.decidedBy || '', c.decidedAt ? fmtDate(c.decidedAt) : '', c.decisionNote || ''])]);
+  if ($('#cgo2')) {
+    const pick = () => studs.find((x) => studTxt(x) === $('#cs2').value);
+    const read = bindConcForm(pick);
+    $('#cs2').onchange = () => $('#ch2').dispatchEvent(new Event('change'));
+    $('#cgo2').onclick = () => busy($('#cgo2'), async () => {
+      try { const { st, c } = read(); const dup = list.find((x) => x.studentId === st.id && x.type === c.type && x.status !== 'rejected'); if (dup && !confirm(`${st.name} already has “${c.label}” (${dup.status === 'approved' ? 'approved' : 'waiting'}). Ask again anyway?`)) return;
+        await askConcession(st, c); toast('Sent for approval.'); paneConcessions(); } catch (e) { $('#cout2').innerHTML = `<p class="err">${esc(niceError(e))}</p>`; }
+    });
+  }
+  if ($('#capps')) $('#capps').onclick = () => busy($('#capps'), async () => {
+    const approvers = $$('[data-am]').filter((x) => x.checked).map((x) => ({ name: x.dataset.an, mobile: x.dataset.am, email: ($(`[data-ae="${x.dataset.am}"]`).value || '').trim() }));
+    try { await setDoc(doc(db, 'settings', 'concession'), { approvers, updated: serverTimestamp() }, { merge: true }); toast('Saved.'); } catch (e) { toast(niceError(e)); }
+  });
+}
+// On the student page
+function concCardHtml(s) {
+  const cs = s.concessions || [];
+  if (!cs.length && !canAskConc()) return '';
+  return `<div class="card" data-fold><h2>Concessions <span class="fsum">${cs.length ? cs.map((c) => esc(c.label)).join(', ') : 'None'}</span></h2>
+    ${cs.length ? cs.map((c) => `<div class="small" style="margin:4px 0">✓ ${concText(c)}${concEstimate(s, c) ? ` <span class="muted">(about ${rupees(concEstimate(s, c))})</span>` : ''} <span class="muted">· approved by ${esc(c.approvedBy || '')} on ${esc(fmtDate(c.approvedAt))}${c.askedBy ? ' · asked by ' + esc(c.askedBy) : ''}</span></div>`).join('') : '<p class="muted small">No concession on this child.</p>'}
+    ${canAskConc() ? '<button class="btn ghost small" id="cask" style="margin-top:8px">Ask for a concession for this child</button>' : ''}</div>`;
 }
 
 // ---------- VP family profile (scorecard): 8 items, each 1–5. A planning aid only – never an admission test (RTE). ----------

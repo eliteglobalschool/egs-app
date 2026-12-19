@@ -150,6 +150,15 @@ service cloud.firestore {
       ));
     }
 
+    // Concessions: the accountant / office asks (pending); only Management (Correspondent, Principal, VP) approves or rejects
+    match /concessions/{id} {
+      allow read: if isAdmin() || hasRole('accounts') || (hasRole('office') && campusOk(resource.data.campus));
+      allow create: if (isAdmin() || hasRole('accounts') || (hasRole('office') && campusOk(request.resource.data.campus)))
+        && request.resource.data.status == 'pending' && request.resource.data.requestedBy.uid == request.auth.uid;
+      allow update: if isAdmin() && resource.data.status == 'pending' && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedBy', 'decidedByUid', 'decidedAt', 'decisionNote']);
+    }
+
     // Fee receipts – one per payment. Parents see their own; the office / accounts make them; Management can mark one cancelled.
     match /receipts/{id} {
       allow read: if isStaff() || (signedIn() && resource.data.familyId == myFamily());
