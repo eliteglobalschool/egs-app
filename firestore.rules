@@ -150,6 +150,8 @@ service cloud.firestore {
       allow read: if isStaff() || (signedIn() && resource.data.familyId == myFamily());
       allow create: if isMoney() || isBackup();
       allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['void', 'voidWhy', 'voidBy', 'voidAt']);
+      // Director: when a duplicate child is merged, the receipt moves to the child that is kept
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['studentId', 'name', 'mergedFrom']);
     }
 
     // Recruitment and the question bank – Management and HR

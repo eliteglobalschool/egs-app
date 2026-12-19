@@ -674,6 +674,7 @@ async function studentDetail(s) {
   <div class="row" style="margin-top:12px" id="acts">
     ${!['Withdrawn', 'Admission could not be offered'].includes(st) && canAdm(s.campus) ? '<button class="btn ghost small" data-w="withdraw">Mark withdrawn (parent withdrew)</button>' : ''}
     ${S.profile.role === 'admin' && !s.admissionNo ? '<button class="btn ghost small" id="delstu" style="color:#B3261E;border-color:#B3261E">Delete (test / duplicate)</button>' : ''}
+    ${S.profile.role === 'admin' && !s.admissionNo && sibs.length ? '<button class="btn ghost small" id="mrg">Merge this duplicate into…</button>' : ''}
   </div></div>
   <div class="card" data-fold><h2>Family <span class="fsum">${esc(fam.parentName || s.parentName || '')} · ${esc(fam.parentMobile || s.parentMobile || '')}${sibs.length ? ` · ${sibs.length} sibling${sibs.length > 1 ? 's' : ''}` : ''}</span></h2><p style="margin:0"><b>${esc(fam.parentName || s.parentName || '')}</b> · ${esc(fam.parentMobile || s.parentMobile || '')}${fam.area ? ` · ${esc(fam.area)}` : ''}</p>
   ${sibs.length ? `<p class="muted small">Brothers and sisters: ${sibs.map((x) => `${esc(x.name)} (${esc(x.grade)}, ${x.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')}</p>` : ''}
@@ -697,6 +698,7 @@ async function studentDetail(s) {
   $('#inv').onclick = () => busy($('#inv'), () => makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: fam.parentMobile || s.parentMobile, familyId: s.familyId }, $('#invout'), [s.name, ...sibs.map((x) => x.name)].join(' & ')));
   const reload = async () => { const fresh = await getDoc(doc(db, 'students', s.id)); studentDetail({ id: s.id, ...fresh.data() }); };
   bindOfficeSteps(s, reload);
+  if ($('#mrg')) $('#mrg').onclick = () => mergeDialog(s, sibs);
   if ($('#delstu')) $('#delstu').onclick = () => busy($('#delstu'), async () => {
     if (!confirm(`Delete ${s.name} permanently? Use this only for test or duplicate records. It cannot be undone.`)) return;
     try { await deleteDoc(doc(db, 'students', s.id)); toast('Deleted.'); paneStudents(); } catch (e) { toast(niceError(e)); }
@@ -707,6 +709,8 @@ async function studentDetail(s) {
 }
 
 const rupees = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
+// Same child, different spelling: Mohamed / Mohammed / Muhammad / Mohd, extra spaces, double letters
+const nameKey = (n) => String(n || '').toLowerCase().replace(/[^a-z]/g, ' ').replace(/\b(mohamm?[ae]d|muhamm?[ae]d|mohd|md|mohamad|muhamad)\b/g, 'muhammad').replace(/\s+/g, '').replace(/(.)\1+/g, '$1');
 const historyEntry = (what) => ({ what, at: new Date().toISOString(), by: S.profile.name || S.profile.mobile });
 
 async function setStatus(s, status) {
@@ -1508,16 +1512,16 @@ async function giveAppLogin(l, out) {
   const m = mobile10(l.mobile);
   if (m.length !== 10) throw new Error('No valid mobile number.');
   const e = l.enquiry || {};
-  const existing = (await getDocs(query(collection(db, 'students'), where('familyId', '==', m)))).docs.map((d) => (d.data().name || '').toLowerCase());
+  const existing = (await getDocs(query(collection(db, 'students'), where('familyId', '==', m)))).docs.map((d) => nameKey(d.data().name));
   let kids = (l.children || []).filter((k) => k.name && k.name !== '?');
   if (!kids.length) { const gs = [...new Set((l.children || []).map((k) => k.grade).filter((g) => GRADES.includes(g)))]; kids = (gs.length ? gs : ['']).map((g, i) => ({ name: gs.length > 1 ? `Child ${i + 1} of ${l.parentName || 'parent'}` : `Child of ${l.parentName || 'parent'}`, grade: g })); }
   const seen = new Set();
-  kids = kids.filter((k) => { const n = k.name.trim().toLowerCase(); if (seen.has(n)) return false; seen.add(n); return true; });
+  kids = kids.filter((k) => { const n = nameKey(k.name); if (seen.has(n)) return false; seen.add(n); return true; });
   const b = writeBatch(db);
   b.set(doc(db, 'families', m), { parentName: l.parentName || '', parentMobile: m, email: l.email || e.email || '', area: l.area || '', address: e.address || '', ...(e.relation ? { relation: e.relation } : {}), updated: serverTimestamp() }, { merge: true });
   let added = 0;
   kids.forEach((k) => {
-    if (existing.includes(k.name.trim().toLowerCase())) return;
+    if (existing.includes(nameKey(k.name))) return;
     const grade = GRADES.includes(k.grade) ? k.grade : '';
     const campus = l.campus || 'SMART';
     b.set(doc(collection(db, 'students')), { name: k.name.trim(), grade, campus, dob: e.dob || '', gender: e.gender || '', familyId: m, parentName: l.parentName || '', parentMobile: m,
@@ -2529,7 +2533,7 @@ async function panePaperForms() {
     <p class="muted small" style="margin:0 0 8px">For families who bought the printed application form at the school (₹300) before the app. Each one gets a receipt and an application number; nothing more is due for the application. Fill one form at a time.</p>
     <div class="grid2">
       <div><label>Parent's name *</label><input id="pfp"></div><div><label>Parent's mobile (WhatsApp) *</label><input id="pfm" inputmode="numeric" maxlength="10"></div>
-      <div><label>Child's name *</label><input id="pfc"></div><div><label>Class applied for *</label><select id="pfg"><option value="">Choose</option>${GRADES.map((g) => `<option>${g}</option>`).join('')}</select></div>
+      <div><label>Child's name *</label><input id="pfc"><div id="pfkw" style="display:none;margin-top:6px"><label for="pfk" style="margin:0">This family already has children in the app – which child is this? *</label><select id="pfk"></select></div></div><div><label>Class applied for *</label><select id="pfg"><option value="">Choose</option>${GRADES.map((g) => `<option>${g}</option>`).join('')}</select></div>
       <div><label>Campus *</label><select id="pfx"><option value="">Choose</option><option value="SMART">Smart Campus, Madhavaram</option><option value="STAR">Star Campus, Villivakkam</option></select></div><div><label>Area</label><input id="pfa"></div>
       <div><label>Paper form number *</label><input id="pfn" placeholder="Printed number on the form"></div><div><label>Date the money was received *</label><input type="date" id="pfd" value="${todayIso()}"></div>
       <div><label>Amount received (₹) *</label><input type="number" id="pfr" value="300" min="0"></div><div><label>Paid by</label><select id="pfy"><option>Cash</option><option>UPI</option><option>Card</option><option>Cheque</option></select></div>
@@ -2545,7 +2549,21 @@ async function panePaperForms() {
       ${done.map((s) => `<tr data-id="${esc(s.id)}" style="cursor:pointer"><td>${esc(s.appSlNo || '')}</td><td><b>${esc(s.name)}</b></td><td>${esc(s.grade || '')}</td><td>${campusShort(s.campus)}</td><td>${esc(s.parentName || '')}<br>${esc(s.parentMobile || '')}</td><td>${esc(s.appFee.ref || '')}</td><td>${esc(String(s.appFee.amount))}</td><td>${esc(s.appFee.receivedBy || '')}</td><td class="nowrap">${esc(dmy(String(s.appFee.at || '').slice(0, 10)))}</td><td>${esc(s.appFee.by || '')}</td><td>${s.paperFormReturned ? '<span class="pill g">Returned</span>' : '<span class="pill y">Not returned</span>'}</td></tr>`).join('')}</table></div>` : '<p class="muted">None entered yet.</p>'}</div>`;
   foldCards(pane);
   $$('tr[data-id]', pane).forEach((tr) => (tr.onclick = () => { const s = done.find((x) => x.id === tr.dataset.id); if (s) studentDetail(s, panePaperForms); }));
+  // When the mobile is typed: show the family's children so a different spelling never makes a second child
+  let famKids = [];
+  const showKids = async () => {
+    const m = mobile10($('#pfm').value); famKids = [];
+    if (m.length === 10) { try { famKids = (await getDocs(query(collection(db, 'students'), where('familyId', '==', m)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) { /* none */ } }
+    $('#pfkw').style.display = famKids.length ? '' : 'none';
+    const guess = famKids.find((k) => nameKey(k.name) === nameKey($('#pfc').value));
+    $('#pfk').innerHTML = '<option value="">Choose</option>' + famKids.map((k) => `<option value="${esc(k.id)}" ${guess && guess.id === k.id ? 'selected' : ''}>${esc(k.name)} · ${esc(k.grade || '')} · ${esc(campusShort(k.campus))}${k.appFee ? ' (fee already paid)' : ''}</option>`).join('') + '<option value="new">A new child (not in this list)</option>';
+  };
+  $('#pfm').addEventListener('change', showKids); $('#pfm').addEventListener('input', () => { if (mobile10($('#pfm').value).length === 10) showKids(); });
+  $('#pfc').addEventListener('change', () => famKids.length && showKids());
+  $('#pfk').onchange = () => { const k = famKids.find((x) => x.id === $('#pfk').value); if (k) { $('#pfc').value = k.name; if (k.grade) $('#pfg').value = k.grade; if (k.campus) $('#pfx').value = k.campus; } };
   $('#pfgo').onclick = () => busy($('#pfgo'), async () => {
+    if (famKids.length && !$('#pfk').value) return toast('Please choose which child this is (or “A new child”).');
+    const pick = famKids.find((x) => x.id === $('#pfk').value);
     const v = { p: $('#pfp').value.trim(), m: mobile10($('#pfm').value), c: $('#pfc').value.trim(), g: $('#pfg').value, x: $('#pfx').value, a: $('#pfa').value.trim(), n: $('#pfn').value.trim(), d: $('#pfd').value, r: Number($('#pfr').value), y: $('#pfy').value, b: $('#pfb').value.trim(), s: $('#pfs').value, o: $('#pfo').value.trim() };
     const miss = [['Parent\'s name', v.p], ['Mobile', v.m.length === 10], ['Child\'s name', v.c], ['Class', v.g], ['Campus', v.x], ['Form number', v.n], ['Date', v.d], ['Amount', v.r > 0], ['Received by', v.b]].filter((x) => !x[1]).map((x) => x[0]);
     if (miss.length) return toast('Please fill: ' + miss.join(', '));
@@ -2554,7 +2572,8 @@ async function panePaperForms() {
       // 1. the family's lead (kept with all its calls if it already exists)
       const lref = doc(db, 'leads', v.m), lcur = await getDoc(lref);
       const l = lcur.exists() ? { id: v.m, ...lcur.data() } : { id: v.m, mobile: v.m, parentName: v.p, area: v.a, campus: v.x, children: [], calls: [], callsMade: 0, source: 'Paper form', leadDate: v.d + 'T10:00:00', year: '2027-28', leadNo: await nextNo('lead') };
-      const kids = [...(l.children || []).filter((k) => k.name && k.name.toLowerCase() !== v.c.toLowerCase() && !/^Child( \d+)? of /.test(k.name)), { name: v.c, grade: v.g }];
+      if (pick) v.c = pick.name;
+      const kids = [...(l.children || []).filter((k) => k.name && nameKey(k.name) !== nameKey(v.c) && !/^Child( \d+)? of /.test(k.name)), { name: v.c, grade: v.g }];
       Object.assign(l, { parentName: l.parentName || v.p, area: l.area || v.a, campus: v.x, children: kids });
       const { id: _lid, ...lsave } = l;
       await setDoc(lref, { ...lsave, stage: 'Applied', paperForm: { no: v.n, at: v.d, by: S.profile.name || '' }, remarks: [l.remarks, `Paper form ${v.n} (₹${v.r}, ${v.d}, received by ${v.b})${v.o ? ' – ' + v.o : ''}`].filter(Boolean).join(' | '), updated: serverTimestamp() }, { merge: true });
@@ -2564,12 +2583,13 @@ async function panePaperForms() {
       else {
         const b = writeBatch(db);
         b.set(doc(db, 'families', v.m), { parentName: v.p, parentMobile: v.m, area: v.a, updated: serverTimestamp() }, { merge: true });
-        const ex = (await getDocs(query(collection(db, 'students'), where('familyId', '==', v.m)))).docs.some((d) => (d.data().name || '').toLowerCase() === v.c.toLowerCase());
+        const ex = (await getDocs(query(collection(db, 'students'), where('familyId', '==', v.m)))).docs.some((d) => nameKey(d.data().name) === nameKey(v.c));
         if (!ex) b.set(doc(collection(db, 'students')), { name: v.c, grade: v.g, campus: v.x, familyId: v.m, parentName: v.p, parentMobile: v.m, status: 'Enquiry', source: 'Paper form', created: serverTimestamp(), history: [historyEntry('Added from a paper application form')] });
         await b.commit();
       }
       // 3. the child's record → ₹ payment, receipt and application number
-      const sd = (await getDocs(query(collection(db, 'students'), where('familyId', '==', v.m)))).docs.map((d) => ({ id: d.id, ...d.data() })).find((s) => (s.name || '').toLowerCase() === v.c.toLowerCase());
+      const all = (await getDocs(query(collection(db, 'students'), where('familyId', '==', v.m)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+      const sd = (pick && all.find((s) => s.id === pick.id)) || all.find((s) => nameKey(s.name) === nameKey(v.c));
       if (!sd) throw new Error('The child could not be created. Please try again.');
       if (sd.appFee) { out.insertAdjacentHTML('afterbegin', `<div class="note" style="margin-top:10px">${esc(v.c)} already has the application fee recorded (${esc(sd.appFee.rno || '')}). Nothing was charged twice.</div>`); return; }
       await updateDoc(doc(db, 'students', sd.id), { grade: v.g, campus: v.x, paperFormNo: v.n, paperFormReturned: v.s === 'returned', ...(v.o ? { notes: v.o } : {}) });
@@ -3587,6 +3607,51 @@ function viewAppPreview(k, app, opts = {}) {
 function printApplication(s) { downloadApplication(s, s.application); }
 
 // ---------- office: application + ₹500 on a student ----------
+// ---------- Merge a duplicate child into the right one (same family). Moves payments, receipt, numbers; then deletes the duplicate. ----------
+function mergeDialog(src, sibs) {
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="box" style="max-width:520px"><h2 style="margin-top:0">Merge “${esc(src.name)}” into…</h2>
+    <p class="small muted">Use this when the same child was entered twice (for example a different spelling). Everything recorded on “${esc(src.name)}” – payments, receipt, Application No., paper form no., slot and notes – moves to the child you pick. Then “${esc(src.name)}” is deleted.</p>
+    ${sibs.map((x) => `<label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="radio" name="mt" value="${esc(x.id)}" style="width:auto;margin-top:4px"><span><b>${esc(x.name)}</b> · ${esc(x.grade || '')} · ${esc(campusShort(x.campus))} · ${esc(x.status || 'Enquiry')}<br><span class="small muted">${x.application ? (x.appSubmitted ? 'Form submitted' : 'Form started') : 'No form yet'}${x.appFee ? ' · fee paid ' + esc(x.appFee.rno || '') : ''}${x.appSlNo ? ' · ' + esc(x.appSlNo) : ''}</span></span></label>`).join('')}
+    <div class="err" id="mterr"></div>
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn ghost" id="mtno">Cancel</button><button class="btn" id="mtgo">Merge</button></div></div>`;
+  document.body.appendChild(m);
+  $('#mtno', m).onclick = () => m.remove();
+  $('#mtgo', m).onclick = () => busy($('#mtgo', m), async () => {
+    const id = (m.querySelector('input[name=mt]:checked') || {}).value;
+    if (!id) return ($('#mterr', m).textContent = 'Please pick the child to keep.');
+    try { const dst = await mergeStudents(src, sibs.find((x) => x.id === id)); m.remove(); toast('Merged. The duplicate was removed.'); cacheClear(); studentDetail(dst); }
+    catch (e) { $('#mterr', m).textContent = niceError(e); }
+  });
+}
+async function mergeStudents(src, dst) {
+  const fresh = async (x) => { const d = await getDoc(doc(db, 'students', x.id)); return { id: x.id, ...d.data() }; };
+  src = await fresh(src); dst = await fresh(dst);
+  if (src.familyId !== dst.familyId) throw new Error('These two children are not in the same family.');
+  for (const k of ['appFee', 'advanceFee', 'appSlNo', 'admissionNo']) if (src[k] && dst[k]) throw new Error(`Both children already have ${k === 'appFee' ? 'the application fee' : k === 'advanceFee' ? 'the advance fee' : k === 'appSlNo' ? 'an Application No.' : 'an admission number'} – please ask Claude / the Director before merging.`);
+  const ch = { updated: serverTimestamp() };
+  for (const k of ['appFee', 'advanceFee', 'appSlNo', 'paperFormNo', 'paperFormReturned', 'slot', 'slotChanges', 'parentPay', 'refund']) if (src[k] != null && dst[k] == null) ch[k] = src[k];
+  if (!dst.application && src.application) { ch.application = src.application; for (const k of ['appSubmitted', 'appSubmittedAt', 'appUpdated']) if (src[k] != null) ch[k] = src[k]; }
+  if ((src.payments || []).length) ch.payments = [...(dst.payments || []), ...src.payments];
+  if (src.notes) ch.notes = [dst.notes, src.notes].filter(Boolean).join(' | ');
+  const rank = (x) => STATUS.indexOf(x || 'Enquiry');
+  let st = rank(src.status) > rank(dst.status) ? src.status : dst.status || 'Enquiry';
+  const submitted = ch.appSubmitted ?? dst.appSubmitted;
+  if (st === 'Enquiry' && submitted && (ch.appFee || dst.appFee)) st = 'Application submitted';
+  if (st !== (dst.status || 'Enquiry')) ch.status = st;
+  ch.history = [...(dst.history || []), ...(src.history || []).map((h) => ({ ...h, what: `[from “${src.name}”] ${h.what}` })), historyEntry(`Merged the duplicate “${src.name}” into this child (payments, receipt and numbers moved)`)];
+  const b = writeBatch(db);
+  b.update(doc(db, 'students', dst.id), ch);
+  b.delete(doc(db, 'students', src.id));
+  await b.commit();
+  // receipts: point them at the child we kept (needs the 19 Dec rules)
+  try {
+    const rs = (await getDocs(query(collection(db, 'receipts'), where('studentId', '==', src.id)))).docs;
+    for (const r of rs) await updateDoc(doc(db, 'receipts', r.id), { studentId: dst.id, name: (dst.application || ch.application || {}).childName || dst.name, mergedFrom: src.name });
+  } catch (e) { toast('Merged. The receipt still shows the old spelling until the new Firestore rules are published.'); }
+  return { ...dst, ...ch, history: ch.history };
+}
+
 // ---------- VP family profile (scorecard): 8 items, each 1–5. A planning aid only – never an admission test (RTE). ----------
 const SC_ITEMS = [
   { k: 'distance', l: 'Distance from home to the campus', opts: ['More than 12 km', '8–12 km', '5–8 km', '2–5 km', 'Within 2 km'] },
