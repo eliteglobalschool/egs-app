@@ -231,8 +231,9 @@ function heroHtml(title, sub, kicker = '', extra = '') {
 function loginShell(title, sub, inner, kicker = '') {
   return `<div class="wrap">${heroHtml(title, sub, kicker)}<div class="form"><div class="card">${inner}</div></div>
   ${isStandalone() ? '' : `<div class="foot"><button id="inst" class="linkbtn" style="${window.__inst || isIOS() ? '' : 'display:none'}">📲 Install the Elite Global app on this phone</button></div>`}
-  <div class="foot">Elite Global School is run by V.M. Yoosuf Educational &amp; Charitable Trust.</div></div>`;
+  <div class="foot">Elite Global School is run by V.M. Yoosuf Educational &amp; Charitable Trust.<br>${POLICY_LINKS}</div></div>`;
 }
+const POLICY_LINKS = '<a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a> · <a href="refunds.html" target="_blank" rel="noopener">Refunds &amp; Cancellations</a> · <a href="contact.html" target="_blank" rel="noopener">Contact Us</a>';
 const pinField = (id, label) => `<label for="${id}">${label}</label>
   <input id="${id}" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="current-password" placeholder="••••">`;
 
@@ -1341,7 +1342,7 @@ function viewEnquiryForm() {
     <section class="card"><label style="display:flex;gap:10px;align-items:flex-start;font-weight:500;margin:0"><input id="ok" type="checkbox" style="width:20px;height:20px;min-height:20px;margin-top:2px;flex-shrink:0"> I agree to receive admission updates from Elite Global School on WhatsApp, SMS and email.</label>
       <button class="btn block" id="go" style="margin-top:14px">Send enquiry</button><div class="err" id="err"></div>
       <p class="small muted" style="text-align:center;margin:6px 0 0">Admissions: Smart Campus +91 96777 92342 · Star Campus +91 94980 70404 · info@eliteglobalschools.com</p></section>
-  </div><div class="foot">Elite Global School is run by V.M. Yoosuf Educational &amp; Charitable Trust.</div></div>`);
+  </div><div class="foot">Elite Global School is run by V.M. Yoosuf Educational &amp; Charitable Trust.<br>${POLICY_LINKS}</div></div>`);
   bindCampusGrade();
   let n = 1;
   $('#more').onclick = () => { if (n < 5) { $('#kids').insertAdjacentHTML('beforeend', enqChild(n++)); bindCampusGrade(); } };
