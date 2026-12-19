@@ -1754,11 +1754,17 @@ async function paneEnquiries() {
   const g10 = live.filter((s) => s.status === 'Enrolment Confirmed' && !s.section).map((s) => ({ s, l: leadBy[s.parentMobile], since: paidOn(s), note: `Enrolment confirmed – <b>class section not given yet</b> (${esc(s.grade || '')})` }));
   const old = (r) => (r.since ? Date.parse(r.since) : 0);
   const callers = [...new Set(leads.map((l) => l.telecaller).filter(Boolean))].sort();
-  const F = { q: '', camp: '', caller: '', wait: '', sort: 'oldest' };
+  const F = { q: '', camp: '', caller: '', wait: '', sort: 'oldest', res: '' };
+  // Result of the last call: interested / call back / not answered / not interested (lost or junk) / no call yet
+  const LOST_OUT = OUTCOMES.filter((o) => o[1] === 'Lost' || o[1] === 'Junk').map((o) => o[0]);
+  const lastOut = (l) => (l?.calls || []).slice(-1)[0]?.outcome || l?.lastOutcome || '';
+  const resOf = (l) => { const o = lastOut(l); if (!o) return 'none'; if (/^Interested/.test(o)) return 'int'; if (LOST_OUT.includes(o) || l?.stage === 'Lost' || l?.stage === 'Junk') return 'lost'; if (/call back/i.test(o)) return 'cb'; if (/not answered/i.test(o)) return 'na'; return 'other'; };
   const ok = (r) => {
     const l = r.l, s = r.s, w = r.since ? Math.floor((Date.parse(td) - Date.parse(r.since)) / 864e5) : 0;
     const text = [l?.parentName, s?.parentName, l?.mobile, s?.parentMobile, s?.name, l?.area, leadNoOf(l), enqNoOf(l), ...(l?.children || []).map((k) => k.name)].join(' ').toLowerCase();
-    return (!F.q || text.includes(F.q)) && (!F.camp || (s ? s.campus : l?.campus) === F.camp) && (!F.caller || l?.telecaller === F.caller) && (!F.wait || w >= Number(F.wait));
+    const res = resOf(l);
+    return (!F.q || text.includes(F.q)) && (!F.camp || (s ? s.campus : l?.campus) === F.camp) && (!F.caller || l?.telecaller === F.caller) && (!F.wait || w >= Number(F.wait))
+      && (!F.res || (F.res === 'notlost' ? res !== 'lost' : res === F.res));
   };
   const SORTS = { oldest: (a, b) => old(a) - old(b), newest: (a, b) => old(b) - old(a), next: (a, b) => (a.l?.nextCall || '9999').localeCompare(b.l?.nextCall || '9999'),
     name: (a, b) => ((a.s?.parentName || a.l?.parentName || '')).localeCompare(b.s?.parentName || b.l?.parentName || ''), calls: (a, b) => (a.l?.callsMade || 0) - (b.l?.callsMade || 0) };
@@ -1772,12 +1778,13 @@ async function paneEnquiries() {
   };
   const SECS = [];
   const sec = (id, title, help, rows, extra) => { SECS.push({ id, rows, extra }); return `<div class="card" data-fold data-key="fu-${id}"><h2>${title} <span class="pill ${rows.length ? 'y' : ''}" id="${id}n">${rows.length}</span></h2><p class="muted small" style="margin:0 0 8px">${help}</p>
-    ${id === 'f1' ? `<div class="row" style="margin:0 0 8px"><button class="btn small" id="fbulk">Send the form link on WhatsApp to everyone shown</button><span class="small muted" id="fbulko"></span></div>` : ''}
+    ${id === 'f1' ? `<div class="row" style="margin:0 0 8px"><button class="btn small" id="fbulk">Send the form link on WhatsApp to everyone shown (Not interested are skipped)</button><span class="small muted" id="fbulko"></span></div>` : ''}
     <div class="list" id="${id}"></div></div>`; };
   pane.innerHTML = `<div class="card filters"><div class="row"><input id="eq" class="grow" style="min-width:220px" placeholder="Search name, mobile, child, area or LD / ENQ no.">
       <select id="ec" style="width:auto">${camp === 'BOTH' ? '<option value="">Both campuses</option>' : ''}${(camp === 'BOTH' ? ['SMART', 'STAR'] : [camp]).map((c) => `<option value="${c}">${campusName(c)}</option>`).join('')}</select>
       <select id="et" style="width:auto"><option value="">All callers</option>${callers.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
       <select id="ew" style="width:auto"><option value="">Waiting: any</option><option value="2">Waiting 2+ days</option><option value="7">Waiting 7+ days</option><option value="14">Waiting 14+ days</option></select>
+      <select id="eo" style="width:auto"><option value="">Last call: any result</option><option value="int">Interested</option><option value="notlost">Everyone except Not interested</option><option value="cb">Call back later</option><option value="na">Not answered</option><option value="none">No call yet</option><option value="lost">Not interested / lost / wrong number</option></select>
       <select id="es" style="width:auto"><option value="oldest">Sort: Waiting longest first</option><option value="newest">Sort: Newest first</option><option value="next">Sort: Next call date</option><option value="calls">Sort: Fewest calls</option><option value="name">Sort: Name A–Z</option></select></div></div>
     <div class="card"><div class="row"><div class="grow"><b>Online enquiry form</b><div class="small muted" style="word-break:break-all">${esc(formLink)}</div></div>
       <button class="btn ghost small" id="cpf">Copy link</button><button class="btn ghost small" id="qrf">QR code</button><a class="btn ghost small" href="${esc(formLink)}" target="_blank" rel="noopener">Open</a></div></div>
@@ -1805,7 +1812,7 @@ async function paneEnquiries() {
     bindRows($('#' + x.id));
     const mb = $(`[data-more="${x.id}"]`); if (mb) mb.onclick = () => { shown[x.id] = n + 20; drawSecs(); };
   });
-  [['#eq', 'q'], ['#ec', 'camp'], ['#et', 'caller'], ['#ew', 'wait'], ['#es', 'sort']].forEach(([sel, k]) => ($(sel).oninput = $(sel).onchange = () => { F[k] = k === 'q' ? $(sel).value.trim().toLowerCase() : $(sel).value; Object.keys(shown).forEach((x) => delete shown[x]); drawSecs(); }));
+  [['#eq', 'q'], ['#ec', 'camp'], ['#et', 'caller'], ['#ew', 'wait'], ['#es', 'sort'], ['#eo', 'res']].forEach(([sel, k]) => ($(sel).oninput = $(sel).onchange = () => { F[k] = k === 'q' ? $(sel).value.trim().toLowerCase() : $(sel).value; Object.keys(shown).forEach((x) => delete shown[x]); drawSecs(); }));
   $('#qrf').onclick = showFormQr;
   $('#cpf').onclick = () => navigator.clipboard.writeText(formLink).then(() => toast('Form link copied.'));
   $$('[data-junk]').forEach((b) => (b.onclick = () => busy(b, async () => { try { await updateDoc(doc(db, 'enquiries', b.dataset.junk), { status: 'junk', handledBy: S.profile.name || '' }); paneEnquiries(); } catch (e) { toast(niceError(e)); } })));
@@ -1839,9 +1846,11 @@ async function paneEnquiries() {
   drawSecs();
   const fbk = $('#fbulk');
   if (fbk) fbk.onclick = async () => {
-    const list = SECS.find((x) => x.id === 'f1').rows.filter(ok).map((r) => r.l).filter((l) => l && !(l.formSentAt && l.formSentAt.slice(0, 10) === todayIso()));
-    if (!list.length) return toast('Everyone shown here already got the link today.');
-    if (!confirm(`Send the enquiry form link on WhatsApp to ${list.length} famil${list.length > 1 ? 'ies' : 'y'}? (Anyone who already got it today is skipped.)`)) return;
+    const shownL = SECS.find((x) => x.id === 'f1').rows.filter(ok).map((r) => r.l).filter(Boolean);
+    const skipLost = shownL.filter((l) => resOf(l) === 'lost').length;
+    const list = shownL.filter((l) => resOf(l) !== 'lost' && !(l.formSentAt && l.formSentAt.slice(0, 10) === todayIso()));
+    if (!list.length) return toast(skipLost ? 'Nobody to send to – the families shown are Not interested or already got the link today.' : 'Everyone shown here already got the link today.');
+    if (!confirm(`Send the enquiry form link on WhatsApp to ${list.length} famil${list.length > 1 ? 'ies' : 'y'}?\n\nSkipped: anyone who already got it today${skipLost ? `, and ${skipLost} marked Not interested / lost / wrong number` : ''}.`)) return;
     fbk.disabled = true; let ok2 = 0, no = 0;
     for (let i = 0; i < list.length; i++) {
       $('#fbulko').textContent = `Sending ${i + 1} of ${list.length}… keep this page open.`;
