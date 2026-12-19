@@ -2033,6 +2033,7 @@ function loadCashfree() {
 async function cfPay(k, purpose, amount) {
   toast('Opening the secure payment page…');
   const o = await callScript({ action: 'cfCreate', studentId: k.id, purpose, amount });
+  if (o.linkUrl) { location.href = o.linkUrl; return; } // Cashfree's own payment page (Payment Link) – comes back with ?paid=…
   const Cf = await loadCashfree();
   await Cf({ mode: o.mode }).checkout({ paymentSessionId: o.sessionId, redirectTarget: '_self' });
 }
