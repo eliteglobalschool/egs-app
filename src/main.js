@@ -208,7 +208,11 @@ onAuthStateChanged(auth, async (user) => {
     S.profile = { id: user.uid, ...p.data() };
     await loadSettings();
     if (params.get('paid')) return afterCashfree(params.get('paid'));
-    if (params.get('tab')) { S.tab = params.get('tab'); history.replaceState(null, '', location.pathname); }
+    if (params.get('tab') || params.get('ntag')) {   // opened from a phone notification
+      const link = location.href, x = { tag: params.get('ntag') || '' };
+      history.replaceState(null, '', location.pathname);
+      return openLink(link, x);
+    }
     return route();
   } catch (e) {
     render(`<div class="wrap"><div class="center"><p class="err">${esc(niceError(e))}</p><button class="btn ghost" id="out">Sign out</button></div></div>`);
@@ -523,7 +527,7 @@ async function loadNotes(force) {
   return NOTES.busy;
 }
 // Notifications already sitting in the phone's notification tray (these make the number on the app icon).
-// We copy them into the bell (kept on this phone), then clear them from the tray so the icon number goes away.
+// We copy them into the bell (kept on this phone). They stay on the phone (and in the icon number) until read here.
 const TRAY_KEY = 'egs_tray_notes';
 const trayGet = () => { try { return JSON.parse(localStorage.getItem(TRAY_KEY) || '[]'); } catch (e) { return []; } };
 const traySet = (a) => { try { localStorage.setItem(TRAY_KEY, JSON.stringify(a.slice(0, 60))); } catch (e) { /* storage blocked */ } };
@@ -537,13 +541,25 @@ async function pullTray() {
       const at = new Date(n.timestamp || Date.now()).toISOString(), id = 'tray_' + (n.timestamp || Date.now()) + '_' + (n.title || '').slice(0, 20);
       // the same notification may already be in the bell from the server: then skip it
       const dup = NOTES.list.some((x) => x.title === n.title && x.body === n.body) || have.some((x) => x.id === id);
-      if (!dup) have.unshift({ id, title: n.title || 'Elite Global School', body: n.body || '', link: (n.data && n.data.url) || '', at, read: false, local: true });
-      n.close();
+      if (!dup) have.unshift({ id, title: n.title || 'Elite Global School', body: n.body || '', link: (n.data && n.data.url) || '', tag: (n.data && n.data.tag) || n.tag || '', at, read: false, local: true });
     });
     have.sort((a, b) => String(b.at).localeCompare(String(a.at)));
     traySet(have);
   } catch (e) { /* not supported on this phone */ }
 }
+async function closeTray(x) {   // x: one note, or nothing = all
+  try {
+    const reg = await navigator.serviceWorker.getRegistration(); if (!reg || !reg.getNotifications) return;
+    (await reg.getNotifications()).forEach((n) => { if (!x || (n.title === x.title && (n.body || '') === (x.body || ''))) n.close(); });
+  } catch (e) { /* not supported */ }
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
+  const d = e.data || {}; if (d.type !== 'egs-open') return;
+  document.querySelectorAll('.notesm,.msheet').forEach((m) => m.remove()); document.body.style.overflow = '';
+  const x = { title: d.title, body: d.body, tag: d.tag };
+  trayGet().length && (() => { const t = trayGet(); t.forEach((y) => { if (y.title === x.title && y.body === x.body) y.read = true; }); traySet(t); })();
+  if (auth.currentUser) { openLink(d.url, x); setTimeout(paintBell, 300); }
+});
 const allNotes = () => [...NOTES.list, ...trayGet()].sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
 function paintBell() {
   const n = allNotes().filter((x) => !x.read).length, b = $('#belln');
@@ -570,22 +586,40 @@ async function openNotes() {
       <div class="nlist">${l.length ? l.map((x) => `<button class="nitem ${x.read ? '' : 'new'}" data-n="${esc(x.id)}"><span class="ni">${noteIcon(x.tag || x.title)}</span><span class="nt"><b>${esc(x.title)}</b><span>${esc(x.body)}</span><em>${esc(fmtDate(x.at))}${x.link && x.link.includes('?') ? ' · tap to open' : ''}</em></span></button>`).join('') : '<p class="muted">No notifications yet. Payments, slots, approvals and new enquiries will appear here.</p>'}</div></div>`;
     $('#nx', m).onclick = () => m.remove();
     m.onclick = (e) => { if (e.target === m) m.remove(); };
-    if ($('#nall', m)) $('#nall', m).onclick = async () => { const b = writeBatch(db); l.filter((x) => !x.read && !x.local).slice(0, 400).forEach((x) => { b.update(doc(db, 'notes', x.id), { read: true }); x.read = true; }); markLocal(); try { await b.commit(); } catch (e) { /* ignore */ } paintBell(); draw(); };
+    if ($('#nall', m)) $('#nall', m).onclick = async () => { const b = writeBatch(db); l.filter((x) => !x.read && !x.local).slice(0, 400).forEach((x) => { b.update(doc(db, 'notes', x.id), { read: true }); x.read = true; }); markLocal(); closeTray(); try { await b.commit(); } catch (e) { /* ignore */ } paintBell(); draw(); };
     $$('[data-n]', m).forEach((b) => (b.onclick = async () => {
       const x = l.find((y) => y.id === b.dataset.n);
+      closeTray(x);
       if (!x.read && x.local) { markLocal([x.id]); paintBell(); }
       else if (!x.read) { x.read = true; paintBell(); try { await fsUpdateDoc(doc(db, 'notes', x.id), { read: true }); } catch (e) { /* ignore */ } }
-      m.remove(); openLink(x.link);
+      m.remove(); openLink(x.link, x);
     }));
   };
   draw(); document.body.appendChild(m);
 }
 // Open the page a notification points to (…/egs-app/?tab=conc, ?tab=slots …); anything else opens Home
-function openLink(link) {
+// what a notification is about, from its tag or title, when its link does not say which page
+function noteTopic(x) {
+  const t = ((x && (x.tag || '')) + ' ' + (x && x.title || '')).toLowerCase();
+  if (/conc/.test(t)) return 'conc';
+  if (/slot|interaction/.test(t)) return 'slots';
+  if (/pay|paid|receipt|fee|₹/.test(t)) return 'pay';
+  if (/candidate|recruit|vacanc|resume|interview/.test(t)) return 'rec';
+  if (/staff|login link/.test(t)) return 'staff';
+  if (/enq|lead|form|application/.test(t)) return 'enq';
+  return '';
+}
+function openLink(link, x) {
   let p = null; try { p = new URL(link || '', location.href).searchParams; } catch (e) { /* plain text */ }
-  const tab = p && p.get('tab');
+  const topic = noteTopic(x);
+  const tab = (p && p.get('tab')) || topic;
   window.scrollTo(0, 0);
-  if (tab && isStaffRole()) { sessionStorage.setItem('egs_mode', 'staff'); S.tab = tab; return viewAdmin(); }
+  if (tab && isStaffRole() && sessionStorage.getItem('egs_mode') !== 'parent') {
+    sessionStorage.setItem('egs_mode', 'staff');
+    S.tab = tabsFor().some((t) => t[0] === tab) ? tab : (tabsFor()[0] || [])[0]; return viewAdmin();
+  }
+  // parents: open Home and show the part the notification is about
+  if (topic === 'pay' || topic === 'slots') return parentTab(topic === 'pay' ? 'pay' : 'slot');
   return route();
 }
 
@@ -613,11 +647,17 @@ function bottomNav() {
 const navShort = (k) => ({ reports: 'Reports', dash: 'Dashboard', enq: 'Follow-up', students: 'Students', pay: 'Payments', leads: 'Calls', conc: 'Concessions', rec: 'Recruitment', qp: 'Papers', staff: 'Staff' }[k] || (NAV_LABEL[k] || k));
 function openMenuSheet() {
   const tabs = tabsFor(), m = document.createElement('div'); m.className = 'msheet';
-  m.innerHTML = `<div class="mhead"><b>Menu</b><button id="mclose" aria-label="Close">✕</button></div><div class="mbody">${NAV_GROUPS.map(([g, keys]) => { const items = tabs.filter((t) => keys.includes(t[0])); return items.length ? `<div class="mg"><div class="mgh">${esc(g)}</div>${items.map((t) => `<button data-mt="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${NAV_ICON[t[0]] || ''}<span>${esc(NAV_LABEL[t[0]] || t[1])}</span></button>`).join('')}</div>` : ''; }).join('')}
-    ${canSwitch() ? '<div class="mg"><div class="mgh">My account</div><button id="mpar"><span>My children (parent view)</span></button></div>' : ''}</div>`;
+  let openG = []; try { openG = JSON.parse(localStorage.getItem('egs_menu_open') || '[]'); } catch (e) { /* ignore */ }
+  m.innerHTML = `<div class="mhead"><b>Menu</b><button id="mclose" aria-label="Close">✕</button></div><div class="mbody">${NAV_GROUPS.map(([g, keys]) => {
+    const items = tabs.filter((t) => keys.includes(t[0])); if (!items.length) return '';
+    const here = items.some((t) => t[0] === S.tab);
+    return `<details class="mg" data-g="${esc(g)}" ${here || openG.includes(g) ? 'open' : ''}><summary class="mgh"><span>${esc(g)}</span><em>${items.length}</em></summary>${items.map((t) => `<button data-mt="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${NAV_ICON[t[0]] || ''}<span>${esc(t[1])}</span></button>`).join('')}</details>`;
+  }).join('')}
+    ${canSwitch() ? '<div class="mg"><div class="mgh" style="cursor:default">My account</div><button id="mpar"><span>My children (parent view)</span></button></div>' : ''}</div>`;
   document.body.appendChild(m); document.body.style.overflow = 'hidden';
   const close = () => { m.remove(); document.body.style.overflow = ''; };
   $('#mclose', m).onclick = close;
+  $$('details.mg', m).forEach((d) => d.addEventListener('toggle', () => { try { localStorage.setItem('egs_menu_open', JSON.stringify($$('details.mg[open]', m).map((x) => x.dataset.g))); } catch (e) { /* ignore */ } }));
   $$('[data-mt]', m).forEach((b) => (b.onclick = () => { close(); S.tab = b.dataset.mt; viewAdmin(); window.scrollTo({ top: 0 }); }));
   if ($('#mpar', m)) $('#mpar', m).onclick = () => { close(); switchTo('parent'); };
 }
@@ -2584,10 +2624,27 @@ function addWorkingDays(day0, n) {
   return d.toISOString().slice(0, 10);
 }
 const niceDay = (iso) => dmy(iso);
+// Management: extend one child's Reservation Period (e.g. when online payment was not available)
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-resx]'); if (!b) return;
+  const v = ($('#resu') || {}).value || '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return toast('Choose the last day first.');
+  try { await updateDoc(doc(db, 'students', b.dataset.resx), { resUntil: v, history: arrayUnion(historyEntry(`Reservation Period extended till ${niceDay(v)}`)) }); toast('Extended till ' + niceDay(v) + '. The parent sees the new date.'); }
+  catch (err) { toast(niceError(err)); }
+});
+function paperEnteredDay(s) {
+  const f = s.appFee; if (!f || !f.paperForm) return '';
+  if (f.enteredAt) return isoDay(f.enteredAt);
+  const h = (s.history || []).find((x) => x && /paper form/i.test(x.what || '') && /received/i.test(x.what || ''));
+  return h && h.at ? isoDay(h.at) : '';
+}
 function feeInfo(s) {
   const a = s.application || {}, camp = a.campus || s.campus;
   const day0 = s.appFee ? isoDay(s.appFee.at) : '';
-  const resEnd = day0 ? addWorkingDays(day0, 5) : '';
+  // Paper forms: the 5 working days start when the office entered the form in the app (the day the parent could first see
+  // the offer), if that is later than the day the ₹300 was paid. The office can also extend it for a child (resUntil).
+  const resStart = [day0, paperEnteredDay(s)].filter(Boolean).sort().pop() || '';
+  const resEnd = resStart ? [addWorkingDays(resStart, 5), s.resUntil || ''].sort().pop() : '';
   const today = isoDay(new Date());
   const waiver = camp === 'SMART' && day0 && day0 <= FEE.waiverSmartTill;
   const canConcession = !waiver && day0 && day0 >= FEE.concessionFrom[camp] && day0 <= FEE.concessionTill;
@@ -2793,7 +2850,7 @@ async function panePaperForms() {
       if (sd.appFee) { out.insertAdjacentHTML('afterbegin', `<div class="note" style="margin-top:10px">${esc(v.c)} already has the application fee recorded (${esc(sd.appFee.rno || '')}). Nothing was charged twice.</div>`); return; }
       await updateDoc(doc(db, 'students', sd.id), { grade: v.g, campus: v.x, paperFormNo: v.n, paperFormReturned: v.s === 'returned', ...(v.o ? { notes: v.o } : {}) });
       Object.assign(sd, { grade: v.g, campus: v.x });
-      const fee = { amount: v.r, mode: v.y + ' (paper form)', ref: v.n, at: new Date(v.d + 'T10:00:00+05:30').toISOString(), by: S.profile.name || S.profile.mobile, receivedBy: v.b, paperForm: true, note: `Paper application form ${v.n} bought for ₹${v.r} – nothing more is due for the application` };
+      const fee = { amount: v.r, mode: v.y + ' (paper form)', ref: v.n, at: new Date(v.d + 'T10:00:00+05:30').toISOString(), by: S.profile.name || S.profile.mobile, receivedBy: v.b, paperForm: true, enteredAt: new Date().toISOString(), note: `Paper application form ${v.n} bought for ₹${v.r} – nothing more is due for the application` };
       await recordPayment(sd, 'app', fee, {});
       const sl = await giveAppSlNo(sd);
       out.insertAdjacentHTML('afterbegin', `<div class="note" style="margin-top:10px"><b>Saved.</b> ${esc(v.c)} · ${esc(v.g)} · Application No. <b>${esc(sl)}</b> · receipt given for ₹${v.r} (received by ${esc(v.b)}).${$('#pfl').checked ? ' The login link was sent to the parent.' : ''} <button class="btn ghost small" id="pfnext">Enter the next form</button></div>`);
@@ -3348,6 +3405,7 @@ function officeSteps(s) {
   let h = '';
   if (s.appFee && !s.advanceFee && !f.waiver && st !== 'Admission could not be offered') {
     h += `<p class="small" style="margin:0 0 6px">${esc(N('reservation'))}: Day 0 = ${esc(niceDay(f.day0))} · ends <b>${esc(niceDay(f.resEnd))}</b>${f.inReservation ? ' (running)' : ' (over – no concession now; a ₹10,000 paid now still counts towards the Enrolment Fee)'}${f.canConcession ? '' : ' · no concession for this date'}</p>`;
+    if (f.canConcession && S.profile.role === 'admin') h += `<div class="row small" style="gap:6px;align-items:center;margin:0 0 8px"><span>Give this family more time:</span><input type="date" id="resu" value="${esc(s.resUntil || '')}" min="${esc(f.today)}" style="width:auto;padding:4px 8px"><button class="btn ghost small" data-resx="${esc(s.id)}">Extend</button>${s.resUntil ? `<span class="muted">extended till ${esc(niceDay(s.resUntil))}</span>` : ''}</div>`;
     h += rec('adv', N('advanceFee'), FEE.advance, pp.advance);
   }
   if (f.waiver && s.appFee) h += `<p class="small" style="margin:0 0 6px"><b>${esc(N('waiver'))}</b>: ${esc(N('enrolFee'))} ₹0 (₹500 paid ${esc(niceDay(f.day0))}).</p>`;

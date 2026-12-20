@@ -1,7 +1,7 @@
 // Elite Global School app – service worker
 // Online: always the newest files from the server (and they are kept for later).
 // Offline: the app still opens from the saved copy, and shows a short message instead of failing.
-const CACHE = 'egs-v3';
+const CACHE = 'egs-v4';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'logo-mark.png', 'logo-full.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL).catch(() => {})).then(() => self.skipWaiting()));
@@ -34,7 +34,7 @@ self.addEventListener('push', (e) => {
   const d = p.data || p.notification || {};
   const title = d.title || 'Elite Global School';
   e.waitUntil((async () => {
-    await self.registration.showNotification(title, { body: d.body || '', icon: 'icon-192.png', badge: 'icon-maskable-192.png', tag: d.tag || undefined, data: { url: d.url || './' } });
+    await self.registration.showNotification(title, { body: d.body || '', icon: 'icon-192.png', badge: 'icon-maskable-192.png', tag: d.tag || undefined, data: { url: d.url || './', tag: d.tag || '' } });
     try { if (self.navigator.setAppBadge) { const n = (await self.registration.getNotifications()).length; await self.navigator.setAppBadge(n); } } catch (x) {}
   })());
 });
@@ -44,7 +44,11 @@ self.addEventListener('notificationclick', (e) => {
   e.waitUntil((async () => {
     const all = await clients.matchAll({ type: 'window', includeUncontrolled: true });
     // open the page the notification points to (for example ?tab=conc), in the app window if it is already open
-    for (const c of all) { if (c.url.startsWith(self.registration.scope)) { try { await c.navigate(url); } catch (x) {} await c.focus(); return; } }
-    await clients.openWindow(url);
+    const n = e.notification, msg = { type: 'egs-open', url, tag: (n.data && n.data.tag) || n.tag || '', title: n.title, body: n.body };
+    // app already open: bring it to the front and let it open the right page (keeps the sign-in, no reload)
+    for (const c of all) { if (c.url.startsWith(self.registration.scope)) { await c.focus(); c.postMessage(msg); return; } }
+    // app closed: open it straight at the page (?tab=…&ntag=… lets it find the page even without a tab)
+    const u = new URL(url); if (msg.tag && !u.searchParams.get('tab')) u.searchParams.set('ntag', msg.tag);
+    await clients.openWindow(u.href);
   })());
 });

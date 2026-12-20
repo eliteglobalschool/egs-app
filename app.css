@@ -408,6 +408,13 @@ details.qsec .linkbtn{display:inline-block;margin-top:8px}
   .msheet .mbody{overflow:auto;padding:12px 14px 30px}
   .msheet .mg{background:#fff;border:1px solid var(--line);border-radius:14px;padding:6px;margin-bottom:12px}
   .msheet .mgh{font-size:11px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;color:#9AA1B6;padding:8px 10px 4px}
+  .msheet details.mg{padding:0 6px}
+  .msheet details.mg>summary{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer;padding:14px 10px;font-size:13px;color:#5A6380}
+  .msheet details.mg>summary::-webkit-details-marker{display:none}
+  .msheet details.mg>summary em{font-style:normal;font-weight:700;font-size:11.5px;background:#EEF1F9;color:#5A6380;border-radius:999px;padding:1px 8px;letter-spacing:0}
+  .msheet details.mg>summary::after{content:'';margin-left:auto;width:8px;height:8px;border-right:2px solid #8A93AD;border-bottom:2px solid #8A93AD;transform:rotate(45deg);transition:transform .15s}
+  .msheet details.mg[open]>summary::after{transform:rotate(-135deg)}
+  .msheet details.mg[open]{padding-bottom:6px}
   .msheet .mg button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;font:inherit;font-size:15.5px;font-weight:600;color:#2B3552;padding:12px 10px;border-radius:10px;text-align:left}
   .msheet .mg button svg{color:#8A93AD;width:20px;height:20px}.msheet .mg button.on{background:#EEF1F9;color:var(--navy);font-weight:800}
 }
