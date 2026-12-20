@@ -74,7 +74,7 @@ const AGE_DECL = (name, grade) => `Undertaking (request for consideration): I re
 const ageLine = (r, name = 'The child', grade = 'this class') => !r ? '' : r.relaxed
   ? `${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))} – <b>age relaxation approved</b> by the school.`
   : r.warn ? `⚠️ The required age for ${esc(grade)} is <b>${ymTxt(r.need)}</b> on ${esc(niceDay(r.cutoff))}. ${esc(name)} will be <b>${ymTxt(r.age)}</b>, so the admission <b>can be considered</b> on an <b>undertaking letter</b> from the parent. This is only a request – the school decides after the Student Interaction.`
-  : r.ok ? `${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))} – the right age for this class.`
+  : r.ok ? `✅ ${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))} – the right age for this class.`
   : `⛔ <b>Not eligible for ${esc(grade)}.</b> ${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))}. ${esc(grade)} needs at least <b>${ymTxt(r.low)}</b>.${r.fits ? ` ${esc(name)} can apply for <b>${esc(r.fits)}</b>.` : ' Too young for Pre-KG this year.'}`;
 // Who can do what. admin = Management (everything) · office = Admin office (admissions & students of their campus)
 // accounts = fees · hr = staff list · teacher = class lists
@@ -893,7 +893,7 @@ async function studentDetail(s) {
   <div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(s.name)}</h2><div class="muted">${esc(s.grade)} · ${esc(CAMPUSES[s.campus])}${s.dob ? ` · Born ${esc(fmtDob(s.dob))}` : ''}</div></div>${statusPill(s)}</div>
   ${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}
   ${(() => { const dob = s.dob || (s.application || {}).dob, gr = (s.application || {}).grade || s.grade, r = ageCheck(dob, gr, s.ageOk); if (!r || s.existing) return '';
-    const dc = (s.application || {}).ageDeclared; return `<div class="${!r.ok ? 'note agebad' : r.warn ? 'note adv' : 'note'}" style="margin-top:10px;font-size:13.5px"><b>Age:</b> ${ageLine(r, s.name, gr)}${r.warn ? (dc && dc.grade === gr ? ` <b>Undertaking ticked in the form</b> ${esc(fmtDate(dc.at))} – collect the signed undertaking letter on the Interaction Slot day.` : ' <b>Undertaking not given yet.</b>') : ''}${r.warn ? `<div style="margin-top:8px"><button class="btn ghost small" data-undert="${esc(s.id)}">Print undertaking letter</button></div>` : ''}${r.relaxed ? ` <span class="small muted">(${esc(s.ageOk.by || '')}${s.ageOk.note ? ': ' + esc(s.ageOk.note) : ''})</span>` : ''}
+    const dc = (s.application || {}).ageDeclared; return `<div class="${!r.ok ? 'note agebad' : r.warn ? 'note adv' : 'note agegood'}" style="margin-top:10px;font-size:13.5px"><b>Age:</b> ${ageLine(r, s.name, gr)}${r.warn ? (dc && dc.grade === gr ? ` <b>Undertaking ticked in the form</b> ${esc(fmtDate(dc.at))} – collect the signed undertaking letter on the Interaction Slot day.` : ' <b>Undertaking not given yet.</b>') : ''}${r.warn ? `<div style="margin-top:8px"><button class="btn ghost small" data-undert="${esc(s.id)}">Print undertaking letter</button></div>` : ''}${r.relaxed ? ` <span class="small muted">(${esc(s.ageOk.by || '')}${s.ageOk.note ? ': ' + esc(s.ageOk.note) : ''})</span>` : ''}
       ${S.profile.role === 'admin' && !r.ok ? `<div class="row" style="gap:6px;margin-top:8px;align-items:center"><input id="agen" placeholder="Reason (e.g. Principal approved, sibling, transfer)" style="flex:1;min-width:180px"><button class="btn small" data-ageok="${esc(s.id)}" data-g="${esc(gr)}">Allow ${esc(gr)} (age relaxation)</button></div>` : ''}
       ${S.profile.role === 'admin' && r.relaxed ? `<button class="linkbtn small" data-ageno="${esc(s.id)}">Remove the relaxation</button>` : ''}</div>`; })()}
   <p style="margin:10px 0 0">Application SL. No.: <b>${esc(s.appSlNo || (s.appFee ? '–' : 'After ₹500 is paid'))}</b> · Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
@@ -1564,7 +1564,7 @@ function enqChild(i) {
 function bindAgeNotes(root = document) {
   $$('.kid[data-k]', root).forEach((kd) => {
     const f = (n) => kd.querySelector(`[data-f="${n}"]`);
-    const go = () => { const r = ageCheck(f('dob').value, f('grade').value), el = kd.querySelector('.agechk'); el.innerHTML = r ? ageLine(r, f('name').value.trim() || 'Your child', f('grade').value) + (r.ok ? '' : ' You can still send this enquiry – the school will call you.') : ''; el.style.color = r && !r.ok ? '#B3261E' : r && r.warn ? '#8A5300' : ''; };
+    const go = () => { const r = ageCheck(f('dob').value, f('grade').value), el = kd.querySelector('.agechk'); el.innerHTML = r ? ageLine(r, f('name').value.trim() || 'Your child', f('grade').value) + (r.ok ? '' : ' You can still send this enquiry – the school will call you.') : ''; el.style.color = r && !r.ok ? '#B3261E' : r && r.warn ? '#8A5300' : r ? '#0B7A1F' : ''; };
     ['dob', 'grade', 'name', 'campus'].forEach((n) => f(n) && f(n).addEventListener('change', go));
   });
 }
@@ -2544,7 +2544,7 @@ async function viewApplication(k) {
   const ageNote = () => { const nm = v('c_name') || k.name, gr = v('a_grade'), r = ageCheck(v('c_dob'), gr, k.ageOk), el = $('#agechk'); if (!el) return;
     const cp = radio('a_camp') || camp0, far = r && !r.ok && r.fits && !gradesFor(cp).includes(r.fits);
     el.innerHTML = !r ? '' : ageLine(r, nm, gr) + (far ? ` ${esc(r.fits)} is at Smart Campus, Madhavaram – you can choose Smart Campus above.` : '') + (r.warn ? `<label class="chk" style="margin-top:8px;align-items:flex-start;color:#18203A"><input type="checkbox" id="agedecl" ${ageTick ? 'checked' : ''}> <span>${esc(AGE_DECL(nm, gr))}</span></label>` : r.ok ? '' : ' Please choose that class, or call the campus office if you think this is wrong.');
-    el.style.color = r && !r.ok ? '#B3261E' : r && r.warn ? '#8A5300' : ''; el.className = 'small' + (r && r.warn ? ' note adv' : r && !r.ok ? ' note agebad' : '');
+    el.style.color = r && !r.ok ? '#B3261E' : r && r.warn ? '#8A5300' : r ? '#0B7A1F' : ''; el.className = 'small' + (r && r.warn ? ' note adv' : r && !r.ok ? ' note agebad' : r ? ' note agegood' : '');
     if ($('#agedecl')) $('#agedecl').onchange = (e) => { ageTick = e.target.checked; }; };
   ['c_dob', 'a_grade', 'c_name'].forEach((id) => { $('#' + id).addEventListener('change', ageNote); $('#' + id).addEventListener('input', ageNote); }); ageNote();
   const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
@@ -2745,19 +2745,40 @@ document.addEventListener('click', async (e) => {
   const a = st.application || {}, gr = a.grade || st.grade, dob = st.dob || a.dob, r = ageCheck(dob, gr, st.ageOk); if (!r) return toast('Date of birth missing.');
   const c = (a.campus || st.campus) === 'STAR' ? 'STAR' : 'SMART', h = SCHOOL_HEAD[c] || SCHOOL_HEAD.SMART, par = (a.father || {}).name || (a.mother || {}).name || st.parentName || '';
   const w = window.open('', '_blank'); if (!w) return toast('Please allow pop-ups to print.');
-  w.document.write(`<html><head><title>Undertaking – ${esc(st.name)}</title><style>body{font-family:Arial,sans-serif;font-size:14px;color:#111;max-width:680px;margin:30px auto;line-height:1.6}h1{font-size:18px;text-align:center;margin:18px 0}td{padding:4px 10px 4px 0;vertical-align:top}.sig{display:flex;justify-content:space-between;margin-top:60px}.sig div{border-top:1px solid #333;padding-top:4px;width:40%;text-align:center}</style></head><body>
-    <div style="text-align:center"><b style="font-size:16px">${esc(h.name)}</b><br>${esc(h.sub ? h.sub() : "")}<br>${esc(h.addr)}<br><span style="font-size:12px">Run by V.M. Yoosuf Educational &amp; Charitable Trust</span></div>
-    <h1>UNDERTAKING AND REQUEST FOR CONSIDERATION<br><span style="font-size:14px;font-weight:normal">Admission below the required age</span></h1>
-    <p>To<br>The Principal,<br>${esc(h.name)}</p>
-    <table><tr><td>Child's name</td><td><b>${esc(a.childName || st.name)}</b></td></tr><tr><td>Date of birth</td><td>${esc(fmtDob(dob))}</td></tr><tr><td>Class applied for (2027–28)</td><td>${esc(gr)}</td></tr>
-      <tr><td>Age on ${esc(niceDay(r.cutoff).replace(/^\w+, /, ''))}</td><td>${ymTxt(r.age)} (required: ${ymTxt(r.need)})</td></tr><tr><td>Application No.</td><td>${esc(st.appSlNo || '')}</td></tr></table>
-    <p>I, <b>${esc(par) || '______________________'}</b>, parent / guardian of the above child, request the school to consider my child for admission to <b>${esc(gr)}</b> for the academic year 2027–28, although my child is below the required age of ${ymTxt(r.need)} as on ${esc(niceDay(r.cutoff).replace(/^\w+, /, ''))}.</p>
-    <p>I understand and accept that:</p><ol>
-      <li>This is only a request. Admission is at the sole decision of the school, and signing this letter does not confirm admission.</li>
-      <li>If my child later moves to another school, board or state that admits to Class 1 only at 6+ years (for example Kendriya Vidyalaya or another state), my child may have to repeat a class there, and the school is not responsible for this.</li>
-      <li>I will not ask the school to change my child's date of birth in its records for this purpose.</li></ol>
-    <div class="sig"><div>Signature of parent / guardian<br>Name: ${esc(par)}<br>Date:</div><div>Received by (school)<br>Name &amp; seal<br>Date:</div></div>
-    <script>window.onload=()=>window.print()<\/script></body></html>`);
+  const kids = a.father || {}, mom = a.mother || {}, base = location.origin + location.pathname.replace(/[^/]*$/, '');
+  const rel = kids.name ? 'Father' : mom.name ? 'Mother' : 'Parent / Guardian', mob = mobile10(kids.mobile || mom.mobile || st.parentMobile || '');
+  const addr = String(a.address || '').trim(), cutTxt = niceDay(r.cutoff).replace(/^\w+, /, ''), today = niceDay(isoDay(new Date())).replace(/^\w+, /, '');
+  const line = (t) => t ? esc(t) : '<span class="blank"></span>';
+  w.document.write(`<html><head><title>Undertaking – ${esc(st.name)}</title><style>
+    @page{size:A4;margin:16mm 18mm}*{box-sizing:border-box}body{font-family:"Times New Roman",Georgia,serif;font-size:13.5px;color:#111;max-width:740px;margin:0 auto;padding:18px;line-height:1.55}
+    .lh{display:flex;align-items:center;gap:16px;border-bottom:3px double #24336A;padding-bottom:10px}.lh img{height:64px}.lh .t{flex:1;text-align:center}
+    .lh b{font-size:18px;color:#24336A;letter-spacing:.5px}.lh .s{font-size:11.5px;color:#333}.ph{font-size:11.5px}
+    .ft{display:flex;justify-content:space-between;gap:30px;margin:16px 0 6px}.ft div{width:50%}.lbl{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#555;font-family:Arial,sans-serif}
+    .sub{margin:14px 0;font-weight:bold}.ref{font-size:12.5px}table.d{border-collapse:collapse;width:100%;margin:8px 0 10px;font-size:13px}table.d td{border:1px solid #888;padding:5px 8px}table.d td:first-child{width:38%;background:#F3F5FA}
+    ol{margin:6px 0 6px 18px;padding-left:12px}li{margin:3px 0}.blank{display:inline-block;min-width:200px;border-bottom:1px solid #333;height:14px}
+    .sig{display:flex;justify-content:space-between;margin-top:46px;gap:40px}.sig div{width:45%}.sig .l{border-top:1px solid #333;padding-top:4px}
+    .off{margin-top:26px;border:1px dashed #666;padding:8px 12px;font-size:12px;font-family:Arial,sans-serif}.off b{font-size:12px}.off td{padding:3px 12px 3px 0}
+    .stamp{font-size:10.5px;color:#666;font-family:Arial,sans-serif;text-align:center;margin-top:14px}</style></head><body>
+    <div class="lh"><img src="${base}logo-full.png" alt=""><div class="t"><b>${esc(h.name)}</b><div class="s">${esc(h.sub ? h.sub() : '')}</div><div class="s">${esc(h.addr)}</div><div class="ph">Phone: ${esc(h.ph)} · ${c === 'STAR' ? 'adminmanager.star@eliteglobalschools.com' : 'adminmanager.smart@eliteglobalschools.com'}</div><div class="s">Run by V.M. Yoosuf Educational &amp; Charitable Trust</div></div></div>
+    <div class="ft"><div><div class="lbl">From</div>${line(par)}<br>${rel} of ${esc(a.childName || st.name)}<br>${addr ? esc(addr).replace(/\n/g, '<br>') : '<span class="blank"></span><br><span class="blank"></span>'}<br>Mobile: ${mob ? esc(mob) : '<span class="blank" style="min-width:120px"></span>'}</div>
+      <div><div class="lbl">To</div>The Principal,<br>${esc(h.name)},<br>${esc(h.addr)}</div></div>
+    <div class="ref">Date: ${esc(today)}${st.appSlNo ? ` &nbsp;·&nbsp; Ref.: Application No. <b>${esc(st.appSlNo)}</b>` : ''}</div>
+    <div class="sub">Sub: Request for consideration of admission to ${esc(gr)} (2027–28) below the required age – Undertaking</div>
+    <p>Respected Sir / Madam,</p>
+    <p>I, <b>${line(par)}</b>, ${rel.toLowerCase()} of <b>${esc(a.childName || st.name)}</b>, have applied for admission of my child to <b>${esc(gr)}</b> for the academic year 2027–28. I am aware that the required age for ${esc(gr)} is <b>${ymTxt(r.need)}</b> as on ${esc(cutTxt)}, and that my child will be <b>${ymTxt(r.age)}</b> on that date.</p>
+    <table class="d"><tr><td>Name of the child</td><td><b>${esc(a.childName || st.name)}</b></td></tr><tr><td>Date of birth</td><td>${esc(fmtDob(dob))}</td></tr>
+      <tr><td>Class applied for</td><td>${esc(gr)} – ${esc(c === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram')}</td></tr><tr><td>Age as on ${esc(cutTxt)}</td><td>${ymTxt(r.age)} (required: ${ymTxt(r.need)})</td></tr></table>
+    <p>I kindly request the school to consider my child for admission to ${esc(gr)}. In this regard, I hereby undertake and confirm that:</p>
+    <ol><li>This is only a request for consideration. Admission is at the sole decision of the school, and this letter does not confirm admission.</li>
+      <li>If my child later moves to another school, board or state that admits to Class 1 only at 6+ years (for example Kendriya Vidyalaya or another state), my child may have to repeat a class there, and the school will not be responsible for this.</li>
+      <li>I will not ask the school to change my child's date of birth in its records for this purpose.</li>
+      <li>The details given above are true and match my child's birth certificate.</li></ol>
+    <p>Thanking you,</p><p>Yours faithfully,</p>
+    <div class="sig"><div><div class="l">Signature of ${rel.toLowerCase()}</div>Name: ${line(par)}<br>Place: Chennai</div><div><div class="l">Signature of the other parent (if available)</div>Name: <span class="blank" style="min-width:150px"></span></div></div>
+    <div class="off"><b>FOR OFFICE USE</b><table><tr><td>Received by:</td><td><span class="blank" style="min-width:180px"></span></td><td>Date:</td><td><span class="blank" style="min-width:110px"></span></td></tr>
+      <tr><td>Decision of the Principal:</td><td colspan="3">☐ Considered – may proceed &nbsp;&nbsp; ☐ Not considered &nbsp;&nbsp; Signature &amp; seal: <span class="blank" style="min-width:140px"></span></td></tr></table></div>
+    <div class="stamp">Printed from the Elite Global School app on ${esc(today)}</div>
+    <script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`);
   w.document.close();
 });
 function paperEnteredDay(s) {
