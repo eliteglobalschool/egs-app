@@ -1,5 +1,6 @@
 // Elite Global School app – v0.1
 // Static app on GitHub Pages; data and logins in Firebase (project elite-global-school-egs).
+import { RPT_LIST, buildReport, inr as rInr } from './reports.js';
 import { initializeApp } from 'firebase/app';
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
@@ -564,7 +565,7 @@ function openLink(link) {
 }
 
 // ---------- Phone menu: a fixed bottom bar + a full "Menu" page (instead of the sliding row of tabs) ----------
-const BNAV_FAV = { admin: ['dash', 'enq', 'students', 'pay'], office: ['dash', 'enq', 'students', 'pay'], calldesk: ['leads', 'enq', 'dash'], accounts: ['pay', 'conc', 'students'], hr: ['rec', 'qp', 'staff'] };
+const BNAV_FAV = { admin: ['dash', 'enq', 'reports', 'pay'], office: ['dash', 'enq', 'students', 'pay'], calldesk: ['leads', 'enq', 'dash'], accounts: ['pay', 'conc', 'students'], hr: ['rec', 'qp', 'staff'] };
 function bottomNav() {
   $$('.bnav').forEach((x) => x.remove());
   if (innerWidth >= 900 || S.viewAs) return;
@@ -584,7 +585,7 @@ function bottomNav() {
     $$('[data-pb]', nav).forEach((b) => (b.onclick = () => parentTab(b.dataset.pb)));
   }
 }
-const navShort = (k) => ({ dash: 'Dashboard', enq: 'Follow-up', students: 'Students', pay: 'Payments', leads: 'Calls', conc: 'Concessions', rec: 'Recruitment', qp: 'Papers', staff: 'Staff' }[k] || (NAV_LABEL[k] || k));
+const navShort = (k) => ({ reports: 'Reports', dash: 'Dashboard', enq: 'Follow-up', students: 'Students', pay: 'Payments', leads: 'Calls', conc: 'Concessions', rec: 'Recruitment', qp: 'Papers', staff: 'Staff' }[k] || (NAV_LABEL[k] || k));
 function openMenuSheet() {
   const tabs = tabsFor(), m = document.createElement('div'); m.className = 'msheet';
   m.innerHTML = `<div class="mhead"><b>Menu</b><button id="mclose" aria-label="Close">✕</button></div><div class="mbody">${NAV_GROUPS.map(([g, keys]) => { const items = tabs.filter((t) => keys.includes(t[0])); return items.length ? `<div class="mg"><div class="mgh">${esc(g)}</div>${items.map((t) => `<button data-mt="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${NAV_ICON[t[0]] || ''}<span>${esc(NAV_LABEL[t[0]] || t[1])}</span></button>`).join('')}</div>` : ''; }).join('')}
@@ -645,13 +646,14 @@ function viewTeacher() {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['paper', 'Paper forms (₹300)'], ['pay', 'Payments'], ['conc', 'Concessions'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'slots', 'paper', 'pay', 'conc', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'conc', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['rec', 'qp', 'staff'] };
+const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['paper', 'Paper forms (₹300)'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'slots', 'paper', 'pay', 'conc', 'reports', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'conc', 'reports', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['rec', 'qp', 'staff'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Admissions', ['dash', 'leads', 'enq', 'slots', 'paper']], ['Students', ['students', 'classes', 'add', 'old']], ['Finance', ['pay', 'conc']], ['Recruitment', ['rec', 'qp']], ['School', ['staff', 'viewas', 'settings']]];
-const NAV_LABEL = { viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
+const NAV_GROUPS = [['Reports', ['reports']], ['Admissions', ['dash', 'leads', 'enq', 'slots', 'paper']], ['Students', ['students', 'classes', 'add', 'old']], ['Finance', ['pay', 'conc']], ['Recruitment', ['rec', 'qp']], ['School', ['staff', 'viewas', 'settings']]];
+const NAV_LABEL = { reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
 const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const NAV_ICON = {
+  reports: ic('<path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="6"/><rect x="12" y="7" width="3" height="10"/><rect x="17" y="13" width="3" height="4"/>'),
   viewas: ic('<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'),
   conc: ic('<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/><path d="M10 15l5-5"/>'),
   paper: ic('<path d="M7 3h10v18l-5-3-5 3z"/><path d="M10 8h4M10 12h4"/>'),
@@ -686,7 +688,7 @@ function viewAdmin() {
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button[data-t]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
   $$('.side .sgh').forEach((h) => (h.onclick = () => { const g = h.closest('.sg'), shut = g.classList.toggle('shut'); h.setAttribute('aria-expanded', String(!shut)); const list = navShut().filter((x) => x !== h.dataset.g); if (shut) list.push(h.dataset.g); try { localStorage.setItem('egs_navshut', JSON.stringify(list)); } catch (e) { /* ignore */ } }));
-  ({ viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 const navShut = () => { try { return JSON.parse(localStorage.getItem('egs_navshut') || '[]'); } catch (e) { return []; } };
@@ -4089,6 +4091,117 @@ function endViewAs() {
 function vaBar() {
   const p = S.viewAs; if (!p) return '';
   return `<div class="pvbar"><b>Viewing as ${esc(p.name)} – ${esc(p.staffRole || ROLE_NAME[p.role] || p.role)}${p.campus && p.campus !== 'BOTH' ? ', ' + esc(campusShort(p.campus)) : ''}.</b> Nothing you do here is saved or sent. <button class="btn small" id="vaback">← Back to my view</button></div>`;
+}
+
+// ---------- Reports page (shell) – the 13 reports themselves are in reports.js ----------
+const RPT = { data: null, at: 0, k: 'summary', F: null, tbl: {} };
+async function rptLoad(force) {
+  if (RPT.data && !force && Date.now() - RPT.at < 5 * 60000) return RPT.data;
+  const all = async (c, q) => { try { return (await getDocs(q || query(collection(db, c), limit(10000)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) { return []; } };
+  const c = myCampus(), byC = (col) => (c === 'BOTH' ? null : query(collection(db, col), where('campus', '==', c), limit(10000)));
+  const [leads, students, enquiries, receipts, concessions, users, candidates, vacancies, papers] = await Promise.all([
+    all('leads', byC('leads')), loadStudents(), myRole() === 'admin' ? all('enquiries') : Promise.resolve([]), all('receipts', byC('receipts')), all('concessions', byC('concessions')),
+    all('users'), myRole() === 'admin' || myRole() === 'hr' ? all('candidates') : [], myRole() === 'admin' ? all('vacancies') : [], myRole() === 'admin' ? all('papers') : []]);
+  RPT.data = { leads, students, enquiries, receipts, concessions, users, candidates, vacancies, papers }; RPT.at = Date.now();
+  return RPT.data;
+}
+const RPT_ROLE = { admin: null, office: ['summary', 'leads', 'calls', 'funnel', 'logins', 'apps', 'slots', 'decisions', 'fees', 'conc', 'parents'], accounts: ['fees', 'conc', 'decisions'], calldesk: ['calls', 'leads'], hr: ['recruit', 'staff'] };
+const rptHelpers = () => ({ today: todayIso, STATUS, GRADES, DOC_LIST, feeInfo, classList, ageScore: (st) => scAgeScore(st), cshort: (c) => (c === 'STAR' ? 'Star' : c === 'SMART' ? 'Smart' : ''), target: () => 700, roleName: (r) => ROLE_NAME[r] || r,
+  sourceName: (x) => { const t = String(x || '').trim(); return /meta|facebook|insta|fb/i.test(t) ? 'Meta / Instagram ads' : /you ?tube/i.test(t) ? 'YouTube ads' : /walk/i.test(t) ? 'Walk-in' : /refer/i.test(t) ? 'Referral' : /paper/i.test(t) ? 'Paper form (₹300)' : /online|website|form/i.test(t) ? 'Online enquiry form' : /phone|call/i.test(t) ? 'Phone call' : t || 'Not recorded'; } });
+async function paneReports() {
+  const pane = $('#pane'); pane.innerHTML = '<p class="muted">Loading the reports…</p>';
+  let D; try { D = await rptLoad(); } catch (e) { pane.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
+  const allowed = RPT_LIST.filter(([k]) => !RPT_ROLE[myRole()] || RPT_ROLE[myRole()].includes(k));
+  if (!allowed.some(([k]) => k === RPT.k)) RPT.k = allowed[0][0];
+  const t = todayIso();
+  RPT.F = RPT.F || { from: addDaysIso(t, -6), to: t, campus: '', grade: '', source: '', caller: '', preset: '7' };
+  const F = RPT.F, H = rptHelpers();
+  const sources = [...new Set(D.leads.map((l) => H.sourceName(l.source || (l.enquiry ? 'Online form' : ''))))].sort();
+  const callers = [...new Set(D.leads.map((l) => l.telecaller).filter(Boolean))].sort();
+  const presets = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['month', 'This month'], ['season', 'This season (from 1 Nov)'], ['all', 'Everything'], ['custom', 'Choose dates']];
+  pane.innerHTML = `<div class="card rfil"><div class="row" style="gap:8px;align-items:center">
+      <select id="rk" class="rkphone" style="width:auto">${allowed.map(([k, l]) => `<option value="${k}" ${k === RPT.k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      <select id="rp" style="width:auto">${presets.map(([k, l]) => `<option value="${k}" ${F.preset === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <span id="rdates" style="display:${F.preset === 'custom' ? 'inline-flex' : 'none'};gap:6px;align-items:center"><input type="date" id="rf" value="${F.from}" style="width:auto"> – <input type="date" id="rt" value="${F.to}" style="width:auto"></span>
+      ${myCampus() === 'BOTH' ? `<select id="rc" style="width:auto"><option value="">Both campuses</option><option value="SMART" ${F.campus === 'SMART' ? 'selected' : ''}>Smart</option><option value="STAR" ${F.campus === 'STAR' ? 'selected' : ''}>Star</option></select>` : ''}
+      <select id="rg" style="width:auto"><option value="">All classes</option>${GRADES.map((g) => `<option ${F.grade === g ? 'selected' : ''}>${g}</option>`).join('')}</select>
+      <select id="rs" style="width:auto"><option value="">All sources</option>${sources.map((x) => `<option ${F.source === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+      <select id="rcl" style="width:auto"><option value="">All callers</option>${callers.map((x) => `<option ${F.caller === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+      <span class="grow"></span><button class="btn ghost small" id="rxl">⬇ Excel</button><button class="btn small" id="rpdf">⬇ PDF report</button><button class="btn ghost small" id="rsh">Share on WhatsApp</button><button class="btn ghost small" id="rre" title="Load the newest data">↻</button></div>
+      <div class="small muted" id="rrange" style="margin-top:6px"></div></div>
+    <div class="rlay"><nav class="rside">${allowed.map(([k, l]) => `<button data-rk="${k}" class="${k === RPT.k ? 'on' : ''}">${esc(l)}</button>`).join('')}</nav><div id="rbody"></div></div>`;
+  const setPreset = (p) => {
+    F.preset = p; const now = todayIso();
+    if (p === '7') { F.from = addDaysIso(now, -6); F.to = now; } else if (p === '30') { F.from = addDaysIso(now, -29); F.to = now; } else if (p === 'month') { F.from = now.slice(0, 8) + '01'; F.to = now; }
+    else if (p === 'season') { const y = Number(now.slice(0, 4)) - (Number(now.slice(5, 7)) < 6 ? 1 : 0); F.from = `${y}-11-01`; F.to = now; } else if (p === 'all') { F.from = ''; F.to = ''; }
+    $('#rdates').style.display = p === 'custom' ? 'inline-flex' : 'none';
+  };
+  $('#rp').onchange = () => { setPreset($('#rp').value); draw(); };
+  if ($('#rf')) { $('#rf').onchange = () => { F.from = $('#rf').value; draw(); }; $('#rt').onchange = () => { F.to = $('#rt').value; draw(); }; }
+  [['#rc', 'campus'], ['#rg', 'grade'], ['#rs', 'source'], ['#rcl', 'caller']].forEach(([id, key]) => { if ($(id)) $(id).onchange = () => { F[key] = $(id).value; draw(); }; });
+  const pick = (k) => { RPT.k = k; RPT.tbl = {}; $$('[data-rk]').forEach((b) => b.classList.toggle('on', b.dataset.rk === k)); $('#rk').value = k; draw(); };
+  $$('[data-rk]').forEach((b) => (b.onclick = () => pick(b.dataset.rk)));
+  $('#rk').onchange = () => pick($('#rk').value);
+  $('#rre').onclick = () => busy($('#rre'), async () => { D = await rptLoad(true); draw(); toast('Up to date.'); });
+  let R = null;
+  const label = () => (RPT_LIST.find((x) => x[0] === RPT.k) || [, ''])[1];
+  const rangeTxt = () => (F.from || F.to ? `${F.from ? niceDay(F.from) : 'the start'} – ${F.to ? niceDay(F.to) : 'today'}` : 'All dates') + (F.campus ? ` · ${F.campus === 'STAR' ? 'Star' : 'Smart'} Campus` : myCampus() !== 'BOTH' ? ` · ${campusShort(myCampus())}` : ' · Both campuses') + (F.grade ? ` · ${F.grade}` : '') + (F.source ? ` · ${F.source}` : '') + (F.caller ? ` · caller ${F.caller}` : '');
+  const draw = () => {
+    R = buildReport(RPT.k, D, F, H);
+    $('#rrange').textContent = `${label()} · ${rangeTxt()} · data loaded ${new Date(RPT.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`;
+    $('#rbody').innerHTML = `${R.kpis.length ? `<div class="card"><div class="rkpis">${R.kpis.map(([l, v, n, c]) => `<div class="kpi"><div class="l">${esc(l)}</div><div class="v">${esc(String(v))}</div>${n ? `<div class="d ${c === 'n' ? 'n' : ''}">${esc(String(n))}</div>` : ''}</div>`).join('')}</div></div>` : ''}
+      <div class="rgrid">${R.charts.map((c) => `<div class="card ${c.wide ? 'rwide' : ''}"><h2>${esc(c.title)}</h2>${c.sub ? `<p class="small muted" style="margin:0 0 8px">${esc(c.sub)}</p>` : ''}${c.html}</div>`).join('')}</div>
+      ${R.table ? rptTableHtml('t1', R.table) : ''}${R.extraTable ? rptTableHtml('t2', R.extraTable) : ''}`;
+    if (R.table) rptTableBind('t1', R.table);
+    if (R.extraTable) rptTableBind('t2', R.extraTable);
+  };
+  $('#rxl').onclick = () => { if (!R || !R.table) return toast('Nothing to download.'); const tb = [R.table, R.extraTable].filter(Boolean); downloadCsv(`EGS ${label()} ${F.from || 'all'} to ${F.to || todayIso()}.csv`, [[label(), rangeTxt()], [], ...R.kpis.map((k) => [k[0], k[1], k[2] || '']), [], ...tb.flatMap((x) => [[x.title], x.cols, ...x.rows, []])]); };
+  $('#rpdf').onclick = () => rptPrint(label(), rangeTxt(), R);
+  $('#rsh').onclick = () => {
+    const txt = `*Elite Global School – ${label()}*\n${rangeTxt()}\n\n${R.kpis.map((k) => `• ${k[0]}: *${k[1]}*${k[2] ? ` (${k[2]})` : ''}`).join('\n')}\n\nFull report: ${appLink('tab=reports')}`;
+    if (navigator.share) navigator.share({ title: label(), text: txt }).catch(() => {}); else window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
+  };
+  draw();
+}
+// Full list with search, sort by any column, filter chips, pages of 50
+function rptTableHtml(id, t) {
+  return `<div class="card" data-key="rt-${id}"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">${esc(t.title)} <span class="pill">${t.rows.length}</span></h2><button class="btn ghost small" data-rxl="${id}">⬇ Excel</button></div>
+    <div class="row" style="gap:8px;margin:8px 0;align-items:center"><input id="${id}q" placeholder="🔍 Search this list" style="max-width:280px">
+    ${t.chips ? `<span class="chips" id="${id}c"><button class="chip on" data-ch="">All</button>${t.chips.values.map((v) => `<button class="chip" data-ch="${esc(v)}">${esc(v)}</button>`).join('')}</span>` : ''}</div>
+    <div class="scroll"><table class="rtab" id="${id}t"></table></div><div class="row small muted" id="${id}p" style="margin-top:8px;gap:8px;align-items:center"></div></div>`;
+}
+function rptTableBind(id, t) {
+  const st = (RPT.tbl[id] = RPT.tbl[id] || { q: '', sort: -1, dir: 1, page: 0, chip: '' });
+  const draw = () => {
+    const q = st.q.toLowerCase();
+    let rows = t.rows.filter((r) => (!q || r.some((c) => String(c ?? '').toLowerCase().includes(q))) && (!st.chip || String(r[t.chips.col]) === st.chip));
+    if (st.sort >= 0) rows = rows.slice().sort((a, b) => { const x = a[st.sort], y = b[st.sort]; return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x ?? '').localeCompare(String(y ?? ''), 'en', { numeric: true })) * st.dir; });
+    const pages = Math.max(1, Math.ceil(rows.length / 50)); st.page = Math.min(st.page, pages - 1);
+    const view = rows.slice(st.page * 50, st.page * 50 + 50);
+    $(`#${id}t`).innerHTML = `<tr>${t.cols.map((c, i) => `<th data-s="${i}" style="cursor:pointer">${esc(c)}${st.sort === i ? (st.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr>${view.map((r) => `<tr>${r.map((c) => `<td>${esc(typeof c === 'number' && /amount|balance|about|₹/i.test(t.cols[r.indexOf(c)] || '') ? rInr(c) : c ?? '')}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${t.cols.length}" class="muted">Nothing matches.</td></tr>`}`;
+    $(`#${id}p`).innerHTML = `Showing ${view.length} of ${rows.length}${pages > 1 ? ` · page ${st.page + 1} of ${pages} <button class="btn ghost small" data-pg="-1" ${st.page ? '' : 'disabled'}>‹</button><button class="btn ghost small" data-pg="1" ${st.page < pages - 1 ? '' : 'disabled'}>›</button>` : ''}`;
+    $$(`#${id}t th`).forEach((h) => (h.onclick = () => { const i = Number(h.dataset.s); st.dir = st.sort === i ? -st.dir : 1; st.sort = i; draw(); }));
+    $$(`#${id}p [data-pg]`).forEach((b) => (b.onclick = () => { st.page += Number(b.dataset.pg); draw(); }));
+  };
+  $(`#${id}q`).value = st.q; $(`#${id}q`).oninput = () => { st.q = $(`#${id}q`).value; st.page = 0; draw(); };
+  $$(`#${id}c .chip`).forEach((c) => { c.classList.toggle('on', c.dataset.ch === st.chip); c.onclick = () => { st.chip = c.dataset.ch; st.page = 0; $$(`#${id}c .chip`).forEach((x) => x.classList.toggle('on', x === c)); draw(); }; });
+  $(`[data-rxl="${id}"]`).onclick = () => downloadCsv(`EGS ${t.title}.csv`, [t.cols, ...t.rows]);
+  draw();
+}
+function rptPrint(title, range, R) {
+  const w = window.open('', '_blank'); if (!w) return toast('Please allow pop-ups for this site.');
+  const tb = (t) => `<h2>${esc(t.title)} (${t.rows.length})</h2><table><tr>${t.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr>${t.rows.slice(0, 400).map((r) => `<tr>${r.map((c) => `<td>${esc(c ?? '')}</td>`).join('')}</tr>`).join('')}</table>${t.rows.length > 400 ? `<p class="m">First 400 of ${t.rows.length} rows – download Excel for all.</p>` : ''}`;
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)} – Elite Global School</title><style>
+    body{font-family:Arial,sans-serif;color:#18203A;margin:24px;font-size:12.5px}.hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #24336A;padding-bottom:8px;margin-bottom:12px}
+    h1{margin:0;font-size:20px;color:#24336A}h2{font-size:14.5px;color:#24336A;margin:16px 0 6px}.k{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.k div{border:1px solid #DDE2EE;border-radius:8px;padding:8px 10px}.k b{display:block;font-size:20px;color:#24336A}
+    .c{display:grid;grid-template-columns:1fr 1fr;gap:10px}.c>div{border:1px solid #DDE2EE;border-radius:8px;padding:8px 10px;break-inside:avoid}.c>div.w{grid-column:1/-1}table{border-collapse:collapse;width:100%;font-size:11px}th,td{border:1px solid #DDE2EE;padding:4px 6px;text-align:left}th{background:#F1F4FA}
+    .m{color:#666;font-size:11px}.bar{position:fixed;top:8px;right:8px}@media print{.bar{display:none}}.rleg span{margin-right:12px}.rleg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}</style></head><body>
+    <div class="bar"><button onclick="print()">Save as PDF / Print</button></div>
+    <div class="hd"><div><div class="m">Elite Global School · V.M. Yoosuf Educational &amp; Charitable Trust</div><h1>${esc(title)}</h1></div><div class="m" style="text-align:right">${esc(range)}<br>Made ${esc(fmtDate(new Date().toISOString()))}</div></div>
+    <div class="k">${R.kpis.map((k) => `<div>${esc(k[0])}<b>${esc(String(k[1]))}</b><span class="m">${esc(String(k[2] || ''))}</span></div>`).join('')}</div>
+    <div class="c">${R.charts.map((c) => `<div class="${c.wide ? 'w' : ''}"><h2>${esc(c.title)}</h2>${c.html}</div>`).join('')}</div>
+    ${R.table ? tb(R.table) : ''}${R.extraTable ? tb(R.extraTable) : ''}</body></html>`);
+  w.document.close(); setTimeout(() => { try { w.print(); } catch (e) { /* user prints */ } }, 600);
 }
 
 // ---------- VP family profile (scorecard): 8 items, each 1–5. A planning aid only – never an admission test (RTE). ----------
