@@ -83,7 +83,6 @@ This typically indicates that your device does not have a healthy Internet conne
       <details class="faq"><summary>How do I pay the fees?</summary><p>Tap <b>Pay</b> on your child's card. You can pay by UPI, card or net banking. The receipt comes in the app and on WhatsApp straight away. You can also pay at the campus office.</p></details>
       <details class="faq"><summary>How do I change or cancel the Interaction Slot?</summary><p>On your child's card, tap <b>Change the slot (once)</b> or <b>Cancel this slot</b>, up to 24 hours before. After that, please call the campus office.</p></details>
       <details class="faq"><summary>I forgot my PIN.</summary><p>Please call the campus office; they will send you a new login link on WhatsApp.</p></details>
-      <details class="faq"><summary>Is the Student Interaction an entrance test?</summary><p>No. It helps us understand your child and plan support. It does not decide admission.</p></details>
     </section>
     <section class="card"><h2>School policies</h2><p style="margin:0"><a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a> \xB7 <a href="refunds.html" target="_blank" rel="noopener">Refunds &amp; Cancellations</a> \xB7 <a href="contact.html" target="_blank" rel="noopener">Contact Us</a></p></section>
   </div></div>`),Bs()}function VT(){document.body.dataset.view="staff",Pt(`<div class="wrap">${wD()}${fs(`Hello, ${(G.profile.name||"").split(" ")[0]}`,`Elite Global School \xB7 ${f(G.profile.staffRole||"Teacher")}`,"My children")}<div class="body">
