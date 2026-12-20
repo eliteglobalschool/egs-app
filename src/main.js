@@ -2783,6 +2783,7 @@ document.addEventListener('click', async (e) => {
 // ---------- 2027–28 Continue / Discontinue (existing students) ----------
 // Returning benefit by the class the child moves INTO (fee file "Fees and Admissions 2027-28", page 2). Star Grade 5 → Smart Grade 6: 7,000 + 2,000 transfer.
 const RET_BENEFIT_2728 = { LKG: 0, UKG: 1500, 'Grade 1': 5000, 'Grade 2': 5000, 'Grade 3': 5000, 'Grade 4': 6000, 'Grade 5': 6000, 'Grade 6': 7000, 'Grade 7': 7000, 'Grade 8': 10000, 'Grade 9': 10000 };
+const TERM2_DUE = () => (S.app && S.app.term2Due) || '2027-08-05';
 const CONT_DEADLINE = () => (S.app && S.app.contDeadline) || '2026-12-31';
 const contOpen = () => !(S.app && S.app.contClosed) && todayIso() <= CONT_DEADLINE();
 const CONT_REASONS = ['Moving to another city / area', 'Fees', 'Transport / distance', 'Joining another school', "My child's needs", 'Other'];
@@ -2819,9 +2820,12 @@ async function viewContinue(k) {
     <div class="feecard">${ln(`2027–28 fee for ${esc(p.next)}`, p.newYear.toLocaleString('en-IN'))}
       ${p.benefit ? ln('Your Elite family benefit', '− ' + p.benefit.toLocaleString('en-IN'), 'g') : ''}
       <div class="ln t"><b>You pay for 2027–28</b><span class="big">${rupees(p.youPay)}</span></div>
-      ${ln('Term 1, by 5 Feb 2027 (includes the learning kit)', p.t1.toLocaleString('en-IN'), 'm')}${ln('Term 2', p.t2.toLocaleString('en-IN'), 'm')}${ln('Or the full year in one payment (₹2,000 more off)', p.full.toLocaleString('en-IN'), 'm')}
+      ${ln('Term 1, by 5 Feb 2027 (includes the learning kit)', p.t1.toLocaleString('en-IN'), 'm')}${ln(`Term 2, by ${niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')}`, p.t2.toLocaleString('en-IN'), 'm')}${ln('Or the full year in one payment (₹2,000 more off)', p.full.toLocaleString('en-IN'), 'm')}
       <div class="save">A new family joining ${esc(p.next)} pays ${rupees(p.newFirst)} in the first year. <b>Staying with Elite saves you ${rupees(p.saving)}.</b></div></div>
-    <div class="small muted" style="margin-top:6px">The learning kit (books, notebooks, uniform material, school bag, shoes and stationery) is part of the Term 1 fee. Fees as per the school's fee schedule and Terms.</div></div>
+    <div class="small muted" style="margin-top:6px">The learning kit (books, notebooks, uniform material, school bag, shoes and stationery) is part of the Term 1 fee. Fees as per the school's fee schedule and Terms.</div>
+    <div class="note" style="margin-top:12px;font-size:13.5px"><b>Not included in the fee above – charged separately:</b><ul style="margin:6px 0 0 18px;padding:0">
+      <li>School transport – by route and stop, for children who use the bus</li>
+      <li>Evening classes, after-school sports, extra-curricular and enrichment programmes – optional; details and charges are shared before each one begins</li></ul></div></div>
   <div class="card"><h3 style="margin:0 0 8px">How would you like to pay?</h3>
     ${seg('cp_plan', ['Term 1 + Term 2', 'Full year (₹2,000 off)', 'Tell me about Big Savings'], c.plan || 'Term 1 + Term 2')}
     <div class="small muted" style="margin-top:6px">Big Savings: pay the term fees for 3, 5 or 7 years at today's rate and save 7%, 10% or 15%. Accounts will call you.</div>
@@ -2832,7 +2836,8 @@ async function viewContinue(k) {
     <div class="grid2"><div><label>Mobile (login)</label><input value="${esc(k.parentMobile || k.familyId || '')}" disabled></div>
       <div><label for="cp_mail">Email</label><input id="cp_mail" type="email" value="${esc(c.email || fam.email || (k.application || {}).email || '')}"></div></div>
     <label for="cp_addr">Home address</label><textarea id="cp_addr" rows="2">${esc(c.address || fam.address || (k.application || {}).address || '')}</textarea></div>
-  <div class="card"><button class="btn block" id="cp_yes">Yes, ${esc(k.name)} continues in 2027–28</button>
+  <div class="card"><label class="chk" style="align-items:flex-start;margin:0 0 12px"><input type="checkbox" id="cp_ack" ${c.ack ? 'checked' : ''}> <span>I have read ${esc(k.name)}'s 2027–28 fee above. I understand that Term 1 is due by 5 Feb 2027 and Term 2 by ${esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''))}, and that transport and optional after-school programmes (evening classes, sports, extra-curricular activities) are charged separately.</span></label>
+    <button class="btn block" id="cp_yes">Yes, ${esc(k.name)} continues in 2027–28</button>
     <button class="btn ghost block" id="cp_no" style="margin-top:10px">We will not continue</button>
     <div id="cp_nobox" style="display:none;margin-top:12px"><label>Please tell us why</label>${seg('cp_why', CONT_REASONS, c.reason || '')}
       <label for="cp_note" style="margin-top:8px">Anything you would like us to know (optional)</label><textarea id="cp_note" rows="2">${esc(c.note || '')}</textarea>
@@ -2848,15 +2853,16 @@ async function viewContinue(k) {
     if (vaOn && vaOn()) return toast('View-as mode: nothing is saved.');
     const bus = radio('cp_bus');
     if (choice === 'continue' && !bus) return toast('Please answer the school bus question.');
+    if (choice === 'continue' && !$('#cp_ack').checked) { $('#cp_ack').closest('label').scrollIntoView({ behavior: 'smooth', block: 'center' }); return toast('Please read and tick the fee confirmation above the button.'); }
     if (choice === 'discontinue' && !radio('cp_why')) return toast('Please choose a reason.');
     const v = { choice, at: new Date().toISOString(), by: S.profile?.mobile || '', nextClass: p.next, nextCampus: p.campus, fee: { newYear: p.newYear, benefit: p.benefit, youPay: p.youPay, t1: p.t1, t2: p.t2, full: p.full },
-      plan: radio('cp_plan'), bus: { use: bus, stop: ($('#cp_stop') || {}).value?.trim() || '' }, email: $('#cp_mail').value.trim(), address: $('#cp_addr').value.trim(),
+      ack: choice === 'continue', plan: radio('cp_plan'), bus: { use: bus, stop: ($('#cp_stop') || {}).value?.trim() || '' }, email: $('#cp_mail').value.trim(), address: $('#cp_addr').value.trim(),
       ...(choice === 'discontinue' ? { reason: radio('cp_why'), note: $('#cp_note').value.trim(), tc: $('#cp_tc').checked } : {}) };
     await busy(btn, async () => {
       try { await updateDoc(doc(db, 'students', k.id), { cont2728: v, appUpdated: serverTimestamp() }); k.cont2728 = v; }
       catch (e) { return toast(niceError(e)); }
       render(`<div class="wrap mid">${topBar('2027–28', k.name)}<div class="body"><div class="card" style="text-align:center">${choice === 'continue'
-        ? `<div style="font-size:44px">🎉</div><h2>Thank you! ${esc(k.name)} is confirmed for ${esc(cls)}, 2027–28.</h2><p>Term 1: <b>${rupees(p.t1)}</b> by 5 Feb 2027 (includes the learning kit)${v.plan === 'Full year (₹2,000 off)' ? `, or the full year <b>${rupees(p.full)}</b>` : ''}. You can pay in this app or at the campus office.</p>${v.plan === 'Tell me about Big Savings' ? '<p class="small">Accounts will call you about Big Savings.</p>' : ''}`
+        ? `<div style="font-size:44px">🎉</div><h2>Thank you! ${esc(k.name)} is confirmed for ${esc(cls)}, 2027–28.</h2><p>Term 1: <b>${rupees(p.t1)}</b> by 5 Feb 2027 (includes the learning kit) · Term 2: <b>${rupees(p.t2)}</b> by ${esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''))}${v.plan === 'Full year (₹2,000 off)' ? `, or the full year <b>${rupees(p.full)}</b>` : ''}. You can pay in this app or at the campus office.</p>${v.plan === 'Tell me about Big Savings' ? '<p class="small">Accounts will call you about Big Savings.</p>' : ''}`
         : `<h2>Thank you for letting us know.</h2><p>Thank you for being part of the Elite family. The campus office will call you to help with the next steps.</p>`}
         <button class="btn" id="cp_home" style="margin-top:8px">Back to home</button></div></div></div>`);
       bindOut(); bottomNav(); $('#cp_home').onclick = () => viewParent();
