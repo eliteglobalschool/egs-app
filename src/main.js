@@ -2047,6 +2047,30 @@ async function paneEnquiries() {
     ${id === 'f0' ? '<div class="row" style="margin:0 0 8px"><button class="btn small" id="f0bulk">Give app login on WhatsApp to everyone shown</button><span class="small muted" id="f0bulko"></span></div>' : ''}
     ${id === 'f1' ? `<div class="row" style="margin:0 0 8px"><button class="btn small" id="fbulk">Send the form link on WhatsApp to everyone shown (Not interested are skipped)</button><span class="small muted" id="fbulko"></span></div>` : ''}
     <div class="list" id="${id}"></div></div>`; };
+  // Age check: families whose child's age does not fit the class they asked for (age on the cut-off date)
+  const AGE_DONE = ['Enrolment Confirmed', 'Withdrawn', 'Admission could not be offered'];
+  const ageRows = (() => {
+    const out = [], seen = new Set();
+    studs.filter((x) => !x.existing && !AGE_DONE.includes(x.status) && (camp === 'BOTH' || x.campus === camp)).forEach((x) => {
+      const dob = x.dob || (x.application || {}).dob, gr = (x.application || {}).grade || x.grade, r = ageCheck(dob, gr, x.ageOk);
+      seen.add(x.parentMobile + '|' + String(x.name || '').toLowerCase());
+      if (r && (!r.ok || (r.warn && !((x.application || {}).ageDeclared || {}).grade))) out.push({ kind: 'students', id: x.id, child: x.name, parent: x.parentName, mobile: x.parentMobile, campus: x.campus, grade: gr, r, done: x.ageInformed, status: x.status || 'Enquiry' });
+    });
+    leads.forEach((l) => { const e = l.enquiry; if (!e || !e.dob) return; const ch = (l.children || [])[0] || {}, gr = e.grade || ch.grade, nm = e.childName || ch.name || '';
+      if (seen.has(l.mobile + '|' + String(nm).toLowerCase()) || studs.some((x) => x.parentMobile === l.mobile)) return;
+      const r = ageCheck(e.dob, gr); if (r && (!r.ok || r.warn)) out.push({ kind: 'leads', id: l.id || l.mobile, child: nm, parent: l.parentName, mobile: l.mobile, campus: l.campus || e.campus, grade: gr, r, done: l.ageInformed, status: 'Enquiry' }); });
+    return out.sort((a, b) => (!!a.done - !!b.done) || (a.r.ok - b.r.ok));
+  })();
+  const ageMsg = (x) => { const c = x.campus === 'STAR' ? 'STAR' : 'SMART', ph = (SCHOOL_HEAD[c] || {}).ph || '', nm = x.child || 'your child', cut = niceDay(x.r.cutoff).replace(/^\w+, /, '');
+    return `Assalamu Alaikum ${x.parent || ''},\n\nThank you for choosing Elite Global School for ${nm}.\n\nFor 2027–28 the school goes by the child's age on ${cut}. ${nm} will be ${ymTxt(x.r.age)} on that date.\n\n` +
+      (x.r.ok ? `The eligible age for ${x.grade} is ${ymTxt(x.r.need)}. We are happy to accept ${nm} for ${x.grade} from ${ymTxt(x.r.low)}, with a short parent declaration (a tick box in the application form, and your signature on the Interaction Slot day).`
+        : `${x.grade} needs at least ${ymTxt(x.r.low)}, so ${nm} is eligible for ${x.r.fits || 'a class next year'}${!x.r.fits ? '' : gradesFor(c).includes(x.r.fits) ? '. We will gladly take the application for ' + x.r.fits + ' – please reply YES and we will change it for you' : ', which is at our Smart Campus, Madhavaram. Please reply YES if you would like us to move the application there'}.`) +
+      `\n\nFor any question please call us on ${ph}.\n\n— Admissions Office, ${c === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram'}`; };
+  const ageCard = () => !ageRows.length ? '' : `<div class="card" data-fold="${ageRows.some((x) => !x.done) ? 'open' : ''}" data-key="fu-age"><h2>Age check – class does not fit the child's age <span class="pill ${ageRows.some((x) => !x.done) ? 'y' : ''}">${ageRows.filter((x) => !x.done).length}</span></h2>
+    <p class="muted small" style="margin:0 0 8px">Age on ${esc(niceDay(ageCfg().cutoff))}. ⛔ = too young for the class asked (the parent cannot submit it). ⚠️ = below the eligible age, accepted with a parent declaration. "WhatsApp" opens a ready message on this phone – you press Send. It is then marked as told.</p>
+    <div class="list">${ageRows.map((x, i) => `<div class="item"><div class="grow"><b>${x.r.ok ? '⚠️' : '⛔'} ${esc(x.child || '')}</b> · ${esc(x.grade)} · ${esc(campusShort(x.campus))} · <span class="small">${ymTxt(x.r.age)}${x.r.ok ? '' : x.r.fits ? ' → fits ' + esc(x.r.fits) : ''}</span>
+      <div class="small muted">${esc(x.parent || '')} · ${esc(x.mobile || '')} · ${esc(x.status)}${x.done ? ` · <span class="ok">told ${esc(fmtDate(x.done.at))}${x.done.by ? ' by ' + esc(x.done.by) : ''}</span>` : ''}</div></div>
+      <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(x.mobile)}">Call</a><a class="btn ${x.done ? 'ghost ' : ''}small" data-agewa="${i}" target="_blank" rel="noopener" href="https://wa.me/91${esc(mobile10(x.mobile))}?text=${encodeURIComponent(ageMsg(x))}">WhatsApp</a></div></div>`).join('')}</div></div>`;
   pane.innerHTML = `<div class="card filters"><div class="row"><input id="eq" class="grow" style="min-width:220px" placeholder="Search name, mobile, child, area or LD / ENQ no.">
       <select id="ec" style="width:auto">${camp === 'BOTH' ? '<option value="">Both campuses</option>' : ''}${(camp === 'BOTH' ? ['SMART', 'STAR'] : [camp]).map((c) => `<option value="${c}">${campusName(c)}</option>`).join('')}</select>
       <select id="et" style="width:auto"><option value="">All callers</option>${callers.map((x) => `<option>${esc(x)}</option>`).join('')}</select>
@@ -2059,6 +2083,7 @@ async function paneEnquiries() {
       <div class="list">${fresh.length ? fresh.map((r) => `<div class="item"><div class="grow"><b>${esc(r.parentName)}</b> · ${esc(r.mobile)}${r.area ? ' · ' + esc(r.area) : ''}
         <div class="small muted">${(r.children || []).map((c) => `${esc(c.name)} (${esc(c.grade)}, ${campusName(c.campus)})`).join(', ')} · ${esc(fmtDate(r.created))}${r.heardFrom ? ' · ' + esc(r.heardFrom) : ''}${r.transport === 'Yes' ? ' · Transport' : ''}${r.message ? ' · “' + esc(r.message) + '”' : ''}</div><div data-eo></div></div>
         <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(r.mobile)}">Call</a>${myRole() === 'calldesk' ? '' : `<button class="btn small" data-acc="${esc(r.id)}">Accept + login link</button>`}<button class="btn ghost small" data-junk="${esc(r.id)}">Not genuine</button></div></div>`).join('') : '<div class="muted">No new online enquiries.</div>'}</div></div>
+    ${ageCard()}
     ${sec('f1', '1 · Form link sent – enquiry not filled', 'The caller sent the enquiry form link, but the parent has not filled it yet. Call and help them fill it, or send the link again (older families got the old form link, so send them the new one).', g1, (r) => `<button class="btn ghost small" data-form>${r.l?.formSentAt ? 'Send form link again' : 'Send form link'}</button>${r.l ? `<a class="btn ghost small" data-wa target="_blank" rel="noopener" href="${esc(waFormLink(r.l))}">WhatsApp from my phone</a>` : ''}`)}
     ${sec('f0', '1b · Enquiry received – no app login yet', 'These families filled the enquiry form but have not been given a parent login. Press "Give app login" for one family, or the button below for everyone shown – each parent gets the login link on WhatsApp.', g0, () => '<button class="btn ghost small" data-again>Give app login</button>')}
     ${sec('f2', '2 · Login link sent – parent has not signed in', 'The parent got the login link but has not set a PIN yet. Call them, or send the link again.', g2, () => '<button class="btn ghost small" data-again>Send link again</button>')}
@@ -2071,6 +2096,8 @@ async function paneEnquiries() {
     ${sec('f9', '9 · With the office (no parent action needed)', 'Documents verified, Student Interaction or Parents Meeting done, or fees paid – the office takes the next step.', g9)}
     ${sec('f10', '10 · Enrolment confirmed – class section not given', 'Admission is complete only when the child has a class section. The office sets it on the student page.', g10)}`;
   foldCards(pane);
+  $$('[data-agewa]', pane).forEach((a) => a.addEventListener('click', () => { const x = ageRows[+a.dataset.agewa]; const v = { at: new Date().toISOString(), by: S.profile.name || S.profile.mobile };
+    updateDoc(doc(db, x.kind, x.id), { ageInformed: v }).then(() => { x.done = v; a.classList.add('ghost'); a.closest('.item').querySelector('.muted').insertAdjacentHTML('beforeend', ` · <span class="ok">told now</span>`); }).catch(() => {}); }));
   freezeBar(pane);
   const drawSecs = () => SECS.forEach((x) => {
     const rows = x.rows.filter(ok).sort(SORTS[F.sort]), n = shown[x.id] || 20;
@@ -2512,9 +2539,11 @@ async function viewApplication(k) {
   const who = () => { $('#whoN').textContent = v('c_name') || k.name; $('#whoG').textContent = v('a_grade') || '–'; $('#whoC').textContent = campusShort(radio('a_camp') || camp0); };
   ['c_name', 'a_grade'].forEach((id) => $('#' + id).addEventListener('input', who)); $('#a_grade').addEventListener('change', who);
   $$('input[name=a_camp]').forEach((r) => r.addEventListener('change', who)); who();
+  $$('input[name=a_camp]').forEach((r) => r.addEventListener('change', () => setTimeout(() => typeof ageNote === 'function' && ageNote(), 50)));
   let ageTick = !!(a.ageDeclared && a.ageDeclared.grade === grade0);
   const ageNote = () => { const nm = v('c_name') || k.name, gr = v('a_grade'), r = ageCheck(v('c_dob'), gr, k.ageOk), el = $('#agechk'); if (!el) return;
-    el.innerHTML = !r ? '' : ageLine(r, nm, gr) + (r.warn ? `<label class="chk" style="margin-top:8px;align-items:flex-start;color:#18203A"><input type="checkbox" id="agedecl" ${ageTick ? 'checked' : ''}> <span>${esc(AGE_DECL(nm, gr))}</span></label>` : r.ok ? '' : ' Please choose that class, or call the campus office if you think this is wrong.');
+    const cp = radio('a_camp') || camp0, far = r && !r.ok && r.fits && !gradesFor(cp).includes(r.fits);
+    el.innerHTML = !r ? '' : ageLine(r, nm, gr) + (far ? ` ${esc(r.fits)} is at Smart Campus, Madhavaram – you can choose Smart Campus above.` : '') + (r.warn ? `<label class="chk" style="margin-top:8px;align-items:flex-start;color:#18203A"><input type="checkbox" id="agedecl" ${ageTick ? 'checked' : ''}> <span>${esc(AGE_DECL(nm, gr))}</span></label>` : r.ok ? '' : ' Please choose that class, or call the campus office if you think this is wrong.');
     el.style.color = r && !r.ok ? '#B3261E' : r && r.warn ? '#8A5300' : ''; el.className = 'small' + (r && r.warn ? ' note adv' : r && !r.ok ? ' note agebad' : '');
     if ($('#agedecl')) $('#agedecl').onchange = (e) => { ageTick = e.target.checked; }; };
   ['c_dob', 'a_grade', 'c_name'].forEach((id) => { $('#' + id).addEventListener('change', ageNote); $('#' + id).addEventListener('input', ageNote); }); ageNote();

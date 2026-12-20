@@ -122,6 +122,8 @@ service cloud.firestore {
       allow delete: if isAdmin();
       allow update: if canAdm(resource.data.campus) && canAdm(request.resource.data.campus);
       // Accounts record fee payments only
+      // call desk: may only record that the family was told about the age rule
+      allow update: if hasRole('calldesk') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ageInformed']);
       allow update: if hasRole('accounts') && request.resource.data.diff(resource.data).affectedKeys()
         .hasOnly(['appFee', 'advanceFee', 'payments', 'history', 'status', 'appSlNo', 'updated', 'appSubmitted', 'appSubmittedAt']);
       // Parents may: fill in the application (until documents are verified), report a UPI payment, and book their Interaction Slot
