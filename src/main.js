@@ -51,6 +51,27 @@ const classList = (c) => (S.classes && S.classes[c]) || DEFAULT_CLASSES[c] || []
 const gradesFor = (c) => classList(c).map((x) => x.g);
 const sectionsFor = (c, g) => (classList(c).find((x) => x.g === g) || { s: ['A'] }).s;
 const GRADES_FOR = new Proxy({}, { get: (_, c) => gradesFor(c) });
+// ---------- Age for each class (minimum only). Settings → Age for each class: cut-off date + LKG minimum; each class above adds 1 year ----------
+const AGE_DEF = { cutoff: '2027-03-31', lkgMonths: 48 };
+const ageCfg = () => ({ cutoff: (S.app && S.app.ageCutoff) || AGE_DEF.cutoff, lkgMonths: Number(S.app && S.app.ageLkgMonths) || AGE_DEF.lkgMonths });
+const minMonthsFor = (grade) => { const i = GRADES.indexOf(grade); return i < 0 ? null : ageCfg().lkgMonths + (i - 1) * 12; };
+function monthsOn(dob, on) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dob || '')) return null;
+  const [y, m, d] = dob.split('-').map(Number), [Y, M, D] = on.split('-').map(Number);
+  let n = (Y - y) * 12 + (M - m); if (D < d) n--; return n;
+}
+const ymTxt = (n) => `${Math.floor(n / 12)} year${Math.floor(n / 12) === 1 ? '' : 's'}${n % 12 ? ` ${n % 12} month${n % 12 === 1 ? '' : 's'}` : ''}`;
+// { age, need, ok, fits: the highest class the child is old enough for }
+function ageCheck(dob, grade, ageOk) {
+  const c = ageCfg(), age = monthsOn(dob, c.cutoff), need = minMonthsFor(grade);
+  if (age === null || need === null) return null;
+  const fits = [...GRADES].reverse().find((g) => age >= minMonthsFor(g)) || '';
+  const relaxed = !!(ageOk && ageOk.grade === grade);
+  return { age, need, ok: age >= need || relaxed, relaxed, fits, cutoff: c.cutoff };
+}
+const ageLine = (r, name = 'The child') => !r ? '' : r.ok
+  ? `${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))}${r.relaxed ? ' – <b>age relaxation approved</b> by the school' : ' – the right age for this class'}.`
+  : `${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))}. This class needs <b>${ymTxt(r.need)}</b>.${r.fits ? ` ${esc(name)} is the right age for <b>${esc(r.fits)}</b>.` : ' Too young for Pre-KG this year.'}`;
 // Who can do what. admin = Management (everything) · office = Admin office (admissions & students of their campus)
 // accounts = fees · hr = staff list · teacher = class lists
 const ROLE_LABEL = { admin: 'Management (everything)', office: 'Admin office (admissions & students)', calldesk: 'Call desk (leads & calls)', accounts: 'Accounts (fees)', hr: 'HR (staff)', teacher: 'Teacher (class lists)', none: 'No login' };
@@ -867,6 +888,10 @@ async function studentDetail(s) {
   pane.innerHTML = `<div><button class="btn ghost small" id="back">← All students</button></div>
   <div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(s.name)}</h2><div class="muted">${esc(s.grade)} · ${esc(CAMPUSES[s.campus])}${s.dob ? ` · Born ${esc(fmtDob(s.dob))}` : ''}</div></div>${statusPill(s)}</div>
   ${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}
+  ${(() => { const dob = s.dob || (s.application || {}).dob, gr = (s.application || {}).grade || s.grade, r = ageCheck(dob, gr, s.ageOk); if (!r || s.existing) return '';
+    return `<div class="${r.ok ? 'note' : 'note adv'}" style="margin-top:10px;font-size:13.5px">${r.ok ? '' : '⚠️ '}<b>Age:</b> ${ageLine(r, s.name)}${r.relaxed ? ` <span class="small muted">(${esc(s.ageOk.by || '')}${s.ageOk.note ? ': ' + esc(s.ageOk.note) : ''})</span>` : ''}
+      ${S.profile.role === 'admin' && !r.ok ? `<div class="row" style="gap:6px;margin-top:8px;align-items:center"><input id="agen" placeholder="Reason (e.g. Principal approved, sibling, transfer)" style="flex:1;min-width:180px"><button class="btn small" data-ageok="${esc(s.id)}" data-g="${esc(gr)}">Allow ${esc(gr)} (age relaxation)</button></div>` : ''}
+      ${S.profile.role === 'admin' && r.relaxed ? `<button class="linkbtn small" data-ageno="${esc(s.id)}">Remove the relaxation</button>` : ''}</div>`; })()}
   <p style="margin:10px 0 0">Application SL. No.: <b>${esc(s.appSlNo || (s.appFee ? '–' : 'After ₹500 is paid'))}</b> · Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
   <div class="row" style="margin-top:12px" id="acts">
     ${!['Withdrawn', 'Admission could not be offered'].includes(st) && canAdm(s.campus) ? '<button class="btn ghost small" data-w="withdraw">Mark withdrawn (parent withdrew)</button>' : ''}
@@ -1297,6 +1322,11 @@ function paneSettings() {
     <div class="card" data-fold><h2>School details on the application form</h2><p class="muted small" style="margin:0">When the CBSE affiliation number comes, type it here. The Smart Campus application form will then show "Affiliated to CBSE, New Delhi, Affiliation No. …". Until then it shows "CBSE curriculum".</p>
     <div class="grid2"><div><label for="cbse">CBSE affiliation number</label><input id="cbse" value="${esc(S.app.cbseNo || '')}" placeholder="Leave empty until received"></div></div>
     <button class="btn" id="scb" style="margin-top:12px">Save</button></div>
+    <div class="card" data-fold><h2>Age for each class</h2><p class="muted small" style="margin:0">Minimum age on the cut-off date. Each class above LKG needs one more year; Pre-KG one year less. Parents see their child's age on the forms and cannot apply for a class the child is too young for (Management can approve a relaxation on the child's page).</p>
+    <div class="grid2" style="margin-top:10px"><div><label for="agc">Cut-off date</label><input id="agc" type="date" value="${esc(ageCfg().cutoff)}"></div>
+    <div><label>LKG minimum</label><div class="row" style="gap:6px"><select id="agy" style="width:auto">${[3, 4].map((y) => `<option ${Math.floor(ageCfg().lkgMonths / 12) === y ? 'selected' : ''}>${y}</option>`).join('')}</select><span class="small">years</span><select id="agm" style="width:auto">${Array.from({ length: 12 }, (_, i) => `<option ${ageCfg().lkgMonths % 12 === i ? 'selected' : ''}>${i}</option>`).join('')}</select><span class="small">months</span></div></div></div>
+    <div class="small" id="agtab" style="margin-top:8px"></div>
+    <button class="btn" id="sag" style="margin-top:12px">Save</button></div>
     <div class="card" data-fold><h2>Online payment (Cashfree)</h2><p class="muted small" style="margin:0">When on, parents pay by UPI, card or net banking on Cashfree's secure page, and the payment is recorded automatically. Needs the Apps Script address above and the Cashfree keys in Script Properties.</p>
     <label class="chk" style="margin-top:10px"><input type="checkbox" id="cfon" ${S.app.cashfree ? 'checked' : ''}> Use Cashfree for parent payments</label>
     <label class="chk"><input type="checkbox" id="waon" ${S.app.waAuto !== false ? 'checked' : ''}> Send WhatsApp messages automatically (login link, payment receipt, slot, admission offer)</label>
@@ -1442,6 +1472,13 @@ function paneSettings() {
     const v = { cbseNo: $('#cbse').value.trim() };
     try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, ...v }); Object.assign(S.app, v); toast('Saved. Tell Claude to update the Terms page too.'); } catch (e) { toast(niceError(e)); }
   });
+  const agTab = () => { const lm = Number($('#agy').value) * 12 + Number($('#agm').value), cut = $('#agc').value || AGE_DEF.cutoff;
+    $('#agtab').innerHTML = '<div class="scroll"><table><tr><th>Class</th><th>Minimum age</th><th>Born on or before</th></tr>' + GRADES.map((g, i) => { const m = lm + (i - 1) * 12, [Y, M, D] = cut.split('-').map(Number), d = new Date(Date.UTC(Y, M - 1 - m, D)); return `<tr><td>${g}</td><td>${ymTxt(m)}</td><td>${esc(niceDay(d.toISOString().slice(0, 10)))}</td></tr>`; }).join('') + '</table></div>'; };
+  if ($('#agy')) { ['agy', 'agm', 'agc'].forEach((id) => $('#' + id).addEventListener('change', agTab)); agTab();
+    $('#sag').onclick = () => busy($('#sag'), async () => {
+      const v = { ageCutoff: $('#agc').value || AGE_DEF.cutoff, ageLkgMonths: Number($('#agy').value) * 12 + Number($('#agm').value) };
+      try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, ...v }); await setDoc(doc(db, 'settings', 'age'), v); Object.assign(S.app, v); toast('Saved. The enquiry and application forms use it now.'); } catch (e) { toast(niceError(e)); }
+    }); }
   $('#scf').onclick = () => busy($('#scf'), async () => {
     const v = { waAuto: $('#waon').checked, cashfree: $('#cfon').checked, minPart: Number($('#mp').value.replace(/\D/g, '')) || 20000 };
     if (v.cashfree && !S.app.uploadUrl) return toast('First save the Apps Script address.');
@@ -1516,12 +1553,22 @@ function enqChild(i) {
     <div><label>Campus</label><select data-f="campus" data-campus>${Object.entries(CAMPUSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
     <div><label>Class for admission (2027–28)</label><select data-f="grade">${gradeOpts('SMART')}</select></div>
     <div><label>Current school (if any)</label><input data-f="currentSchool"></div>
-  </div></div>`;
+  </div><div class="small agechk" style="margin-top:6px"></div></div>`;
+}
+function bindAgeNotes(root = document) {
+  $$('.kid[data-k]', root).forEach((kd) => {
+    const f = (n) => kd.querySelector(`[data-f="${n}"]`);
+    const go = () => { const r = ageCheck(f('dob').value, f('grade').value), el = kd.querySelector('.agechk'); el.innerHTML = r ? ageLine(r, f('name').value.trim() || 'Your child') + (r.ok ? '' : ' You can still send this enquiry – the school will call you.') : ''; el.style.color = r && !r.ok ? '#B3261E' : ''; };
+    ['dob', 'grade', 'name', 'campus'].forEach((n) => f(n) && f(n).addEventListener('change', go));
+  });
 }
 function bindCampusGrade(root = document) {
+  bindAgeNotes(root);
   $$('[data-campus]', root).forEach((c) => (c.onchange = () => { const g = c.closest('.kid').querySelector('[data-f="grade"]'); g.innerHTML = gradeOpts(c.value, g.value); }));
 }
 function viewEnquiryForm() {
+  if (!S.app) S.app = {};
+  getDoc(doc(db, 'settings', 'age')).then((d) => { if (d.exists()) Object.assign(S.app, d.data()); }).catch(() => {});
   const done = (msg) => render(loginShell('Thank <span>you</span>', 'We have received your enquiry.', `<p>${msg}</p><p class="small muted">Admissions: Smart Campus +91 96777 92342 · Star Campus +91 94980 70404 · info@eliteglobalschools.com</p>`));
   const sec = (n, t) => `<h2><span class="n">${n}</span>${t}</h2>`;
   render(`<div class="wrap">${heroHtml('Admission enquiry', 'Tell us about your child and our admissions team will call you within one working day.', 'Admissions open · 2027–28', campusChips())}<div class="body">
@@ -2374,6 +2421,7 @@ async function viewApplication(k) {
     <div><label for="a_grade">Class applying for (2027–28) ${R}</label><select id="a_grade" data-req></select></div>
     ${fld('c_name', `Child's full name as in Aadhaar ${R}`, a.childName || k.name, 'data-req')}
     ${fld('c_dob', `Date of birth ${R}`, a.dob || k.dob || '', 'type="date" data-req')}
+    <div id="agechk" class="small" style="margin:-4px 0 8px"></div>
     <label>Boy or girl ${R}</label><div data-reqr="c_gender" data-name="boy or girl">${seg('c_gender', ['Boy', 'Girl'], g0 === 'Male' ? 'Boy' : g0 === 'Female' ? 'Girl' : g0)}</div>
     <p class="small muted" style="margin:14px 0 0">${R} = must be filled in</p>
   </section>
@@ -2458,6 +2506,8 @@ async function viewApplication(k) {
   const who = () => { $('#whoN').textContent = v('c_name') || k.name; $('#whoG').textContent = v('a_grade') || '–'; $('#whoC').textContent = campusShort(radio('a_camp') || camp0); };
   ['c_name', 'a_grade'].forEach((id) => $('#' + id).addEventListener('input', who)); $('#a_grade').addEventListener('change', who);
   $$('input[name=a_camp]').forEach((r) => r.addEventListener('change', who)); who();
+  const ageNote = () => { const r = ageCheck(v('c_dob'), v('a_grade'), k.ageOk), el = $('#agechk'); if (!el) return; el.innerHTML = r ? ageLine(r, v('c_name') || k.name) + (r.ok ? '' : ' Please choose that class, or call the campus office if you think this is wrong.') : ''; el.style.color = r && !r.ok ? '#B3261E' : ''; };
+  ['c_dob', 'a_grade', 'c_name'].forEach((id) => { $('#' + id).addEventListener('change', ageNote); $('#' + id).addEventListener('input', ageNote); }); ageNote();
   const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
   const drawDoc = (key) => { const row = $(`.doc[data-d="${key}"]`); if (!row) return; const m = docs[key];
     row.classList.toggle('done', !!m);
@@ -2516,6 +2566,7 @@ async function viewApplication(k) {
     step.querySelectorAll('.miss').forEach((el) => el.classList.remove('miss'));
     step.querySelectorAll('[data-req]').forEach((el) => { if (visible(el) && !String(el.value || '').trim()) bad(el, nameOf(el)); });
     step.querySelectorAll('[data-reqr]').forEach((el) => { if (visible(el) && !radio(el.dataset.reqr)) bad(el, el.dataset.name); });
+    if (i === 0 && app.dob && app.grade) { const r = ageCheck(app.dob, app.grade, k.ageOk); if (r && !r.ok) bad($('#c_dob'), `the right class for the child's age (${ymTxt(r.age)} on ${niceDay(r.cutoff)} – ${app.grade} needs ${ymTxt(r.need)}${r.fits ? '; ' + r.fits + ' fits' : ''})`); }
     if (i === 1 && !app.foreign && !app.noAadhaar && app.aadhaar && !aadhaarOk(app.aadhaar)) bad($('#c_aad'), 'a correct 12-digit Aadhaar number (please check it again)');
     if (i === 1 && app.noAadhaar && app.aadhaarEid && ![14, 28].includes(app.aadhaarEid.replace(/\D/g, '').length)) bad($('#c_eid'), 'the enrolment ID as on the slip (14 digits, or 28 with the date and time)');
     if (i === 2) {
@@ -2632,6 +2683,21 @@ document.addEventListener('click', async (e) => {
   try { await updateDoc(doc(db, 'students', b.dataset.resx), { resUntil: v, history: arrayUnion(historyEntry(`Reservation Period extended till ${niceDay(v)}`)) }); toast('Extended till ' + niceDay(v) + '. The parent sees the new date.'); }
   catch (err) { toast(niceError(err)); }
 });
+// Management: age relaxation for one child and one class
+document.addEventListener('click', async (e) => {
+  const a = e.target.closest && e.target.closest('[data-ageok],[data-ageno]'); if (!a) return;
+  try {
+    if (a.dataset.ageok) {
+      const note = (($('#agen') || {}).value || '').trim();
+      if (!note) return toast('Please write the reason first.');
+      await updateDoc(doc(db, 'students', a.dataset.ageok), { ageOk: { grade: a.dataset.g, by: S.profile.name || S.profile.mobile, at: new Date().toISOString(), note }, history: arrayUnion(historyEntry(`Age relaxation approved for ${a.dataset.g}: ${note}`)) });
+      toast('Age relaxation saved. The parent can now submit for ' + a.dataset.g + '.');
+    } else {
+      await updateDoc(doc(db, 'students', a.dataset.ageno), { ageOk: deleteField(), history: arrayUnion(historyEntry('Age relaxation removed')) });
+      toast('Relaxation removed.');
+    }
+  } catch (err) { toast(niceError(err)); }
+});
 function paperEnteredDay(s) {
   const f = s.appFee; if (!f || !f.paperForm) return '';
   if (f.enteredAt) return isoDay(f.enteredAt);
@@ -2728,7 +2794,7 @@ function parentNext(k) {
   // Reservation Period: ₹10,000 Advance Enrolment Fee
   if (f.waiver) out += box(`<b>${esc(N('waiver'))}:</b> the ${esc(N('enrolFee'))} for this child is <b>₹0</b>.`, 'carried');
   else if (f.showAdvance && !pp.advance) out += box(`<b>${esc(N('reservation'))} – ${esc(N('concession'))}</b><br>Pay the ${esc(N('advanceFee'))} of <b>₹10,000</b> by <b>${esc(niceDay(f.resEnd))}, 11:59 pm</b> and the ${esc(N('enrolFee'))} becomes <b>₹20,000</b> instead of ₹25,000. <span class="cd" data-end="${f.resEnd}"></span>
-    ${payOn(k.campus) ? `<button class="btn block gold" data-adv="${k.id}" style="margin-top:10px">Pay ₹10,000 now</button>` : '<div class="small" style="margin-top:6px">Please pay at the campus office.</div>'}`, 'note adv');
+    ${payOn(k.campus) ? `<button class="btn block gold" data-adv="${k.id}" style="margin-top:10px">Pay ₹10,000 now</button><div class="small" style="margin-top:6px;text-align:center">or pay at the campus office (cash, UPI, card or cheque)</div>` : '<div class="small" style="margin-top:6px">Please pay at the campus office (cash, UPI, card or cheque). Online payment is coming soon.</div>'}`, 'note adv');
   else if (f.canConcession && !k.advanceFee && !pp.advance && f.day0 && f.today > f.resEnd && STATUS.indexOf(st) < STATUS.indexOf('Admission Offered')) out += box(`The ${esc(N('reservation'))} ended on ${esc(niceDay(f.resEnd))}, so the ${esc(N('concession'))} no longer applies. The ${esc(N('enrolFee'))} is ${rupees(FEE.enrol)}, payable after admission is offered.`);
   else if (pp.advance && !k.advanceFee) out += box(`Your ₹10,000 payment (ref. ${esc(pp.advance.utr)}) is being checked by the office.`);
   else if (k.advanceFee) out += box(`✓ ${esc(N('advanceFee'))} ${rupees(k.advanceFee.amount)} received.${f.advOnTime && f.canConcession ? ` ${esc(N('concession'))} applied.` : ''}`, 'carried');
