@@ -70,7 +70,7 @@ function ageCheck(dob, grade, ageOk) {
   const relaxed = !!(ageOk && ageOk.grade === grade);
   return { age, need, low, ok: age >= low || relaxed, warn: !relaxed && age >= low && age < need, relaxed, fits, cutoff: c.cutoff };
 }
-const AGE_DECL = (name, grade) => `I request the school to consider ${name} for ${grade}. I understand that the school will decide on the admission, and that if ${name} later moves to a school or state that follows a different age rule, ${name} may need to repeat a class there. I will sign this request at the campus office on the Interaction Slot day.`;
+const AGE_DECL = (name, grade) => `I request the school to consider ${name} for ${grade}. I understand that the school will decide on the admission, and that if government or board age rules require it later, or ${name} moves to a school or state that follows a different age rule, ${name} may need to repeat a class – in this school or another. I will sign this request at the campus office on the Interaction Slot day.`;
 const ageLine = (r, name = 'The child', grade = 'this class') => !r ? '' : r.relaxed
   ? `${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))} – <b>age relaxation approved</b> by the school.`
   : r.warn ? `⚠️ The required age for ${esc(grade)} is <b>${ymTxt(r.need)}</b> on ${esc(niceDay(r.cutoff))}. ${esc(name)} will be <b>${ymTxt(r.age)}</b>, so the admission <b>can be considered</b> on an <b>undertaking letter</b> from the parent. This is only a request – the school decides after the Student Interaction.`
@@ -2769,7 +2769,7 @@ document.addEventListener('click', async (e) => {
     <p>I understand that the age for ${esc(gr)} is ${ymTxt(r.need)} as on ${esc(cutTxt)}, and that my child will be ${ymTxt(r.age)} on that date. I kindly request the school to consider my child for ${esc(gr)}.</p>
     <p>I understand that:</p>
     <ol><li>The school will consider my request, and the admission will be confirmed by the school.</li>
-      <li>If my child later moves to a school or state that follows a different age rule, my child may need to repeat a class there.</li></ol>
+      <li>If government or board age rules require it later, or if my child moves to a school or state that follows a different age rule, my child may need to repeat a class – in this school or in another school.</li></ol>
     <p>Thank you for considering my request.</p>
     <p>Yours sincerely,</p>
     <div class="sig"><div><div class="l">Signature</div>${line(par)}<br>${rel} of ${esc(a.childName || st.name)}<br>Date: ${esc(today)}</div><div></div></div>
