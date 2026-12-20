@@ -100,11 +100,14 @@ export function buildReport(k, D, F, H) {
     const enq = Ls.filter((l) => l.enquiry || l.stage === 'Enquiry' || l.appLogin);
     const login = Ls.filter((l) => l.appLogin || famLogin.has(l.mobile));
     const app = S2.filter((s) => s.appSubmitted), paid = S2.filter((s) => s.appFee), slot = S2.filter((s) => stIdx(s) >= 3), off = S2.filter((s) => stIdx(s) >= 6), conf = S2.filter((s) => s.status === 'Enrolment Confirmed');
-    return [['Leads + online enquiries', Ls.length], ['Reached on the phone', reached.length], ['Interested', interested.length], ['Enquiry form filled', enq.length], ['App login given', login.length], ['Application submitted', app.length], ['₹500 paid', paid.length], ['Slot attended', slot.length], ['Admission offered', off.length], ['Enrolment confirmed', conf.length]];
+    const f = [['Leads + online enquiries', Ls.length], ['Reached on the phone', reached.length], ['Interested', interested.length], ['Enquiry form filled', enq.length], ['App login given', login.length], ['Application submitted', app.length], ['₹500 paid', paid.length], ['Slot attended', slot.length], ['Admission offered', off.length], ['Enrolment confirmed', conf.length]];
+    // anyone who reached a later step also passed the earlier ones (a family that applied was certainly interested)
+    for (let i = f.length - 2; i >= 0; i--) f[i][1] = Math.max(f[i][1], f[i + 1][1]);
+    return f;
   };
   const funnelRows = (f) => f.map((r, i) => [r[0], r[1], i ? pct(r[1], f[i - 1][1]) + ' of previous' : '']);
   // weekly buckets over the filter range (or the last 8 weeks)
-  const from = F.from || addD(today, -55), to = F.to || today;
+  const to = F.to || today, from = F.from && F.from <= addD(to, -21) ? F.from : addD(to, -55);   // trends: at least 8 weeks
   const wks = []; for (let w = weekStart(from); w <= to; w = addD(w, 7)) wks.push(w);
   const perWeek = (arr, dayf) => wks.map((w) => arr.filter((x) => { const d = dayf(x); return d >= w && d < addD(w, 7); }).length);
   const out = { kpis: [], charts: [], table: null };
