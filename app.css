@@ -379,3 +379,38 @@ details.qsec .linkbtn{display:inline-block;margin-top:8px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .chip{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:7px 12px;font:inherit;font-size:13.5px;cursor:pointer;color:var(--ink)}
 .chip.on{border-color:var(--navy);background:var(--navy);color:#fff}
+
+/* ===== Bell 🔔 – notifications inbox (20 Dec) ===== */
+.top #bell{position:relative;min-width:38px;width:38px;padding:0!important;display:inline-flex;align-items:center;justify-content:center;margin-right:6px}
+.top #bell .bn{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;border-radius:9px;background:#E5484D;color:#fff;font-size:11px;font-weight:800;line-height:18px;padding:0 5px;border:2px solid var(--navy2,#1B2754)}
+@media(max-width:520px){.top #bell{min-width:32px;width:32px;height:32px}}
+.notesm .notesbox{max-width:520px;width:calc(100% - 24px);max-height:82vh;display:flex;flex-direction:column}
+.nlist{overflow:auto;margin:0 -6px;padding:0 6px}
+.nitem{display:flex;gap:10px;width:100%;text-align:left;border:0;border-bottom:1px solid #EEF0F6;background:none;padding:11px 6px;font:inherit;color:var(--ink);cursor:pointer;border-radius:8px}
+.nitem:hover{background:#F4F6FB}.nitem .ni{font-size:18px;line-height:1.2}
+.nitem .nt{display:flex;flex-direction:column;gap:2px;min-width:0}.nitem .nt span{font-size:13.5px;color:#3E4763}.nitem .nt em{font-style:normal;font-size:12px;color:var(--muted)}
+.nitem.new{background:#F2F5FF}.nitem.new b::after{content:'';display:inline-block;width:8px;height:8px;border-radius:4px;background:#E5484D;margin-left:6px;vertical-align:1px}
+
+/* ===== Phone menu: bottom bar + full Menu page, instead of sliding tabs (20 Dec) ===== */
+.bnav,.msheet{display:none}
+@media (max-width:899px){
+  body[data-view=staff] .side{display:none!important}
+  .bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(24,32,58,.08);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+  .bnav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;font:inherit;font-size:11px;font-weight:700;color:#8A93AD;padding:6px 2px;border-radius:10px;cursor:pointer;min-width:0}
+  .bnav button svg{width:22px;height:22px}.bnav button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .bnav button.on{color:var(--navy,#24336A)}.bnav button.on svg{color:var(--navy,#24336A)}
+  .bnav button.on::before{content:'';position:absolute;margin-top:-6px;width:28px;height:3px;border-radius:0 0 3px 3px;background:var(--gold,#E8912D)}
+  body:has(.bnav) .wrap{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+  body:has(.bnav) .newver{bottom:calc(78px + env(safe-area-inset-bottom))}
+  .msheet{display:flex;flex-direction:column;position:fixed;inset:0;z-index:60;background:#F3F5FA}
+  .msheet .mhead{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(160deg,var(--navy),var(--navy2));color:#fff;padding:14px 16px;font-size:18px}
+  .msheet .mhead button{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:999px;width:36px;height:36px;font-size:16px}
+  .msheet .mbody{overflow:auto;padding:12px 14px 30px}
+  .msheet .mg{background:#fff;border:1px solid var(--line);border-radius:14px;padding:6px;margin-bottom:12px}
+  .msheet .mgh{font-size:11px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;color:#9AA1B6;padding:8px 10px 4px}
+  .msheet .mg button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;font:inherit;font-size:15.5px;font-weight:600;color:#2B3552;padding:12px 10px;border-radius:10px;text-align:left}
+  .msheet .mg button svg{color:#8A93AD;width:20px;height:20px}.msheet .mg button.on{background:#EEF1F9;color:var(--navy);font-weight:800}
+}
+/* Parent help page */
+.helprow{padding:10px 0;border-bottom:1px solid #EEF0F6;display:flex;flex-direction:column;gap:2px}.helprow:last-child{border-bottom:0}.helprow span{font-size:13.5px;color:#4a4a4a}
+.faq{border-bottom:1px solid #EEF0F6;padding:10px 0}.faq summary{font-weight:700;cursor:pointer}.faq p{margin:8px 0 0;font-size:14px;color:#3E4763}

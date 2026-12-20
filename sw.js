@@ -43,7 +43,8 @@ self.addEventListener('notificationclick', (e) => {
   const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
   e.waitUntil((async () => {
     const all = await clients.matchAll({ type: 'window', includeUncontrolled: true });
-    for (const c of all) { if (c.url.startsWith(self.registration.scope)) { await c.focus(); return; } }
+    // open the page the notification points to (for example ?tab=conc), in the app window if it is already open
+    for (const c of all) { if (c.url.startsWith(self.registration.scope)) { try { await c.navigate(url); } catch (x) {} await c.focus(); return; } }
     await clients.openWindow(url);
   })());
 });

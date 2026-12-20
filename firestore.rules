@@ -155,6 +155,14 @@ service cloud.firestore {
       ));
     }
 
+    // Notifications inbox (the bell): each person reads and marks their own; the server and staff create them
+    match /notes/{id} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow update: if signedIn() && resource.data.uid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if isBackup() || isStaff();
+    }
+
     // Concessions: the accountant / office asks (pending); only Management (Correspondent, Principal, VP) approves or rejects
     match /concessions/{id} {
       allow read: if isAdmin() || hasRole('accounts') || (hasRole('office') && campusOk(resource.data.campus));

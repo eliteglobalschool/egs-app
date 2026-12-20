@@ -392,7 +392,7 @@ async function doInstall(b) {
 }
 function topBar(title, sub, switchLabel = '') {
   const sw = canSwitch() && switchLabel ? `<button id="sw">${esc(switchLabel)}</button>` : '';
-  return `<div class="top"><div class="in"><a href="#" id="home" class="homelink" title="Home"><img class="mark" src="logo-mark.png" alt="Home"></a><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}${installBtn()}<button id="rf" title="Refresh" aria-label="Refresh">↻</button><button id="out" title="Sign out" aria-label="Sign out"><span class="lbl">Sign out</span><svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button></div></div><div id="pushbar"></div>`;
+  return `<div class="top"><div class="in"><a href="#" id="home" class="homelink" title="Home"><img class="mark" src="logo-mark.png" alt="Home"></a><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}${installBtn()}<button id="bell" title="Notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><b id="belln" class="bn" hidden></b></button><button id="rf" title="Refresh" aria-label="Refresh">↻</button><button id="out" title="Sign out" aria-label="Sign out"><span class="lbl">Sign out</span><svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button></div></div><div id="pushbar"></div>`;
 }
 function bindOut() {
   $('#out').onclick = () => { sessionStorage.removeItem('egs_mode'); signOut(auth); };
@@ -403,7 +403,8 @@ function bindOut() {
   const tb = $('.tabs'); document.documentElement.style.setProperty('--tabsh', (tb ? tb.offsetHeight : 0) + 'px');
   bindInstall();
   pushBar();
-  try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch (e) {}
+  bindBell();
+  bottomNav();
   const sw = $('#sw');
   if (sw) sw.onclick = () => switchTo(document.body.dataset.view === 'parent' ? 'staff' : 'parent');
 }
@@ -499,6 +500,125 @@ function openParentPreview(opts) {
   if (!S.preview.kids) S.preview.kids = [pvKid(S.preview.stage, S.preview.campus, 'UKG')];
   document.addEventListener('click', pvBlock, true);
   window.scrollTo(0, 0); viewParent(S.preview);
+}
+
+// ---------- Notifications inbox (the bell 🔔): every app notification is also saved here; tapping one opens its page ----------
+const NOTES = { list: [], at: 0, busy: null };
+async function loadNotes(force) {
+  if (!auth.currentUser || !S.profile?.id) return NOTES.list;
+  if (!force && Date.now() - NOTES.at < 60000) return NOTES.list;
+  if (NOTES.busy) return NOTES.busy;
+  NOTES.busy = (async () => {
+    try {
+      const q = await getDocs(query(collection(db, 'notes'), where('uid', '==', S.profile.id), limit(150)));
+      NOTES.list = q.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+      NOTES.at = Date.now();
+    } catch (e) { /* rules not published yet, or offline */ }
+    NOTES.busy = null; return NOTES.list;
+  })();
+  return NOTES.busy;
+}
+function paintBell() {
+  const n = NOTES.list.filter((x) => !x.read).length, b = $('#belln');
+  if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); }
+  try { if (n && navigator.setAppBadge) navigator.setAppBadge(n); else if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) { /* not supported */ }
+}
+function bindBell() {
+  const bell = $('#bell'); if (!bell) return;
+  if (S.preview || S.viewAs) { bell.style.display = 'none'; return; }
+  paintBell(); loadNotes().then(paintBell);
+  bell.onclick = () => openNotes();
+}
+setInterval(() => { if (document.visibilityState === 'visible' && auth.currentUser) loadNotes(true).then(paintBell); }, 120000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && auth.currentUser) loadNotes(true).then(paintBell); });
+const noteIcon = (t) => (/conc/.test(t) ? '🏷️' : /slot/.test(t) ? '📅' : /pay|paid|receipt/.test(t) ? '💳' : /offer/.test(t) ? '🎉' : /enq|lead/.test(t) ? '📝' : '🔔');
+async function openNotes() {
+  await loadNotes(true);
+  const m = document.createElement('div'); m.className = 'modal notesm';
+  const draw = () => {
+    const l = NOTES.list, unread = l.filter((x) => !x.read).length;
+    m.innerHTML = `<div class="mbox notesbox"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><h2 style="margin:0">Notifications</h2><button class="btn ghost small" id="nx">Close</button></div>
+      ${unread ? `<button class="linkbtn small" id="nall" style="margin-bottom:6px">Mark all as read (${unread})</button>` : ''}
+      <div class="nlist">${l.length ? l.map((x) => `<button class="nitem ${x.read ? '' : 'new'}" data-n="${esc(x.id)}"><span class="ni">${noteIcon(x.tag || x.title)}</span><span class="nt"><b>${esc(x.title)}</b><span>${esc(x.body)}</span><em>${esc(fmtDate(x.at))}${x.link && x.link.includes('?') ? ' · tap to open' : ''}</em></span></button>`).join('') : '<p class="muted">No notifications yet. Payments, slots, approvals and new enquiries will appear here.</p>'}</div></div>`;
+    $('#nx', m).onclick = () => m.remove();
+    m.onclick = (e) => { if (e.target === m) m.remove(); };
+    if ($('#nall', m)) $('#nall', m).onclick = async () => { const b = writeBatch(db); l.filter((x) => !x.read).slice(0, 400).forEach((x) => { b.update(doc(db, 'notes', x.id), { read: true }); x.read = true; }); try { await b.commit(); } catch (e) { /* ignore */ } paintBell(); draw(); };
+    $$('[data-n]', m).forEach((b) => (b.onclick = async () => {
+      const x = l.find((y) => y.id === b.dataset.n);
+      if (!x.read) { x.read = true; paintBell(); try { await fsUpdateDoc(doc(db, 'notes', x.id), { read: true }); } catch (e) { /* ignore */ } }
+      m.remove(); openLink(x.link);
+    }));
+  };
+  draw(); document.body.appendChild(m);
+}
+// Open the page a notification points to (…/egs-app/?tab=conc, ?tab=slots …); anything else opens Home
+function openLink(link) {
+  let p = null; try { p = new URL(link || '', location.href).searchParams; } catch (e) { /* plain text */ }
+  const tab = p && p.get('tab');
+  window.scrollTo(0, 0);
+  if (tab && isStaffRole()) { sessionStorage.setItem('egs_mode', 'staff'); S.tab = tab; return viewAdmin(); }
+  return route();
+}
+
+// ---------- Phone menu: a fixed bottom bar + a full "Menu" page (instead of the sliding row of tabs) ----------
+const BNAV_FAV = { admin: ['dash', 'enq', 'students', 'pay'], office: ['dash', 'enq', 'students', 'pay'], calldesk: ['leads', 'enq', 'dash'], accounts: ['pay', 'conc', 'students'], hr: ['rec', 'qp', 'staff'] };
+function bottomNav() {
+  $$('.bnav').forEach((x) => x.remove());
+  if (innerWidth >= 900 || S.viewAs) return;
+  const view = document.body.dataset.view, nav = document.createElement('nav'); nav.className = 'bnav'; nav.setAttribute('aria-label', 'Menu');
+  if (view === 'staff') {
+    const tabs = tabsFor(), fav = (BNAV_FAV[myRole()] || []).filter((k) => tabs.some((t) => t[0] === k)).slice(0, 4);
+    nav.innerHTML = fav.map((k) => `<button data-bt="${k}" class="${S.tab === k ? 'on' : ''}">${NAV_ICON[k] || ''}<span>${esc(navShort(k))}</span></button>`).join('') +
+      `<button id="bmenu" class="${fav.includes(S.tab) ? '' : 'on'}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button>`;
+    document.body.appendChild(nav);
+    $$('[data-bt]', nav).forEach((b) => (b.onclick = () => { S.tab = b.dataset.bt; viewAdmin(); window.scrollTo({ top: 0 }); }));
+    $('#bmenu', nav).onclick = () => openMenuSheet();
+  } else if (view === 'parent' && S.profile?.role === 'parent' || view === 'parent') {
+    if (S.preview) return;
+    const P = [['home', 'Home', '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>'], ['pay', 'Payments', '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>'], ['slot', 'Slot', '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'], ['help', 'Help', '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>']];
+    nav.innerHTML = P.map(([k, l, d]) => `<button data-pb="${k}" class="${(S.ptab || 'home') === k ? 'on' : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg><span>${l}</span></button>`).join('');
+    document.body.appendChild(nav);
+    $$('[data-pb]', nav).forEach((b) => (b.onclick = () => parentTab(b.dataset.pb)));
+  }
+}
+const navShort = (k) => ({ dash: 'Dashboard', enq: 'Follow-up', students: 'Students', pay: 'Payments', leads: 'Calls', conc: 'Concessions', rec: 'Recruitment', qp: 'Papers', staff: 'Staff' }[k] || (NAV_LABEL[k] || k));
+function openMenuSheet() {
+  const tabs = tabsFor(), m = document.createElement('div'); m.className = 'msheet';
+  m.innerHTML = `<div class="mhead"><b>Menu</b><button id="mclose" aria-label="Close">✕</button></div><div class="mbody">${NAV_GROUPS.map(([g, keys]) => { const items = tabs.filter((t) => keys.includes(t[0])); return items.length ? `<div class="mg"><div class="mgh">${esc(g)}</div>${items.map((t) => `<button data-mt="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${NAV_ICON[t[0]] || ''}<span>${esc(NAV_LABEL[t[0]] || t[1])}</span></button>`).join('')}</div>` : ''; }).join('')}
+    ${canSwitch() ? '<div class="mg"><div class="mgh">My account</div><button id="mpar"><span>My children (parent view)</span></button></div>' : ''}</div>`;
+  document.body.appendChild(m); document.body.style.overflow = 'hidden';
+  const close = () => { m.remove(); document.body.style.overflow = ''; };
+  $('#mclose', m).onclick = close;
+  $$('[data-mt]', m).forEach((b) => (b.onclick = () => { close(); S.tab = b.dataset.mt; viewAdmin(); window.scrollTo({ top: 0 }); }));
+  if ($('#mpar', m)) $('#mpar', m).onclick = () => { close(); switchTo('parent'); };
+}
+// Parent bottom bar
+function parentTab(k) {
+  S.ptab = k; window.scrollTo(0, 0);
+  if (k === 'home') return viewParent();
+  if (k === 'help') return viewParentHelp();
+  if (k === 'pay' || k === 'slot') return viewParent().then(() => {
+    const el = k === 'pay' ? $('.paid, .paylist, [data-sec=pay]') || [...$$('#kids b, #kids h3')].find((x) => /Payments & receipts/.test(x.textContent)) : $('[data-slot], [data-slotx]') || [...$$('#kids .box b')].find((x) => /Interaction Slot/.test(x.textContent));
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); else toast(k === 'pay' ? 'No payments yet.' : 'The Interaction Slot opens after the application and the ₹500 are done.');
+    bottomNav();
+  });
+}
+function viewParentHelp() {
+  document.body.dataset.view = 'parent';
+  render(`<div class="wrap">${topBar('Help', 'Elite Global School')}<div class="body">
+    <section class="card"><h2>Talk to us</h2>
+      <div class="helprow"><b>Smart Campus, Madhavaram</b><span>Pre-KG to Grade 9</span><div class="row" style="gap:8px;margin-top:6px"><a class="btn small" href="tel:+919677792342">Call 96777 92342</a><a class="btn ghost small" href="https://wa.me/919677792342" target="_blank" rel="noopener">WhatsApp</a></div></div>
+      <div class="helprow"><b>Star Campus, Villivakkam</b><span>LKG to Grade 5</span><div class="row" style="gap:8px;margin-top:6px"><a class="btn small" href="tel:+919498070404">Call 94980 70404</a><a class="btn ghost small" href="https://wa.me/919498070404" target="_blank" rel="noopener">WhatsApp</a></div></div>
+      <div class="helprow"><b>Email</b><span>Admissions: <a href="mailto:info@eliteglobalschools.com">info@eliteglobalschools.com</a><br>Fees and refunds: <a href="mailto:accounts@eliteglobalschools.com">accounts@eliteglobalschools.com</a></span></div></section>
+    <section class="card"><h2>Common questions</h2>
+      <details class="faq"><summary>How do I pay the fees?</summary><p>Tap <b>Pay</b> on your child's card. You can pay by UPI, card or net banking. The receipt comes in the app and on WhatsApp straight away. You can also pay at the campus office.</p></details>
+      <details class="faq"><summary>How do I change or cancel the Interaction Slot?</summary><p>On your child's card, tap <b>Change the slot (once)</b> or <b>Cancel this slot</b>, up to 24 hours before. After that, please call the campus office.</p></details>
+      <details class="faq"><summary>I forgot my PIN.</summary><p>Please call the campus office; they will send you a new login link on WhatsApp.</p></details>
+      <details class="faq"><summary>Is the Student Interaction an entrance test?</summary><p>No. It helps us understand your child and plan support. It does not decide admission.</p></details>
+    </section>
+    <section class="card"><h2>School policies</h2><p style="margin:0"><a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a> · <a href="refunds.html" target="_blank" rel="noopener">Refunds &amp; Cancellations</a> · <a href="contact.html" target="_blank" rel="noopener">Contact Us</a></p></section>
+  </div></div>`);
+  bindOut();
 }
 
 // ---------- teacher ----------
@@ -1071,7 +1191,14 @@ function paneSettings() {
   const pane = $('#pane');
   const a = S.admission;
   const sample = (c) => `${a[c].prefix}${a.year}${'1'.padStart(Number(a[c].digits) || 4, '0')}`;
-  pane.innerHTML = `<div class="card" data-fold="open"><h2>WhatsApp check</h2>
+  pane.innerHTML = `<div class="card" data-fold data-key="set-emails"><h2>Emails <span class="fsum">who gets the summaries and reports</span></h2>
+    <p class="muted small" style="margin:0 0 8px">Single events (a parent signed in, a payment, a slot booked…) are no longer emailed one by one – they are in the bell 🔔. Urgent things (approvals) still come by email at once. Leave a box empty to use the default.</p>
+    <label>Daily summary at 7 pm <span class="small muted">(default: you and both Admin Managers)</span></label><input id="nem1" placeholder="emails, separated by commas">
+    <label>Weekly reports every Monday 8 am – admissions and school <span class="small muted">(default: you)</span></label><input id="nem2" placeholder="emails, separated by commas">
+    <label>Monthly report on the 1st <span class="small muted">(default: you)</span></label><input id="nem3" placeholder="emails, separated by commas">
+    <p class="small muted" style="margin:8px 0">The daily backup (Excel, about 9 pm) goes to you, both Admin Managers and the accountant.</p>
+    <button class="btn small" id="nemsave">Save</button></div>
+  <div class="card" data-fold="open"><h2>WhatsApp check</h2>
     <p class="muted small" style="margin:0 0 8px">Sends the enquiry-form WhatsApp to <b>your own</b> mobile through Gallabox and shows exactly what Gallabox answered. Use it whenever parents say they did not get a message.</p>
     <div class="row" style="gap:8px"><input id="wtm" placeholder="Your mobile (10 digits)" value="${esc(S.profile.mobile || '')}" style="width:200px"><button class="btn small" id="wtgo">Send a test to me</button></div>
     <div id="wtout" class="small" style="margin-top:8px"></div>
@@ -1116,6 +1243,13 @@ function paneSettings() {
   $('#wtsave').onclick = () => busy($('#wtsave'), async () => {
     const v = {}; $$('[data-wk]').forEach((i) => { const t = i.value.trim(); if (t && !/^[a-z0-9_]+$/.test(t)) throw toast(`"${t}" – template names use only small letters, numbers and _`); v[i.dataset.wk] = t; });
     try { await setDoc(doc(db, 'settings', 'whatsapp'), { ...v, updated: serverTimestamp() }); toast('Saved. The server uses the new names within 5 minutes.'); } catch (e) { toast(niceError(e)); }
+  });
+  (async () => { try { const d = await getDoc(doc(db, 'settings', 'notify')); const v = d.exists() ? d.data() : {}; $('#nem1').value = (v.digest || []).join(', '); $('#nem2').value = (v.weekly || []).join(', '); $('#nem3').value = (v.monthly || []).join(', '); } catch (e) { /* none */ } })();
+  $('#nemsave').onclick = () => busy($('#nemsave'), async () => {
+    const list = (id) => $(id).value.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+    const bad = [...list('#nem1'), ...list('#nem2'), ...list('#nem3')].filter((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
+    if (bad.length) return toast('Please check: ' + bad.join(', '));
+    try { await setDoc(doc(db, 'settings', 'notify'), { digest: list('#nem1'), weekly: list('#nem2'), monthly: list('#nem3'), updated: serverTimestamp() }, { merge: true }); toast('Saved.'); } catch (e) { toast(niceError(e)); }
   });
   $('#wtgo').onclick = () => busy($('#wtgo'), async () => {
     $('#wtout').innerHTML = 'Asking Gallabox…';
@@ -3723,7 +3857,7 @@ function printApplication(s) { downloadApplication(s, s.application); }
 // ---------- Merge a duplicate child into the right one (same family). Moves payments, receipt, numbers; then deletes the duplicate. ----------
 function mergeDialog(src, sibs) {
   const m = document.createElement('div'); m.className = 'modal';
-  m.innerHTML = `<div class="box" style="max-width:520px"><h2 style="margin-top:0">Merge “${esc(src.name)}” into…</h2>
+  m.innerHTML = `<div class="mbox" style="max-width:520px"><h2 style="margin-top:0">Merge “${esc(src.name)}” into…</h2>
     <p class="small muted">Use this when the same child was entered twice (for example a different spelling). Everything recorded on “${esc(src.name)}” – payments, receipt, Application No., paper form no., slot and notes – moves to the child you pick. Then “${esc(src.name)}” is deleted.</p>
     ${sibs.map((x) => `<label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="radio" name="mt" value="${esc(x.id)}" style="width:auto;margin-top:4px"><span><b>${esc(x.name)}</b> · ${esc(x.grade || '')} · ${esc(campusShort(x.campus))} · ${esc(x.status || 'Enquiry')}<br><span class="small muted">${x.application ? (x.appSubmitted ? 'Form submitted' : 'Form started') : 'No form yet'}${x.appFee ? ' · fee paid ' + esc(x.appFee.rno || '') : ''}${x.appSlNo ? ' · ' + esc(x.appSlNo) : ''}</span></span></label>`).join('')}
     <div class="err" id="mterr"></div>
