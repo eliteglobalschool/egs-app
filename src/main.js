@@ -481,7 +481,7 @@ async function viewParent(pv) {
     if (!pv) try { rcs = (await getDocs(query(collection(db, 'receipts'), where('familyId', '==', p.familyId)))).docs.map((d) => d.data()); } catch (e) {}
     $$('[data-rc]').forEach((b) => (b.onclick = () => { const [sid, i] = b.dataset.rc.split('|'); const k = kids.find((x) => x.id === sid); openReceipts([paymentsOf(k)[Number(i)]].map((x) => receiptFor(k, x, rcs))); }));
     $$('[data-rcall]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.rcall); openReceipts(paymentsOf(k).map((x) => receiptFor(k, x, rcs))); }));
-    tickCountdowns(); advancePopup(kids, !!pv);
+    tickCountdowns(); if (!contPopup(kids, !!pv)) advancePopup(kids, !!pv);
   } catch (e) { $('#kids').innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; }
 }
 
@@ -3008,6 +3008,25 @@ function parentNext(k) {
   return out;
 }
 // pop-up once a day during the Reservation Period
+// Once a day until answered: the 2027–28 place and the family benefit, shown as a gift
+function contPopup(kids, force) {
+  if (!contOpen()) return false;
+  const ks = kids.filter((k) => isContKid(k) && !k.cont2728); if (!ks.length) return false;
+  const key = `egs_cont_${isoDay(new Date())}`;
+  if (!force) try { if (localStorage.getItem(key)) return false; localStorage.setItem(key, '1'); } catch (e) { /* ignore */ }
+  const P = ks.map((k) => ({ k, p: contPlan(k) })), totB = P.reduce((t, x) => t + x.p.benefit, 0), totS = P.reduce((t, x) => t + x.p.saving, 0);
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="mbox giftbox"><div class="gifthead"><div class="giftic">🎁</div><div class="kicker" style="margin:0;color:#F2C46B">For the Elite family · 2027–28</div>
+      <h2>${P.length === 1 ? `${esc(P[0].k.name)}'s place in ${esc(P[0].p.next)} is ready` : `Your children's places for 2027–28 are ready`}</h2></div>
+    <div class="giftbody">${P.map(({ k, p }) => `<div class="giftrow"><div><b>${esc(k.name)}</b><span>${esc(k.grade)} → ${esc(p.next)}${p.star5 ? ' · Smart Campus' : ''}</span></div><div class="giftamt">${p.benefit ? `<em>Elite family benefit</em><b>${rupees(p.benefit)}</b>` : `<em>You pay</em><b>${rupees(p.youPay)}</b>`}</div></div>`).join('')}
+      <div class="giftsave">Staying with Elite saves your family <b>${rupees(totS)}</b> compared with a new admission${totB ? ` – including <b>${rupees(totB)}</b> in benefits` : ''}.</div>
+      <p class="small muted" style="margin:10px 0 12px;text-align:center">Your benefit is kept when you confirm by <b>${esc(niceDay(CONT_DEADLINE()))}</b>. <span class="cd" data-end="${CONT_DEADLINE()}"></span></p>
+      <button class="btn block gold" id="gcont">See ${P.length === 1 ? 'the fee' : 'the fees'} and confirm</button><button class="btn block ghost" id="glater" style="margin-top:8px">Later</button></div></div>`;
+  document.body.appendChild(m); tickCountdowns();
+  m.querySelector('#glater').onclick = () => m.remove();
+  m.querySelector('#gcont').onclick = () => { m.remove(); if (force) return toast('Preview only.'); viewContinue(P[0].k); };
+  return true;
+}
 function advancePopup(kids, force) {
   const k = kids.find((x) => feeInfo(x).showAdvance && !(x.parentPay || {}).advance);
   if (!k) return;

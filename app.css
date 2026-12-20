@@ -444,3 +444,14 @@ details.qsec .linkbtn{display:inline-block;margin-top:8px}
 .feecard .ln{display:flex;justify-content:space-between;gap:12px;font-size:14.5px;padding:6px 0}.feecard .ln.g{color:#0B7A1F;font-weight:700}
 .feecard .ln.t{border-top:1px solid var(--line);margin-top:4px;padding-top:10px;align-items:center}.feecard .big{font-size:22px;font-weight:800;color:var(--navy)}
 .feecard .ln.m{font-size:13.5px;color:#5A6380}.feecard .save{background:#E9F6EC;border:1px solid #A8D5B2;color:#0B5A1A;border-radius:12px;padding:10px 12px;font-size:13.5px;margin-top:8px}
+
+.giftbox{padding:0;overflow:hidden;max-width:440px}
+.gifthead{background:linear-gradient(150deg,#24336A,#1b2550 60%,#3a2a6a);color:#fff;padding:22px 20px 18px;text-align:center;position:relative}
+.gifthead h2{color:#fff;margin:6px 0 0;font-size:21px;line-height:1.3}
+.giftic{font-size:44px;line-height:1;margin-bottom:6px;animation:giftpop .6s ease-out}
+@keyframes giftpop{0%{transform:scale(.3) rotate(-12deg);opacity:0}70%{transform:scale(1.15) rotate(4deg)}100%{transform:scale(1) rotate(0);opacity:1}}
+.giftbody{padding:16px 18px 18px}
+.giftrow{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid #F2D9A6;background:#FFF9EC;border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.giftrow span{display:block;font-size:12.5px;color:#5A6380}.giftamt{text-align:right}.giftamt em{display:block;font-style:normal;font-size:11px;color:#8A5300;font-weight:700;letter-spacing:.3px;text-transform:uppercase}
+.giftamt b{font-size:20px;color:#0B7A1F}
+.giftsave{background:#E9F6EC;border:1px solid #A8D5B2;color:#0B5A1A;border-radius:12px;padding:10px 12px;font-size:14px;text-align:center;margin-top:4px}
