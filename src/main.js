@@ -51,27 +51,31 @@ const classList = (c) => (S.classes && S.classes[c]) || DEFAULT_CLASSES[c] || []
 const gradesFor = (c) => classList(c).map((x) => x.g);
 const sectionsFor = (c, g) => (classList(c).find((x) => x.g === g) || { s: ['A'] }).s;
 const GRADES_FOR = new Proxy({}, { get: (_, c) => gradesFor(c) });
-// ---------- Age for each class (minimum only). Settings → Age for each class: cut-off date + LKG minimum; each class above adds 1 year ----------
-const AGE_DEF = { cutoff: '2027-03-31', lkgMonths: 48 };
-const ageCfg = () => ({ cutoff: (S.app && S.app.ageCutoff) || AGE_DEF.cutoff, lkgMonths: Number(S.app && S.app.ageLkgMonths) || AGE_DEF.lkgMonths });
-const minMonthsFor = (grade) => { const i = GRADES.indexOf(grade); return i < 0 ? null : ageCfg().lkgMonths + (i - 1) * 12; };
+// ---------- Age for each class (minimum only). Settings → Age for each class: cut-off date, the eligible (recommended) LKG age and
+// the lowest LKG age accepted with a parent declaration. Pre-KG is one year less; each class above LKG one year more. ----------
+const AGE_DEF = { cutoff: '2027-03-31', lkgMonths: 48, lkgMinMonths: 44 };
+const ageCfg = () => { const a = S.app || {}, rec = Number(a.ageLkgMonths) || AGE_DEF.lkgMonths; return { cutoff: a.ageCutoff || AGE_DEF.cutoff, lkgMonths: rec, lkgMinMonths: Math.min(rec, a.ageLkgMinMonths != null ? Number(a.ageLkgMinMonths) : AGE_DEF.lkgMinMonths) }; };
+const minMonthsFor = (grade, low) => { const i = GRADES.indexOf(grade), c = ageCfg(); return i < 0 ? null : (low ? c.lkgMinMonths : c.lkgMonths) + (i - 1) * 12; };
 function monthsOn(dob, on) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dob || '')) return null;
   const [y, m, d] = dob.split('-').map(Number), [Y, M, D] = on.split('-').map(Number);
   let n = (Y - y) * 12 + (M - m); if (D < d) n--; return n;
 }
 const ymTxt = (n) => `${Math.floor(n / 12)} year${Math.floor(n / 12) === 1 ? '' : 's'}${n % 12 ? ` ${n % 12} month${n % 12 === 1 ? '' : 's'}` : ''}`;
-// { age, need, ok, fits: the highest class the child is old enough for }
+// ok: may apply · warn: below the eligible age but accepted with a parent declaration · fits: the highest class the child may apply for
 function ageCheck(dob, grade, ageOk) {
-  const c = ageCfg(), age = monthsOn(dob, c.cutoff), need = minMonthsFor(grade);
+  const c = ageCfg(), age = monthsOn(dob, c.cutoff), need = minMonthsFor(grade), low = minMonthsFor(grade, true);
   if (age === null || need === null) return null;
-  const fits = [...GRADES].reverse().find((g) => age >= minMonthsFor(g)) || '';
+  const fits = [...GRADES].reverse().find((g) => age >= minMonthsFor(g, true)) || '';
   const relaxed = !!(ageOk && ageOk.grade === grade);
-  return { age, need, ok: age >= need || relaxed, relaxed, fits, cutoff: c.cutoff };
+  return { age, need, low, ok: age >= low || relaxed, warn: !relaxed && age >= low && age < need, relaxed, fits, cutoff: c.cutoff };
 }
-const ageLine = (r, name = 'The child') => !r ? '' : r.ok
-  ? `${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))}${r.relaxed ? ' – <b>age relaxation approved</b> by the school' : ' – the right age for this class'}.`
-  : `${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))}. This class needs <b>${ymTxt(r.need)}</b>.${r.fits ? ` ${esc(name)} is the right age for <b>${esc(r.fits)}</b>.` : ' Too young for Pre-KG this year.'}`;
+const AGE_DECL = (name, grade) => `I understand that ${name} is below the school's eligible age for ${grade}. If ${name} later moves to a school or state that admits to Class 1 only at 6+ years (for example Kendriya Vidyalaya or another state), ${name} may have to repeat a class there. I accept this, and I will sign this declaration at the campus office if asked.`;
+const ageLine = (r, name = 'The child', grade = 'this class') => !r ? '' : r.relaxed
+  ? `${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))} – <b>age relaxation approved</b> by the school.`
+  : r.warn ? `⚠️ ${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))}. The eligible age for ${esc(grade)} is <b>${ymTxt(r.need)}</b>; the school accepts from ${ymTxt(r.low)} with a parent declaration.`
+  : r.ok ? `${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))} – the right age for this class.`
+  : `${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))}. ${esc(grade)} needs at least <b>${ymTxt(r.low)}</b>.${r.fits ? ` ${esc(name)} can apply for <b>${esc(r.fits)}</b>.` : ' Too young for Pre-KG this year.'}`;
 // Who can do what. admin = Management (everything) · office = Admin office (admissions & students of their campus)
 // accounts = fees · hr = staff list · teacher = class lists
 const ROLE_LABEL = { admin: 'Management (everything)', office: 'Admin office (admissions & students)', calldesk: 'Call desk (leads & calls)', accounts: 'Accounts (fees)', hr: 'HR (staff)', teacher: 'Teacher (class lists)', none: 'No login' };
@@ -889,7 +893,7 @@ async function studentDetail(s) {
   <div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(s.name)}</h2><div class="muted">${esc(s.grade)} · ${esc(CAMPUSES[s.campus])}${s.dob ? ` · Born ${esc(fmtDob(s.dob))}` : ''}</div></div>${statusPill(s)}</div>
   ${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}
   ${(() => { const dob = s.dob || (s.application || {}).dob, gr = (s.application || {}).grade || s.grade, r = ageCheck(dob, gr, s.ageOk); if (!r || s.existing) return '';
-    return `<div class="${r.ok ? 'note' : 'note adv'}" style="margin-top:10px;font-size:13.5px">${r.ok ? '' : '⚠️ '}<b>Age:</b> ${ageLine(r, s.name)}${r.relaxed ? ` <span class="small muted">(${esc(s.ageOk.by || '')}${s.ageOk.note ? ': ' + esc(s.ageOk.note) : ''})</span>` : ''}
+    const dc = (s.application || {}).ageDeclared; return `<div class="${r.ok && !r.warn ? 'note' : 'note adv'}" style="margin-top:10px;font-size:13.5px">${r.ok ? '' : '⚠️ '}<b>Age:</b> ${ageLine(r, s.name, gr)}${r.warn ? (dc && dc.grade === gr ? ` <b>Parent declaration given</b> ${esc(fmtDate(dc.at))} – ask the parent to sign it on the Interaction Slot day.` : ' <b>Parent declaration not given yet.</b>') : ''}${r.relaxed ? ` <span class="small muted">(${esc(s.ageOk.by || '')}${s.ageOk.note ? ': ' + esc(s.ageOk.note) : ''})</span>` : ''}
       ${S.profile.role === 'admin' && !r.ok ? `<div class="row" style="gap:6px;margin-top:8px;align-items:center"><input id="agen" placeholder="Reason (e.g. Principal approved, sibling, transfer)" style="flex:1;min-width:180px"><button class="btn small" data-ageok="${esc(s.id)}" data-g="${esc(gr)}">Allow ${esc(gr)} (age relaxation)</button></div>` : ''}
       ${S.profile.role === 'admin' && r.relaxed ? `<button class="linkbtn small" data-ageno="${esc(s.id)}">Remove the relaxation</button>` : ''}</div>`; })()}
   <p style="margin:10px 0 0">Application SL. No.: <b>${esc(s.appSlNo || (s.appFee ? '–' : 'After ₹500 is paid'))}</b> · Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
@@ -1322,9 +1326,10 @@ function paneSettings() {
     <div class="card" data-fold><h2>School details on the application form</h2><p class="muted small" style="margin:0">When the CBSE affiliation number comes, type it here. The Smart Campus application form will then show "Affiliated to CBSE, New Delhi, Affiliation No. …". Until then it shows "CBSE curriculum".</p>
     <div class="grid2"><div><label for="cbse">CBSE affiliation number</label><input id="cbse" value="${esc(S.app.cbseNo || '')}" placeholder="Leave empty until received"></div></div>
     <button class="btn" id="scb" style="margin-top:12px">Save</button></div>
-    <div class="card" data-fold><h2>Age for each class</h2><p class="muted small" style="margin:0">Minimum age on the cut-off date. Each class above LKG needs one more year; Pre-KG one year less. Parents see their child's age on the forms and cannot apply for a class the child is too young for (Management can approve a relaxation on the child's page).</p>
+    <div class="card" data-fold><h2>Age for each class</h2><p class="muted small" style="margin:0">Age on the cut-off date. Each class above LKG needs one more year; Pre-KG one year less. At the eligible age or above: no message. Between the two ages: allowed with a warning, and the parent must tick a declaration. Below the lowest age: the parent cannot apply for that class (Management can approve a relaxation on the child's page).</p>
     <div class="grid2" style="margin-top:10px"><div><label for="agc">Cut-off date</label><input id="agc" type="date" value="${esc(ageCfg().cutoff)}"></div>
-    <div><label>LKG minimum</label><div class="row" style="gap:6px"><select id="agy" style="width:auto">${[3, 4].map((y) => `<option ${Math.floor(ageCfg().lkgMonths / 12) === y ? 'selected' : ''}>${y}</option>`).join('')}</select><span class="small">years</span><select id="agm" style="width:auto">${Array.from({ length: 12 }, (_, i) => `<option ${ageCfg().lkgMonths % 12 === i ? 'selected' : ''}>${i}</option>`).join('')}</select><span class="small">months</span></div></div></div>
+    <div><label>LKG – eligible age</label><div class="row" style="gap:6px"><select id="agy" style="width:auto">${[3, 4].map((y) => `<option ${Math.floor(ageCfg().lkgMonths / 12) === y ? 'selected' : ''}>${y}</option>`).join('')}</select><span class="small">years</span><select id="agm" style="width:auto">${Array.from({ length: 12 }, (_, i) => `<option ${ageCfg().lkgMonths % 12 === i ? 'selected' : ''}>${i}</option>`).join('')}</select><span class="small">months</span></div></div>
+    <div><label>LKG – lowest accepted with a parent declaration</label><div class="row" style="gap:6px"><select id="aly" style="width:auto">${[3, 4].map((y) => `<option ${Math.floor(ageCfg().lkgMinMonths / 12) === y ? 'selected' : ''}>${y}</option>`).join('')}</select><span class="small">years</span><select id="alm" style="width:auto">${Array.from({ length: 12 }, (_, i) => `<option ${ageCfg().lkgMinMonths % 12 === i ? 'selected' : ''}>${i}</option>`).join('')}</select><span class="small">months</span></div></div></div>
     <div class="small" id="agtab" style="margin-top:8px"></div>
     <button class="btn" id="sag" style="margin-top:12px">Save</button></div>
     <div class="card" data-fold><h2>Online payment (Cashfree)</h2><p class="muted small" style="margin:0">When on, parents pay by UPI, card or net banking on Cashfree's secure page, and the payment is recorded automatically. Needs the Apps Script address above and the Cashfree keys in Script Properties.</p>
@@ -1472,11 +1477,12 @@ function paneSettings() {
     const v = { cbseNo: $('#cbse').value.trim() };
     try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, ...v }); Object.assign(S.app, v); toast('Saved. Tell Claude to update the Terms page too.'); } catch (e) { toast(niceError(e)); }
   });
-  const agTab = () => { const lm = Number($('#agy').value) * 12 + Number($('#agm').value), cut = $('#agc').value || AGE_DEF.cutoff;
-    $('#agtab').innerHTML = '<div class="scroll"><table><tr><th>Class</th><th>Minimum age</th><th>Born on or before</th></tr>' + GRADES.map((g, i) => { const m = lm + (i - 1) * 12, [Y, M, D] = cut.split('-').map(Number), d = new Date(Date.UTC(Y, M - 1 - m, D)); return `<tr><td>${g}</td><td>${ymTxt(m)}</td><td>${esc(niceDay(d.toISOString().slice(0, 10)))}</td></tr>`; }).join('') + '</table></div>'; };
-  if ($('#agy')) { ['agy', 'agm', 'agc'].forEach((id) => $('#' + id).addEventListener('change', agTab)); agTab();
+  const agTab = () => { const lm = Number($('#agy').value) * 12 + Number($('#agm').value), ll = Math.min(lm, Number($('#aly').value) * 12 + Number($('#alm').value)), cut = $('#agc').value || AGE_DEF.cutoff;
+    const born = (m) => { const [Y, M, D] = cut.split('-').map(Number); return niceDay(new Date(Date.UTC(Y, M - 1 - m, D)).toISOString().slice(0, 10)); };
+    $('#agtab').innerHTML = '<div class="scroll"><table><tr><th>Class</th><th>Eligible age</th><th>Born on or before</th><th>Accepted with declaration from</th><th>Born on or before</th></tr>' + GRADES.map((g, i) => { const m = lm + (i - 1) * 12, n = ll + (i - 1) * 12; return `<tr><td>${g}</td><td>${ymTxt(m)}</td><td>${esc(born(m))}</td><td>${n < m ? ymTxt(n) : '–'}</td><td>${n < m ? esc(born(n)) : '–'}</td></tr>`; }).join('') + '</table></div>'; };
+  if ($('#agy')) { ['agy', 'agm', 'aly', 'alm', 'agc'].forEach((id) => $('#' + id).addEventListener('change', agTab)); agTab();
     $('#sag').onclick = () => busy($('#sag'), async () => {
-      const v = { ageCutoff: $('#agc').value || AGE_DEF.cutoff, ageLkgMonths: Number($('#agy').value) * 12 + Number($('#agm').value) };
+      const lm = Number($('#agy').value) * 12 + Number($('#agm').value); const v = { ageCutoff: $('#agc').value || AGE_DEF.cutoff, ageLkgMonths: lm, ageLkgMinMonths: Math.min(lm, Number($('#aly').value) * 12 + Number($('#alm').value)) };
       try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, ...v }); await setDoc(doc(db, 'settings', 'age'), v); Object.assign(S.app, v); toast('Saved. The enquiry and application forms use it now.'); } catch (e) { toast(niceError(e)); }
     }); }
   $('#scf').onclick = () => busy($('#scf'), async () => {
@@ -1558,7 +1564,7 @@ function enqChild(i) {
 function bindAgeNotes(root = document) {
   $$('.kid[data-k]', root).forEach((kd) => {
     const f = (n) => kd.querySelector(`[data-f="${n}"]`);
-    const go = () => { const r = ageCheck(f('dob').value, f('grade').value), el = kd.querySelector('.agechk'); el.innerHTML = r ? ageLine(r, f('name').value.trim() || 'Your child') + (r.ok ? '' : ' You can still send this enquiry – the school will call you.') : ''; el.style.color = r && !r.ok ? '#B3261E' : ''; };
+    const go = () => { const r = ageCheck(f('dob').value, f('grade').value), el = kd.querySelector('.agechk'); el.innerHTML = r ? ageLine(r, f('name').value.trim() || 'Your child', f('grade').value) + (r.ok ? '' : ' You can still send this enquiry – the school will call you.') : ''; el.style.color = r && !r.ok ? '#B3261E' : r && r.warn ? '#8A5300' : ''; };
     ['dob', 'grade', 'name', 'campus'].forEach((n) => f(n) && f(n).addEventListener('change', go));
   });
 }
@@ -2506,7 +2512,11 @@ async function viewApplication(k) {
   const who = () => { $('#whoN').textContent = v('c_name') || k.name; $('#whoG').textContent = v('a_grade') || '–'; $('#whoC').textContent = campusShort(radio('a_camp') || camp0); };
   ['c_name', 'a_grade'].forEach((id) => $('#' + id).addEventListener('input', who)); $('#a_grade').addEventListener('change', who);
   $$('input[name=a_camp]').forEach((r) => r.addEventListener('change', who)); who();
-  const ageNote = () => { const r = ageCheck(v('c_dob'), v('a_grade'), k.ageOk), el = $('#agechk'); if (!el) return; el.innerHTML = r ? ageLine(r, v('c_name') || k.name) + (r.ok ? '' : ' Please choose that class, or call the campus office if you think this is wrong.') : ''; el.style.color = r && !r.ok ? '#B3261E' : ''; };
+  let ageTick = !!(a.ageDeclared && a.ageDeclared.grade === grade0);
+  const ageNote = () => { const nm = v('c_name') || k.name, gr = v('a_grade'), r = ageCheck(v('c_dob'), gr, k.ageOk), el = $('#agechk'); if (!el) return;
+    el.innerHTML = !r ? '' : ageLine(r, nm, gr) + (r.warn ? `<label class="chk" style="margin-top:8px;align-items:flex-start;color:#18203A"><input type="checkbox" id="agedecl" ${ageTick ? 'checked' : ''}> <span>${esc(AGE_DECL(nm, gr))}</span></label>` : r.ok ? '' : ' Please choose that class, or call the campus office if you think this is wrong.');
+    el.style.color = r && !r.ok ? '#B3261E' : r && r.warn ? '#8A5300' : ''; el.className = 'small' + (r && r.warn ? ' note adv' : '');
+    if ($('#agedecl')) $('#agedecl').onchange = (e) => { ageTick = e.target.checked; }; };
   ['c_dob', 'a_grade', 'c_name'].forEach((id) => { $('#' + id).addEventListener('change', ageNote); $('#' + id).addEventListener('input', ageNote); }); ageNote();
   const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
   const drawDoc = (key) => { const row = $(`.doc[data-d="${key}"]`); if (!row) return; const m = docs[key];
@@ -2547,7 +2557,7 @@ async function viewApplication(k) {
   const collect = () => {
     const prev = radio('p_on') === 'Yes', health = radio('a_health') === 'Yes', g = radio('c_gender');
     return {
-      campus: radio('a_camp'), grade: v('a_grade'),
+      campus: radio('a_camp'), grade: v('a_grade'), ageDeclared: (() => { const r = ageCheck(v('c_dob'), v('a_grade'), k.ageOk); return r && r.warn && ageTick ? { grade: v('a_grade'), age: ymTxt(r.age), at: new Date().toISOString() } : null; })(),
       childName: v('c_name'), dob: v('c_dob'), gender: g === 'Boy' ? 'Male' : g === 'Girl' ? 'Female' : g, foreign: radio('c_natT') === 'Foreign national', nationality: radio('c_natT') === 'Foreign national' ? v('c_country') : 'Indian', state: radio('c_natT') === 'Foreign national' ? '' : v('c_state'), passportNo: radio('c_natT') === 'Foreign national' ? v('c_pp').toUpperCase() : '', visaType: radio('c_natT') === 'Foreign national' ? v('c_visa') : '', passportExpiry: radio('c_natT') === 'Foreign national' ? v('c_ppx') : '', religion: v('c_rel'), community: v('c_comm'), caste: v('c_caste'), motherTongue: v('c_mt'), blood: v('c_blood'), noAadhaar: $('#c_noaad').checked, aadhaar: $('#c_noaad').checked || radio('c_natT') === 'Foreign national' ? '' : v('c_aad').replace(/\D/g, ''), aadhaar4: $('#c_noaad').checked ? '' : v('c_aad').replace(/\D/g, '').slice(-4), aadhaarEid: $('#c_noaad').checked ? v('c_eid') : '', emis: v('c_emis'),
       father: { na: $('#father_na').checked, name: v('father_name'), mobile: mobile10(v('father_mob')), qualification: v('father_qual'), occupation: v('father_occ'), income: v('father_inc'), office: v('father_off') },
       mother: { na: $('#mother_na').checked, name: v('mother_name'), mobile: mobile10(v('mother_mob')), qualification: v('mother_qual'), occupation: v('mother_occ'), income: v('mother_inc'), office: v('mother_off') },
@@ -2566,7 +2576,7 @@ async function viewApplication(k) {
     step.querySelectorAll('.miss').forEach((el) => el.classList.remove('miss'));
     step.querySelectorAll('[data-req]').forEach((el) => { if (visible(el) && !String(el.value || '').trim()) bad(el, nameOf(el)); });
     step.querySelectorAll('[data-reqr]').forEach((el) => { if (visible(el) && !radio(el.dataset.reqr)) bad(el, el.dataset.name); });
-    if (i === 0 && app.dob && app.grade) { const r = ageCheck(app.dob, app.grade, k.ageOk); if (r && !r.ok) bad($('#c_dob'), `the right class for the child's age (${ymTxt(r.age)} on ${niceDay(r.cutoff)} – ${app.grade} needs ${ymTxt(r.need)}${r.fits ? '; ' + r.fits + ' fits' : ''})`); }
+    if (i === 0 && app.dob && app.grade) { const r = ageCheck(app.dob, app.grade, k.ageOk); if (r && r.warn && !ageTick) bad($('#c_dob'), 'the age declaration (please read it and tick the box below the date of birth)'); if (r && !r.ok) bad($('#c_dob'), `the right class for the child's age (${ymTxt(r.age)} on ${niceDay(r.cutoff)} – ${app.grade} needs at least ${ymTxt(r.low)}${r.fits ? '; ' + r.fits + ' fits' : ''})`); }
     if (i === 1 && !app.foreign && !app.noAadhaar && app.aadhaar && !aadhaarOk(app.aadhaar)) bad($('#c_aad'), 'a correct 12-digit Aadhaar number (please check it again)');
     if (i === 1 && app.noAadhaar && app.aadhaarEid && ![14, 28].includes(app.aadhaarEid.replace(/\D/g, '').length)) bad($('#c_eid'), 'the enrolment ID as on the slip (14 digits, or 28 with the date and time)');
     if (i === 2) {
