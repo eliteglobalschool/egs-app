@@ -19,11 +19,14 @@ async function cachedList(key, fn, ttl = 10 * 60e3) {
   if (c && Date.now() - c.at < ttl) return c.data.map((x) => ({ ...x }));
   const data = await fn(); LCACHE.set(key, { at: Date.now(), data }); return data.map((x) => ({ ...x }));
 }
-const setDoc = (...a) => { cacheClear(); return fsSetDoc(...a); };
-const updateDoc = (...a) => { cacheClear(); return fsUpdateDoc(...a); };
-const deleteDoc = (...a) => { cacheClear(); return fsDeleteDoc(...a); };
-const runTransaction = (...a) => { cacheClear(); return fsRunTransaction(...a); };
-const writeBatch = (...a) => { cacheClear(); const b = fsWriteBatch(...a), commit = b.commit.bind(b); b.commit = () => { cacheClear(); return commit(); }; return b; };
+// "View as" (Director looking at someone else's app): nothing is ever saved
+const VA_ERR = () => Promise.reject(new Error('View as: nothing is saved while you are viewing the app as someone else.'));
+const vaOn = () => typeof S !== 'undefined' && !!S.viewAs;
+const setDoc = (...a) => { if (vaOn()) return VA_ERR(); cacheClear(); return fsSetDoc(...a); };
+const updateDoc = (...a) => { if (vaOn()) return VA_ERR(); cacheClear(); return fsUpdateDoc(...a); };
+const deleteDoc = (...a) => { if (vaOn()) return VA_ERR(); cacheClear(); return fsDeleteDoc(...a); };
+const runTransaction = (...a) => { if (vaOn()) return VA_ERR(); cacheClear(); return fsRunTransaction(...a); };
+const writeBatch = (...a) => { cacheClear(); const b = fsWriteBatch(...a), commit = b.commit.bind(b); b.commit = () => { if (vaOn()) return VA_ERR(); cacheClear(); return commit(); }; return b; };
 import { firebaseConfig } from './config.js';
 import { getMessaging, getToken, isSupported as fcmSupported, onMessage } from 'firebase/messaging';
 import qrcode from 'qrcode-generator';
@@ -395,7 +398,7 @@ function topBar(title, sub, switchLabel = '') {
   return `<div class="top"><div class="in"><a href="#" id="home" class="homelink" title="Home"><img class="mark" src="logo-mark.png" alt="Home"></a><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}${installBtn()}<button id="bell" title="Notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><b id="belln" class="bn" hidden></b></button><button id="rf" title="Refresh" aria-label="Refresh">↻</button><button id="out" title="Sign out" aria-label="Sign out"><span class="lbl">Sign out</span><svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button></div></div><div id="pushbar"></div>`;
 }
 function bindOut() {
-  $('#out').onclick = () => { sessionStorage.removeItem('egs_mode'); signOut(auth); };
+  $('#out').onclick = () => { if (vaOn()) return endViewAs(); sessionStorage.removeItem('egs_mode'); signOut(auth); };
   const rf = $('#rf'); if (rf) rf.onclick = () => location.reload(); // fresh data and the newest version of the app
   const hm = $('#home'); if (hm) hm.onclick = (e) => { e.preventDefault(); window.scrollTo(0, 0); route(); }; // logo = home
   // keep the step bar of the form just under the fixed header
@@ -473,7 +476,7 @@ function pvKid(stage, campus, grade) {
 }
 function pvBar() {
   const pv = S.preview;
-  return `<div class="pvbar"><b>Parent view – preview.</b> Buttons are shown but do nothing; no real data changes.
+  return `<div class="pvbar"><b>${pv.label ? `Viewing as ${esc(pv.label)} – parent.` : 'Parent view – preview.'}</b> Buttons are shown but do nothing; no real data changes.
     ${pv.real ? '' : `<select id="pvst">${PV_STAGES.map(([v, l]) => `<option value="${v}" ${pv.stage === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
     <select id="pvc"><option value="STAR" ${pv.campus === 'STAR' ? 'selected' : ''}>Star Campus</option><option value="SMART" ${pv.campus === 'SMART' ? 'selected' : ''}>Smart Campus</option></select>`}
     <button class="btn small" id="pvback">← Back to staff view</button></div>`;
@@ -624,11 +627,12 @@ function viewParentHelp() {
 // ---------- teacher ----------
 function viewTeacher() {
   document.body.dataset.view = 'staff';
-  render(`<div class="wrap">${topBar(`Hello, ${(S.profile.name || '').split(' ')[0]}`, `Elite Global School · ${esc(S.profile.staffRole || 'Teacher')}`, 'My children')}<div class="body">
+  render(`<div class="wrap">${vaBar()}${topBar(`Hello, ${(S.profile.name || '').split(' ')[0]}`, `Elite Global School · ${esc(S.profile.staffRole || 'Teacher')}`, 'My children')}<div class="body">
     <div class="card"><h2>Class lists</h2><div class="row"><select id="tc" style="width:auto">${(myCampus() === 'BOTH' ? ['STAR', 'SMART'] : [myCampus()]).map((c) => `<option value="${c}">${campusName(c)} Campus</option>`).join('')}</select><select id="tg" style="width:auto"></select><select id="ts" style="width:auto"></select></div>
     <div id="tl" style="margin-top:12px" class="muted">Loading…</div></div>
     <div class="card"><h2>Coming next</h2><p class="muted" style="margin:0">Marking attendance, posting homework and your timetable will appear here in the next version.</p></div></div></div>`);
   bindOut();
+  if ($('#vaback')) $('#vaback').onclick = endViewAs;
   let all = [];
   const fillG = () => { $('#tg').innerHTML = gradesFor($('#tc').value).map((g) => `<option>${g}</option>`).join(''); fillS(); };
   const fillS = () => { $('#ts').innerHTML = '<option value="">All sections</option>' + sectionsFor($('#tc').value, $('#tg').value).map((x) => `<option>${x}</option>`).join(''); draw(); };
@@ -641,13 +645,14 @@ function viewTeacher() {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['paper', 'Paper forms (₹300)'], ['pay', 'Payments'], ['conc', 'Concessions'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
+const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['paper', 'Paper forms (₹300)'], ['pay', 'Payments'], ['conc', 'Concessions'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
 const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'slots', 'paper', 'pay', 'conc', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'conc', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['rec', 'qp', 'staff'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Admissions', ['dash', 'leads', 'enq', 'slots', 'paper']], ['Students', ['students', 'classes', 'add', 'old']], ['Finance', ['pay', 'conc']], ['Recruitment', ['rec', 'qp']], ['School', ['staff', 'settings']]];
-const NAV_LABEL = { conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
+const NAV_GROUPS = [['Admissions', ['dash', 'leads', 'enq', 'slots', 'paper']], ['Students', ['students', 'classes', 'add', 'old']], ['Finance', ['pay', 'conc']], ['Recruitment', ['rec', 'qp']], ['School', ['staff', 'viewas', 'settings']]];
+const NAV_LABEL = { viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
 const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const NAV_ICON = {
+  viewas: ic('<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'),
   conc: ic('<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/><path d="M10 15l5-5"/>'),
   paper: ic('<path d="M7 3h10v18l-5-3-5 3z"/><path d="M10 8h4M10 12h4"/>'),
   qp: ic('<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h8M9 17h6"/>'),
@@ -670,17 +675,18 @@ function viewAdmin() {
   const tabs = tabsFor();
   if (!tabs.some((t) => t[0] === S.tab)) S.tab = tabs[0][0];
   const title = { admin: 'Admin', office: 'Admin office', calldesk: 'Call desk', accounts: 'Accounts', hr: 'HR' }[myRole()] || 'Staff';
-  render(`<div class="wrap">${topBar(title, `Elite Global School · ${S.profile.staffRole || ROLE_LABEL[myRole()] || ''}${myRole() !== 'admin' && S.profile.campus && S.profile.campus !== 'BOTH' ? ' · ' + campusName(S.profile.campus) + ' Campus' : ''}`, 'My children')}
+  render(`<div class="wrap">${vaBar()}${topBar(title, `Elite Global School · ${S.profile.staffRole || ROLE_LABEL[myRole()] || ''}${myRole() !== 'admin' && S.profile.campus && S.profile.campus !== 'BOTH' ? ' · ' + campusName(S.profile.campus) + ' Campus' : ''}`, 'My children')}
     <div class="adm"><nav class="side" aria-label="Menu">${NAV_GROUPS.map(([g, keys]) => { const items = tabs.filter((t) => keys.includes(t[0])); const shut = navShut().includes(g) && !items.some((t) => t[0] === S.tab); return items.length ? `<div class="sg${shut ? ' shut' : ''}"><button type="button" class="sgh" data-g="${g}" aria-expanded="${!shut}">${g}<span class="sgc" aria-hidden="true"></span></button>${items.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${NAV_ICON[k] || ''}<span>${NAV_LABEL[k] || l}</span></button>`).join('')}</div>` : ''; }).join('')}</nav>
     <div class="body" id="pane"></div></div></div>`, true);
   bindOut();
+  if ($('#vaback')) $('#vaback').onclick = endViewAs;
   const side = $('.side');
   if (innerWidth < 600) { const h = $('.top h1'); if (h) h.textContent = NAV_LABEL[S.tab] || h.textContent; }
   document.documentElement.style.setProperty('--tabsh', (innerWidth < 900 ? side.offsetHeight : 0) + 'px');
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button[data-t]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
   $$('.side .sgh').forEach((h) => (h.onclick = () => { const g = h.closest('.sg'), shut = g.classList.toggle('shut'); h.setAttribute('aria-expanded', String(!shut)); const list = navShut().filter((x) => x !== h.dataset.g); if (shut) list.push(h.dataset.g); try { localStorage.setItem('egs_navshut', JSON.stringify(list)); } catch (e) { /* ignore */ } }));
-  ({ conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 const navShut = () => { try { return JSON.parse(localStorage.getItem('egs_navshut') || '[]'); } catch (e) { return []; } };
@@ -2164,6 +2170,7 @@ async function prepareFile(file, isPhoto) {
 }
 // ---------- Apps Script (documents + Cashfree payments) ----------
 async function callScript(body, raw) {
+  if (vaOn()) throw new Error('View as: nothing is sent while you are viewing the app as someone else.');
   if (!S.app.uploadUrl) throw new Error('This is not switched on yet. Please contact the school office.');
   const idToken = await auth.currentUser.getIdToken();
   let res;
@@ -4029,6 +4036,59 @@ function concCardHtml(s) {
   return `<div class="card" data-fold><h2>Concessions <span class="fsum">${cs.length ? cs.map((c) => esc(c.label)).join(', ') : 'None'}</span></h2>
     ${cs.length ? cs.map((c) => `<div class="small" style="margin:4px 0">✓ ${concText(c)}${concEstimate(s, c) ? ` <span class="muted">(about ${rupees(concEstimate(s, c))})</span>` : ''} <span class="muted">· approved by ${esc(c.approvedBy || '')} on ${esc(fmtDate(c.approvedAt))}${c.askedBy ? ' · asked by ' + esc(c.askedBy) : ''}</span></div>`).join('') : '<p class="muted small">No concession on this child.</p>'}
     ${canAskConc() ? '<button class="btn ghost small" id="cask" style="margin-top:8px">Ask for a concession for this child</button>' : ''}</div>`;
+}
+
+// ---------- View as someone (Director): see the app exactly as a parent or a staff member sees it. Nothing is saved. ----------
+const ROLE_NAME = { admin: 'Management', office: 'Admin office', calldesk: 'Call desk', accounts: 'Accounts', hr: 'HR', teacher: 'Teacher', parent: 'Parent' };
+async function paneViewAs() {
+  const pane = $('#pane'); pane.innerHTML = '<p class="muted">Loading…</p>';
+  let users = [], fams = [];
+  try {
+    users = (await getDocs(query(collection(db, 'users'), limit(3000)))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((u) => u.role && !['backup', 'server'].includes(u.role));
+    fams = await cachedList('families-all', async () => (await getDocs(query(collection(db, 'families'), limit(5000)))).docs.map((d) => ({ id: d.id, ...d.data() })));
+  } catch (e) { pane.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
+  // parents without a login yet still have a family – include them so you can see their screen too
+  const withLogin = new Set(users.map((u) => u.familyId).filter(Boolean));
+  const people = [...users.map((u) => ({ kind: 'user', id: u.id, name: u.name || '', mobile: u.mobile || '', role: u.role, campus: u.campus || '', familyId: u.familyId || '', staffRole: u.staffRole || '' })),
+    ...fams.filter((f) => !withLogin.has(f.id)).map((f) => ({ kind: 'family', id: f.id, name: f.parentName || '', mobile: f.parentMobile || f.id, role: 'parent', campus: '', familyId: f.id, nologin: true }))];
+  const roles = [...new Set(people.map((p) => p.role))];
+  pane.innerHTML = `<div class="card"><h2>View the app as someone</h2>
+    <p class="muted small" style="margin:0 0 10px">Search a parent or a staff member and open the app exactly as they see it – their children and steps, or their menu, lists and campus. <b>Nothing you do there is saved or sent.</b></p>
+    <div class="row" style="gap:8px"><input id="vq" class="grow" placeholder="Search name or mobile" style="min-width:240px" autocomplete="off">
+      <select id="vr" style="width:auto"><option value="">Everyone</option>${roles.map((r) => `<option value="${r}">${esc(ROLE_NAME[r] || r)}</option>`).join('')}</select></div>
+    <div id="vcnt" class="small muted" style="margin:8px 0"></div><div class="list" id="vlist"></div></div>`;
+  const draw = () => {
+    const q = $('#vq').value.trim().toLowerCase(), r = $('#vr').value, dq = q.replace(/\D/g, '');
+    const l = people.filter((p) => (!r || p.role === r) && (!q || p.name.toLowerCase().includes(q) || (dq.length >= 3 && String(p.mobile).includes(dq)))).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 60);
+    $('#vcnt').textContent = `${l.length}${l.length === 60 ? '+' : ''} shown – type to search`;
+    $('#vlist').innerHTML = l.map((p) => `<div class="item"><div class="grow"><b>${esc(p.name || '(no name)')}</b> <span class="small muted">· ${esc(p.mobile)}</span><br><span class="small"><span class="pill">${esc(p.staffRole || ROLE_NAME[p.role] || p.role)}</span>${p.campus && p.campus !== 'BOTH' ? ` ${esc(campusShort(p.campus))}` : ''}${p.nologin ? ' <span class="small muted">no login yet</span>' : ''}${p.role !== 'parent' && p.familyId ? ' <span class="small muted">· also a parent</span>' : ''}</span></div>
+      <button class="btn small" data-va="${esc(p.kind)}|${esc(p.id)}">View as</button></div>`).join('') || '<p class="muted">Nobody found.</p>';
+    $$('[data-va]').forEach((b) => (b.onclick = () => { const [k, id] = b.dataset.va.split('|'); startViewAs(people.find((p) => p.kind === k && p.id === id)); }));
+  };
+  $('#vq').oninput = draw; $('#vr').onchange = draw; draw();
+}
+async function startViewAs(p) {
+  if (!p) return;
+  if (p.role === 'parent') {
+    let kids = [];
+    try { kids = (await getDocs(query(collection(db, 'students'), where('familyId', '==', p.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) { return toast(niceError(e)); }
+    if (!kids.length) return toast('This family has no children in the app yet.');
+    return openParentPreview({ real: true, parentName: p.name || 'Parent', kids, back: () => { S.tab = 'viewas'; viewAdmin(); }, label: `${p.name} (${p.mobile})` });
+  }
+  S.realProfile = S.realProfile || S.profile; S.realTab = 'viewas';
+  S.viewAs = p; cacheClear();
+  S.profile = { ...S.realProfile, id: p.id, name: p.name, mobile: p.mobile, role: p.role, campus: p.campus || 'BOTH', staffRole: p.staffRole, familyId: '' };
+  S.tab = ''; window.scrollTo(0, 0);
+  p.role === 'teacher' ? viewTeacher() : viewAdmin();
+}
+function endViewAs() {
+  if (!S.viewAs) return;
+  S.profile = S.realProfile; S.realProfile = null; S.viewAs = null; cacheClear();
+  S.tab = 'viewas'; window.scrollTo(0, 0); viewAdmin();
+}
+function vaBar() {
+  const p = S.viewAs; if (!p) return '';
+  return `<div class="pvbar"><b>Viewing as ${esc(p.name)} – ${esc(p.staffRole || ROLE_NAME[p.role] || p.role)}${p.campus && p.campus !== 'BOTH' ? ', ' + esc(campusShort(p.campus)) : ''}.</b> Nothing you do here is saved or sent. <button class="btn small" id="vaback">← Back to my view</button></div>`;
 }
 
 // ---------- VP family profile (scorecard): 8 items, each 1–5. A planning aid only – never an admission test (RTE). ----------
