@@ -105,7 +105,7 @@ const DEFAULT_NAMES = {
   advanceFee: 'Advance Enrolment Fee',
   concession: 'Early Enrolment Concession',
   waiver: 'Enrolment Fee Waiver',
-  kitFee: 'Kit Fee',
+  kitFee: 'Learning kit (part of Term 1 Fee)',
   tuitionFee: 'Tuition Fee',
   transport: 'Transport Charges',
   assessment: 'Student Interaction',
@@ -2882,7 +2882,7 @@ function parentNext(k) {
   if (['Slot booked', 'Documents verified', 'Interaction done'].includes(st) && k.slot) out += box(`<b>${esc(N('slot'))}:</b> ${esc(niceDay(k.slot.date))}, ${esc(k.slot.time)} at ${esc(campusShort(k.campus))}. Please bring the original documents with one photocopy each.${st === 'Slot booked' && !(k.slotChanges > 0) ? `<div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost small" data-slot="${k.id}">Change the slot (once)</button>${slotCancelOpen(k) ? `<button class="btn ghost small" data-slotx="${k.id}" style="color:#B3261E;border-color:#E3B6B2">Cancel this slot</button>` : ''}</div>` : ''}${st === 'Slot booked' && !slotCancelOpen(k) ? `<div class="small muted" style="margin-top:8px">To cancel ${k.slotChanges > 0 ? 'or change ' : ''}now, please call the campus office: ${k.campus === 'STAR' ? '94980 70404' : '96777 92342'}.</div>` : ''}`);
   if (st === 'Parents Meeting done') out += box('Thank you for meeting us. The school will send you the admission decision on WhatsApp.');
   if (st === 'Admission Offered') {
-    out += box(`<b>${esc(N('offered'))}.</b> Admission No. <b>${esc(k.admissionNo || '')}</b>.<br>${esc(N('enrolFee'))}: ₹${f.enrol.toLocaleString('en-IN')}${f.advPaid ? ` · paid ₹${f.advPaid.toLocaleString('en-IN')}` : ''} · <b>balance ₹${f.balance.toLocaleString('en-IN')}</b>, due by <b>${esc(niceDay(f.due))}</b>. Tuition, kit (optional) and transport fees as per the fee schedule.
+    out += box(`<b>${esc(N('offered'))}.</b> Admission No. <b>${esc(k.admissionNo || '')}</b>.<br>${esc(N('enrolFee'))}: ₹${f.enrol.toLocaleString('en-IN')}${f.advPaid ? ` · paid ₹${f.advPaid.toLocaleString('en-IN')}` : ''} · <b>balance ₹${f.balance.toLocaleString('en-IN')}</b>, due by <b>${esc(niceDay(f.due))}</b>. Term 1 Fee (inclusive of the learning kit), Term 2 Fee and transport charges as per the fee schedule.
       ${pp.balance && !(k.payments || []).some((p) => p.ref === pp.balance.utr) ? `<div class="small" style="margin-top:6px">Your payment (ref. ${esc(pp.balance.utr)}) is being checked.</div>` : f.balance && payOn(k.campus) ? `<button class="btn block" data-bal="${k.id}" style="margin-top:10px">Pay balance ₹${f.balance.toLocaleString('en-IN')}</button>` : ''}`, 'carried');
   }
   if (k.appUnlocked) out += box('<b>The office has opened your application form for corrections.</b> Please correct it and submit again.', 'note adv');
