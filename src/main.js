@@ -70,10 +70,10 @@ function ageCheck(dob, grade, ageOk) {
   const relaxed = !!(ageOk && ageOk.grade === grade);
   return { age, need, low, ok: age >= low || relaxed, warn: !relaxed && age >= low && age < need, relaxed, fits, cutoff: c.cutoff };
 }
-const AGE_DECL = (name, grade) => `Undertaking: I request admission of ${name} to ${grade} although ${name} is below the required age. I understand that if ${name} later moves to a school or state that admits to Class 1 only at 6+ years (for example Kendriya Vidyalaya or another state), ${name} may have to repeat a class there. I will sign the undertaking letter at the campus office on the Interaction Slot day.`;
+const AGE_DECL = (name, grade) => `Undertaking (request for consideration): I request the school to consider ${name} for ${grade} although ${name} is below the required age. I understand that this is only a request and that admission is at the school's decision. I also understand that if ${name} later moves to a school or state that admits to Class 1 only at 6+ years (for example Kendriya Vidyalaya or another state), ${name} may have to repeat a class there. I will sign the undertaking letter at the campus office on the Interaction Slot day.`;
 const ageLine = (r, name = 'The child', grade = 'this class') => !r ? '' : r.relaxed
   ? `${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))} – <b>age relaxation approved</b> by the school.`
-  : r.warn ? `⚠️ The required age for ${esc(grade)} is <b>${ymTxt(r.need)}</b> on ${esc(niceDay(r.cutoff))}. ${esc(name)} will be <b>${ymTxt(r.age)}</b>, so the admission <b>can be considered</b> on an <b>undertaking letter</b> from the parent.`
+  : r.warn ? `⚠️ The required age for ${esc(grade)} is <b>${ymTxt(r.need)}</b> on ${esc(niceDay(r.cutoff))}. ${esc(name)} will be <b>${ymTxt(r.age)}</b>, so the admission <b>can be considered</b> on an <b>undertaking letter</b> from the parent. This is only a request – the school decides after the Student Interaction.`
   : r.ok ? `${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))} – the right age for this class.`
   : `⛔ <b>Not eligible for ${esc(grade)}.</b> ${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))}. ${esc(grade)} needs at least <b>${ymTxt(r.low)}</b>.${r.fits ? ` ${esc(name)} can apply for <b>${esc(r.fits)}</b>.` : ' Too young for Pre-KG this year.'}`;
 // Who can do what. admin = Management (everything) · office = Admin office (admissions & students of their campus)
@@ -2063,7 +2063,7 @@ async function paneEnquiries() {
   })();
   const ageMsg = (x) => { const c = x.campus === 'STAR' ? 'STAR' : 'SMART', ph = (SCHOOL_HEAD[c] || {}).ph || '', nm = x.child || 'your child', cut = niceDay(x.r.cutoff).replace(/^\w+, /, '');
     return `Assalamu Alaikum ${x.parent || ''},\n\nThank you for choosing Elite Global School for ${nm}.\n\nFor 2027–28 the school goes by the child's age on ${cut}. ${nm} will be ${ymTxt(x.r.age)} on that date.\n\n` +
-      (x.r.ok ? `The required age for ${x.grade} is ${ymTxt(x.r.need)}. As ${nm} will be ${ymTxt(x.r.age)}, the admission can be considered on an undertaking letter from the parent (a tick box in the application form, and the signed letter on the Interaction Slot day).`
+      (x.r.ok ? `The required age for ${x.grade} is ${ymTxt(x.r.need)}. As ${nm} will be ${ymTxt(x.r.age)}, the admission can be considered on an undertaking letter from the parent (a tick box in the application form, and the signed letter on the Interaction Slot day). Please note this is only a request for consideration – the final decision rests with the school.`
         : `${x.grade} needs at least ${ymTxt(x.r.low)}, so ${nm} is eligible for ${x.r.fits || 'a class next year'}${!x.r.fits ? '' : gradesFor(c).includes(x.r.fits) ? '. We will gladly take the application for ' + x.r.fits + ' – please reply YES and we will change it for you' : ', which is at our Smart Campus, Madhavaram. Please reply YES if you would like us to move the application there'}.`) +
       `\n\nFor any question please call us on ${ph}.\n\n— Admissions Office, ${c === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram'}`; };
   const ageCard = () => !ageRows.length ? '' : `<div class="card" data-fold="${ageRows.some((x) => !x.done) ? 'open' : ''}" data-key="fu-age"><h2>Age check – class does not fit the child's age <span class="pill ${ageRows.some((x) => !x.done) ? 'y' : ''}">${ageRows.filter((x) => !x.done).length}</span></h2>
@@ -2747,13 +2747,13 @@ document.addEventListener('click', async (e) => {
   const w = window.open('', '_blank'); if (!w) return toast('Please allow pop-ups to print.');
   w.document.write(`<html><head><title>Undertaking – ${esc(st.name)}</title><style>body{font-family:Arial,sans-serif;font-size:14px;color:#111;max-width:680px;margin:30px auto;line-height:1.6}h1{font-size:18px;text-align:center;margin:18px 0}td{padding:4px 10px 4px 0;vertical-align:top}.sig{display:flex;justify-content:space-between;margin-top:60px}.sig div{border-top:1px solid #333;padding-top:4px;width:40%;text-align:center}</style></head><body>
     <div style="text-align:center"><b style="font-size:16px">${esc(h.name)}</b><br>${esc(h.sub ? h.sub() : "")}<br>${esc(h.addr)}<br><span style="font-size:12px">Run by V.M. Yoosuf Educational &amp; Charitable Trust</span></div>
-    <h1>UNDERTAKING – ADMISSION BELOW THE REQUIRED AGE</h1>
+    <h1>UNDERTAKING AND REQUEST FOR CONSIDERATION<br><span style="font-size:14px;font-weight:normal">Admission below the required age</span></h1>
     <p>To<br>The Principal,<br>${esc(h.name)}</p>
     <table><tr><td>Child's name</td><td><b>${esc(a.childName || st.name)}</b></td></tr><tr><td>Date of birth</td><td>${esc(fmtDob(dob))}</td></tr><tr><td>Class applied for (2027–28)</td><td>${esc(gr)}</td></tr>
       <tr><td>Age on ${esc(niceDay(r.cutoff).replace(/^\w+, /, ''))}</td><td>${ymTxt(r.age)} (required: ${ymTxt(r.need)})</td></tr><tr><td>Application No.</td><td>${esc(st.appSlNo || '')}</td></tr></table>
-    <p>I, <b>${esc(par) || '______________________'}</b>, parent / guardian of the above child, request admission of my child to <b>${esc(gr)}</b> for the academic year 2027–28, although my child is below the required age of ${ymTxt(r.need)} as on ${esc(niceDay(r.cutoff).replace(/^\w+, /, ''))}.</p>
+    <p>I, <b>${esc(par) || '______________________'}</b>, parent / guardian of the above child, request the school to consider my child for admission to <b>${esc(gr)}</b> for the academic year 2027–28, although my child is below the required age of ${ymTxt(r.need)} as on ${esc(niceDay(r.cutoff).replace(/^\w+, /, ''))}.</p>
     <p>I understand and accept that:</p><ol>
-      <li>The school has considered this admission at my request.</li>
+      <li>This is only a request. Admission is at the sole decision of the school, and signing this letter does not confirm admission.</li>
       <li>If my child later moves to another school, board or state that admits to Class 1 only at 6+ years (for example Kendriya Vidyalaya or another state), my child may have to repeat a class there, and the school is not responsible for this.</li>
       <li>I will not ask the school to change my child's date of birth in its records for this purpose.</li></ol>
     <div class="sig"><div>Signature of parent / guardian<br>Name: ${esc(par)}<br>Date:</div><div>Received by (school)<br>Name &amp; seal<br>Date:</div></div>
