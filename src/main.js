@@ -2980,6 +2980,15 @@ async function paneSlots() {
       <td>${day.level && day.level !== 'off' ? (isAdm ? `<select data-dl="${d}" style="width:auto">${[...SLOT_LEVELS, 'off'].map((l) => `<option value="${l}" ${l === day.level ? 'selected' : ''}>${esc(lvlName(l))}</option>`).join('')}</select>` : esc(lvlName(day.level))) : `<span class="muted">${esc(day.why || 'Closed')}</span>${isAdm && day.campus ? ` <button class="linkbtn" data-open1="${d}">Open this day</button>` : ''}`}</td>
       <td>${places ? `${booked} of ${places}` : ''}</td><td>${booked ? `<button class="btn ghost small" data-sheet="${d}|${day.campus}">Day sheet</button>` : ''}</td></tr>`).join('')}</table></div>
     <p class="small muted" style="margin:8px 0 0">${isAdm ? 'Changing a level here opens it straight away (you are approving it yourself). ' : ''}A day already booked keeps its booked families even if the level is lowered.</p></div>
+  ${(() => { const cx = studs.filter((x) => x.slotCancelled && campusOk(x.campus)).sort((a, b) => String(b.slotCancelled.at).localeCompare(String(a.slotCancelled.at)));
+    if (!cx.length) return '';
+    const tally = {}; cx.forEach((x) => { const r = x.slotCancelled.reason || 'Not given'; tally[r] = (tally[r] || 0) + 1; });
+    return `<div class="card" data-fold data-key="slot-cx"><h2>Cancelled by parents <span class="pill">${cx.length}</span></h2>
+      <p class="small" style="margin:0 0 8px">${Object.entries(tally).sort((a, b) => b[1] - a[1]).map(([r, n]) => `<span class="pill" style="margin:0 6px 6px 0">${esc(r)} · ${n}</span>`).join('')}</p>
+      <div class="scroll"><table><tr><th>Cancelled on</th><th>Child</th><th>Parent</th><th>Slot that was cancelled</th><th>Reason</th><th>Now</th></tr>
+      ${cx.map((x) => `<tr><td class="nowrap">${esc(fmtDate(x.slotCancelled.at))}</td><td><b>${esc(x.name)}</b><br><span class="small muted">${esc(x.grade || '')} · ${esc(campusShort(x.campus))}</span></td><td>${esc(x.parentName || '')}<br><span class="small">${esc(x.parentMobile || '')}</span></td>
+        <td class="nowrap">${esc(dmy(x.slotCancelled.date))}, ${esc(x.slotCancelled.time || '')}</td><td>${esc(x.slotCancelled.reason || '')}${x.slotCancelled.note ? `<br><span class="small muted">“${esc(x.slotCancelled.note)}”</span>` : ''}</td>
+        <td>${x.slot ? `Re-booked ${esc(dmy(x.slot.date))}` : '<span class="pill y">No new slot yet</span>'}</td></tr>`).join('')}</table></div></div>`; })()}
   ${isAdm ? planSettingsHtml(p) : ''}`;
   foldCards(pane);
   const savePlan = async (ch) => { const v = { ...(S.slotPlan || {}), ...ch }; await setDoc(doc(db, 'settings', 'slotPlan'), v); S.slotPlan = v; };
@@ -3058,20 +3067,77 @@ function slotStart(k) {
   return new Date(`${sl.date}T${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}:00+05:30`);
 }
 function slotCancelOpen(k) { const t = slotStart(k); return !!t && !(k.slotChanges > 0) && t.getTime() - Date.now() >= SLOT_CANCEL_HOURS * 3600e3; }
+async function bookSlot(k, x) {
+  const id = x.id;
+  await runTransaction(db, async (tx) => {
+    const cRef = doc(db, 'slotCounts', id), c = await tx.get(cRef), n = c.exists() ? c.data().n || 0 : 0;
+    if (n >= x.cap) throw new Error('Sorry, this slot just got full. Please choose another.');
+    const oldRef = k.slot?.id ? doc(db, 'slotCounts', k.slot.id) : null, old = oldRef ? await tx.get(oldRef) : null;
+    tx.set(cRef, { n: n + 1 }, { merge: true });
+    if (old && old.exists()) tx.set(oldRef, { n: Math.max(0, (old.data().n || 1) - 1) }, { merge: true });
+    tx.update(doc(db, 'students', k.id), { slot: { id, date: x.date, time: x.time, ...(x.arrive ? { arrive: x.arrive } : {}), at: new Date().toISOString() }, slotChanges: k.slot ? (k.slotChanges || 0) + 1 : (k.slotChanges || 0), status: 'Slot booked', appUpdated: serverTimestamp() });
+  });
+  notifyWA('slot', { studentId: k.id });
+}
+const CANCEL_REASONS = ['Not available on this date', 'Child is unwell', 'Travelling / out of town', 'Work or family commitment', 'Want to visit the school first', 'Decided not to continue with the admission'];
+// In-app page: offer other dates first (one tap to move), then ask the reason, then cancel
 async function cancelSlot(k) {
   if (!slotCancelOpen(k)) return toast(`A slot can be cancelled in the app only up to ${SLOT_CANCEL_HOURS} hours before. Please call the campus office.`);
-  const f = feeInfo(k);
-  const resNote = k.appFee && !k.advanceFee && f.inReservation ? `\n\nThe ${N('reservation')} for the ${N('concession')} keeps running (ends ${niceDay(f.resEnd)}) – cancelling the slot does not extend it.` : '';
-  if (!confirm(`Cancel the ${N('slot')} on ${niceDay(k.slot.date)}, ${k.slot.time}?\n\nYour application and the ₹${(k.appFee?.amount || 500).toLocaleString('en-IN')} fee stay as they are. You can choose a new date in the app when you are ready – this uses your one change, so any later change must be made through the campus office.${resNote}`)) return;
+  window.scrollTo(0, 0);
+  render(`<div class="wrap">${topBar(N('slot'), `${k.name} · ${campusShort(k.campus)}`)}<div class="body"><p class="muted">Loading…</p></div></div>`);
+  bindOut();
+  let counts = {}, alt = [];
   try {
-    await runTransaction(db, async (tx) => {
-      const ref = doc(db, 'slotCounts', k.slot.id), c = await tx.get(ref);
-      if (c.exists()) tx.set(ref, { n: Math.max(0, (c.data().n || 1) - 1) }, { merge: true });
-      tx.update(doc(db, 'students', k.id), { slot: deleteField(), slotChanges: (k.slotChanges || 0) + 1, status: 'Application submitted',
-        slotCancelled: { date: k.slot.date, time: k.slot.time, at: new Date().toISOString() }, appUpdated: serverTimestamp() });
-    });
-    toast('Slot cancelled. Choose a new date whenever you are ready.'); viewParent();
-  } catch (e) { toast(niceError(e)); }
+    await loadSlotPlan();
+    (await getDocs(collection(db, 'slotCounts'))).docs.forEach((d) => (counts[d.id] = d.data().n || 0));
+    const today = isoDay(new Date());
+    alt = allSlots(k.campus, addDaysIso(today, 1), addDaysIso(today, slotPlan().daysAhead))
+      .filter((x) => x.date > today && x.date !== k.slot.date && (counts[x.id] || 0) < x.cap && slotStart({ slot: x }).getTime() - Date.now() > 12 * 3600e3);
+  } catch (e) { /* show the reason part anyway */ }
+  // nearest dates first, one time per day, up to 4
+  const seen = new Set(), sugg = alt.filter((x) => (seen.has(x.date) ? false : seen.add(x.date))).slice(0, 4);
+  const f = feeInfo(k), resNote = k.appFee && !k.advanceFee && f.inReservation;
+  render(`<div class="wrap">${topBar(N('slot'), `${k.name} · ${campusShort(k.campus)}`)}<div class="body">
+    <section class="card"><h2>Your ${esc(N('slot'))}</h2>
+      <p style="margin:0"><b>${esc(niceDay(k.slot.date))}</b>, ${esc(k.slot.time)} at ${esc(campusShort(k.campus))}</p></section>
+    ${sugg.length ? `<section class="card sugg"><h2>Before you cancel – would another day suit you better?</h2>
+      <p class="small muted" style="margin:0 0 10px">These dates still have places. Tap one to move your slot there straight away (this uses your one change).</p>
+      <div class="sgrid">${sugg.map((x) => `<button class="sopt" data-mv="${esc(x.id)}"><b>${esc(niceDay(x.date))}</b><span>${esc(x.time)}${x.cap > 1 ? ` · ${Math.max(0, x.cap - (counts[x.id] || 0))} places left` : ''}</span><em>Move here →</em></button>`).join('')}</div>
+      <button class="linkbtn small" id="alld" style="margin-top:10px">See all available dates</button></section>` : ''}
+    <section class="card"><h2>Still want to cancel?</h2>
+      <label>Please tell us why <span class="small muted">(it helps us plan better)</span></label>
+      <div class="chips" id="rs">${CANCEL_REASONS.map((r) => `<button class="chip" data-r="${esc(r)}">${esc(r)}</button>`).join('')}<button class="chip" data-r="Other">Other</button></div>
+      <textarea id="ro" rows="2" placeholder="Anything else you would like to tell us (optional)" style="margin-top:8px"></textarea>
+      <ul class="small" style="margin:10px 0 0;padding-left:18px;color:var(--muted)">
+        <li>Your application and the ₹${(k.appFee?.amount || 500).toLocaleString('en-IN')} fee stay as they are.</li>
+        <li>You can choose a new date in the app whenever you are ready. This uses your one change – any later change is made through the campus office.</li>
+        ${resNote ? `<li>The ${esc(N('reservation'))} for the ${esc(N('concession'))} keeps running (ends <b>${esc(niceDay(f.resEnd))}</b>) – cancelling the slot does not extend it.</li>` : ''}</ul>
+      <div class="err" id="err"></div>
+      <div class="navrow" style="margin-top:14px"><button class="btn grow" id="keep">Keep my slot</button><button class="btn ghost" id="cx" style="color:#B3261E;border-color:#E3B6B2">Cancel the slot</button></div></section>
+  </div></div>`);
+  bindOut();
+  $('#keep').onclick = () => viewParent();
+  if ($('#alld')) $('#alld').onclick = () => viewSlots(k);
+  let reason = '';
+  $$('#rs .chip').forEach((b) => (b.onclick = () => { reason = b.dataset.r; $$('#rs .chip').forEach((x) => x.classList.toggle('on', x === b)); if (reason === 'Other') $('#ro').focus(); }));
+  $$('[data-mv]').forEach((b) => (b.onclick = () => busy(b, async () => {
+    const x = sugg.find((y) => y.id === b.dataset.mv);
+    try { await bookSlot(k, x); toast(`Moved to ${niceDay(x.date)}, ${x.time}.`); viewParent(); } catch (e) { $('#err').textContent = e.message || niceError(e); }
+  })));
+  $('#cx').onclick = () => busy($('#cx'), async () => {
+    const other = $('#ro').value.trim();
+    if (!reason) return ($('#err').textContent = 'Please choose a reason (or “Other”).');
+    if (reason === 'Other' && other.length < 3) return ($('#err').textContent = 'Please write the reason.');
+    try {
+      await runTransaction(db, async (tx) => {
+        const ref = doc(db, 'slotCounts', k.slot.id), c = await tx.get(ref);
+        if (c.exists()) tx.set(ref, { n: Math.max(0, (c.data().n || 1) - 1) }, { merge: true });
+        tx.update(doc(db, 'students', k.id), { slot: deleteField(), slotChanges: (k.slotChanges || 0) + 1, status: 'Application submitted',
+          slotCancelled: { date: k.slot.date, time: k.slot.time, at: new Date().toISOString(), reason, note: other }, appUpdated: serverTimestamp() });
+      });
+      toast('Slot cancelled. Choose a new date whenever you are ready.'); viewParent();
+    } catch (e) { $('#err').textContent = niceError(e); }
+  });
 }
 
 // ---------- Interaction Slot: parent picks a date and time ----------
@@ -3099,17 +3165,7 @@ async function viewSlots(k) {
     const id = radio('sl'); const x = open.find((s) => s.id === id);
     if (!x) return ($('#err').textContent = 'Please choose a slot.');
     if (k.slot?.id === id) return viewParent();
-    try {
-      await runTransaction(db, async (tx) => {
-        const cRef = doc(db, 'slotCounts', id), c = await tx.get(cRef), n = c.exists() ? c.data().n || 0 : 0;
-        if (n >= x.cap) throw new Error('Sorry, this slot just got full. Please choose another.');
-        const oldRef = k.slot?.id ? doc(db, 'slotCounts', k.slot.id) : null, old = oldRef ? await tx.get(oldRef) : null;
-        tx.set(cRef, { n: n + 1 }, { merge: true });
-        if (old && old.exists()) tx.set(oldRef, { n: Math.max(0, (old.data().n || 1) - 1) }, { merge: true });
-        tx.update(doc(db, 'students', k.id), { slot: { id, date: x.date, time: x.time, ...(x.arrive ? { arrive: x.arrive } : {}), at: new Date().toISOString() }, slotChanges: k.slot ? (k.slotChanges || 0) + 1 : (k.slotChanges || 0), status: 'Slot booked', appUpdated: serverTimestamp() });
-      });
-      toast('Slot booked.'); notifyWA('slot', { studentId: k.id }); viewParent();
-    } catch (e) { $('#err').textContent = e.message || niceError(e); }
+    try { await bookSlot(k, x); toast('Slot booked.'); viewParent(); } catch (e) { $('#err').textContent = e.message || niceError(e); }
   });
 }
 

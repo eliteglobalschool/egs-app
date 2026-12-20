@@ -370,3 +370,12 @@ details.qsec .linkbtn{display:inline-block;margin-top:8px}
   body[data-view=parent] #kids.body{max-width:1040px}
   body[data-view=parent] .wrap:has(#kids) .top>.in{max-width:1040px}
 }
+
+/* Slot cancel page: suggestions first, then reasons */
+.sugg{border:2px solid var(--gold);background:linear-gradient(180deg,#FFF8EA,#fff)}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.sopt{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px 12px;cursor:pointer;font:inherit;color:var(--ink)}
+.sopt:hover{border-color:var(--navy);background:#EEF1FA}.sopt span{font-size:13px;color:var(--muted)}.sopt em{font-style:normal;font-weight:700;font-size:13px;color:var(--navy);margin-top:4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:7px 12px;font:inherit;font-size:13.5px;cursor:pointer;color:var(--ink)}
+.chip.on{border-color:var(--navy);background:var(--navy);color:#fff}
