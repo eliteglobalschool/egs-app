@@ -2787,8 +2787,10 @@ document.addEventListener('click', async (e) => {
 // ---------- 2027–28 Continue / Discontinue (existing students) ----------
 // Returning benefit by the class the child moves INTO (fee file "Fees and Admissions 2027-28", page 2). Star Grade 5 → Smart Grade 6: 7,000 + 2,000 transfer.
 const RET_BENEFIT_2728 = { LKG: 0, UKG: 1500, 'Grade 1': 5000, 'Grade 2': 5000, 'Grade 3': 5000, 'Grade 4': 6000, 'Grade 5': 6000, 'Grade 6': 7000, 'Grade 7': 7000, 'Grade 8': 10000, 'Grade 9': 10000 };
-const TERM2_DUE = () => (S.app && S.app.term2Due) || '2027-07-05';
+const TERM2_DUE = () => (S.app && S.app.term2Due) || '2027-08-05';
+const DUES_2627 = '<b>2026–27 fees:</b> the last instalment was due on 5 November 2026. If any amount is still pending, please complete it as soon as possible – and by 5 February 2027 at the latest, together with Term 1 for 2027–28.';
 const GOOD_TO_KNOW = () => [
+  DUES_2627,
   `<b>Seat:</b> your answer by ${esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, ''))} keeps your child's seat. If we do not hear from you, the office will call; after 10 January 2027 an unconfirmed seat may be offered to a new family.`,
   '<b>Payments:</b> Term 1 by 5 February 2027 and Term 2 by ' + esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')) + '. There is no late fee. If a payment is late, you will get reminders and a call from the office – please talk to us early if you need a plan.',
   '<b>If you change your mind:</b> tell the campus office in writing. Before school reopens on 7 April 2027, the Term 1 fee is refunded except the learning kit once it has been handed over. After reopening, the fee for a term that has begun is not refunded; Term 2 is not charged if your child leaves before ' + esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')) + '.',
@@ -2834,6 +2836,7 @@ async function viewContinue(k) {
       ${ln('Term 1, by 5 Feb 2027 (includes the learning kit)', p.t1.toLocaleString('en-IN'), 'm')}${ln(`Term 2, by ${niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')}`, p.t2.toLocaleString('en-IN'), 'm')}${ln('Or the full year in one payment (₹2,000 more off)', p.full.toLocaleString('en-IN'), 'm')}
       <div class="save">A new family joining ${esc(p.next)} pays ${rupees(p.newFirst)} in the first year. <b>Staying with Elite saves you ${rupees(p.saving)}.</b></div></div>
     <div class="small muted" style="margin-top:6px">The learning kit (books, notebooks, uniform material, school bag, shoes and stationery) is part of the Term 1 fee. Fees as per the school's fee schedule and Terms.</div>
+    <div class="note adv" style="margin-top:12px;font-size:13.5px">${DUES_2627}</div>
     <div class="note" style="margin-top:12px;font-size:13.5px"><b>Not included in the fee above – charged separately:</b><ul style="margin:6px 0 0 18px;padding:0">
       <li>School transport – by route and stop, for children who use the bus</li>
       <li>Evening classes, after-school sports, extra-curricular and enrichment programmes – optional; details and charges are shared before each one begins</li>
@@ -3042,16 +3045,18 @@ function contPopup(kids, force) {
   const ks = kids.filter((k) => isContKid(k) && !k.cont2728); if (!ks.length) return false;
   // Every 4 hours; on the last two days (deadline and the day before) every time the app is opened
   if (!force) try {
-    const last = Number(localStorage.getItem('egs_cont_last') || 0), dl = CONT_DEADLINE();
+    const last = Number(localStorage.getItem('egs_cont_last2') || 0), dl = CONT_DEADLINE();
     const lastDays = todayIso() >= isoDay(new Date(new Date(dl + 'T12:00:00+05:30').getTime() - 864e5));
-    if (!lastDays && Date.now() - last < 4 * 36e5) return false;
-    localStorage.setItem('egs_cont_last', String(Date.now()));
+    const fresh = !sessionStorage.getItem('egs_cont_seen'); // first time the app is opened (each new launch)
+    if (!lastDays && !fresh && Date.now() - last < 4 * 36e5) return false;
+    localStorage.setItem('egs_cont_last2', String(Date.now())); sessionStorage.setItem('egs_cont_seen', '1');
   } catch (e) { /* ignore */ }
   const P = ks.map((k) => ({ k, p: contPlan(k) })), totB = P.reduce((t, x) => t + x.p.benefit, 0), totS = P.reduce((t, x) => t + x.p.saving, 0);
   const m = document.createElement('div'); m.className = 'modal';
   m.innerHTML = `<div class="mbox giftbox"><div class="gifthead"><div class="giftic">🎁</div><div class="kicker" style="margin:0;color:#F2C46B">For the Elite family · 2027–28</div>
       <h2>${P.length === 1 ? `${esc(P[0].k.name)}'s place in ${esc(P[0].p.next)} is ready` : `Your children's places for 2027–28 are ready`}</h2></div>
     <div class="giftbody">${P.map(({ k, p }) => `<div class="giftrow"><div><b>${esc(k.name)}</b><span>${esc(k.grade)} → ${esc(p.next)}${p.star5 ? ' · Smart Campus' : ''}</span></div><div class="giftamt">${p.benefit ? `<em>Elite family benefit</em><b>${rupees(p.benefit)}</b>` : `<em>You pay</em><b>${rupees(p.youPay)}</b>`}</div></div>`).join('')}
+      <div class="small" style="margin:10px 0 0;padding:8px 10px;background:#FFF6E5;border-radius:10px">${DUES_2627}</div>
       <div class="giftsave">Staying with Elite saves your family <b>${rupees(totS)}</b> compared with a new admission${totB ? ` – including <b>${rupees(totB)}</b> in benefits` : ''}.</div>
       <p class="small muted" style="margin:10px 0 12px;text-align:center">Your benefit is kept when you confirm by <b>${esc(niceDay(CONT_DEADLINE()))}</b>. <span class="cd" data-end="${CONT_DEADLINE()}"></span></p>
       <button class="btn block gold" id="gcont">See ${P.length === 1 ? 'the fee' : 'the fees'} and confirm</button><button class="btn block ghost" id="glater" style="margin-top:8px">Later</button></div></div>`;
