@@ -5,7 +5,7 @@ import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
   signOut, setPersistence, browserLocalPersistence, browserSessionPersistence
 } from 'firebase/auth';
-import {
+import { deleteField,
   getFirestore, doc, getDoc, getDocs, setDoc as fsSetDoc, updateDoc as fsUpdateDoc, collection, query, where, orderBy,
   writeBatch as fsWriteBatch, runTransaction as fsRunTransaction, serverTimestamp, arrayUnion, limit,
   deleteDoc as fsDeleteDoc,
@@ -441,6 +441,7 @@ async function viewParent(pv) {
     $$('[data-adv]').forEach((b) => (b.onclick = () => payAdvance(kids.find((x) => x.id === b.dataset.adv))));
     $$('[data-bal]').forEach((b) => (b.onclick = () => payBalance(kids.find((x) => x.id === b.dataset.bal))));
     $$('[data-slot]').forEach((b) => (b.onclick = () => viewSlots(kids.find((x) => x.id === b.dataset.slot))));
+    $$('[data-slotx]').forEach((b) => (b.onclick = () => cancelSlot(kids.find((x) => x.id === b.dataset.slotx))));
     let rcs = [];
     if (!pv) try { rcs = (await getDocs(query(collection(db, 'receipts'), where('familyId', '==', p.familyId)))).docs.map((d) => d.data()); } catch (e) {}
     $$('[data-rc]').forEach((b) => (b.onclick = () => { const [sid, i] = b.dataset.rc.split('|'); const k = kids.find((x) => x.id === sid); openReceipts([paymentsOf(k)[Number(i)]].map((x) => receiptFor(k, x, rcs))); }));
@@ -2508,7 +2509,7 @@ function parentNext(k) {
   else if (k.advanceFee) out += box(`✓ ${esc(N('advanceFee'))} ${rupees(k.advanceFee.amount)} received.${f.advOnTime && f.canConcession ? ` ${esc(N('concession'))} applied.` : ''}`, 'carried');
   // next step
   if (st === 'Application submitted') out += box(`<b>Next: choose your ${esc(N('slot'))}</b> for the ${esc(N('assessment'))} and the ${esc(N('parentsMeeting'))}. Please bring the original documents with one photocopy each on that day. <span class="small muted">The ${esc(N('assessment'))} is not an entrance test and does not decide admission.</span><button class="btn block" data-slot="${k.id}" style="margin-top:10px">Choose a date and time</button>`);
-  if (['Slot booked', 'Documents verified', 'Interaction done'].includes(st) && k.slot) out += box(`<b>${esc(N('slot'))}:</b> ${esc(niceDay(k.slot.date))}, ${esc(k.slot.time)} at ${esc(campusShort(k.campus))}. Please bring the original documents with one photocopy each.${st === 'Slot booked' && !(k.slotChanges > 0) ? `<button class="btn ghost small" data-slot="${k.id}" style="margin-top:8px">Change the slot (once)</button>` : ''}`);
+  if (['Slot booked', 'Documents verified', 'Interaction done'].includes(st) && k.slot) out += box(`<b>${esc(N('slot'))}:</b> ${esc(niceDay(k.slot.date))}, ${esc(k.slot.time)} at ${esc(campusShort(k.campus))}. Please bring the original documents with one photocopy each.${st === 'Slot booked' && !(k.slotChanges > 0) ? `<div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost small" data-slot="${k.id}">Change the slot (once)</button>${slotCancelOpen(k) ? `<button class="btn ghost small" data-slotx="${k.id}" style="color:#B3261E;border-color:#E3B6B2">Cancel this slot</button>` : ''}</div>` : ''}${st === 'Slot booked' && !slotCancelOpen(k) ? `<div class="small muted" style="margin-top:8px">To cancel ${k.slotChanges > 0 ? 'or change ' : ''}now, please call the campus office: ${k.campus === 'STAR' ? '94980 70404' : '96777 92342'}.</div>` : ''}`);
   if (st === 'Parents Meeting done') out += box('Thank you for meeting us. The school will send you the admission decision on WhatsApp.');
   if (st === 'Admission Offered') {
     out += box(`<b>${esc(N('offered'))}.</b> Admission No. <b>${esc(k.admissionNo || '')}</b>.<br>${esc(N('enrolFee'))}: ₹${f.enrol.toLocaleString('en-IN')}${f.advPaid ? ` · paid ₹${f.advPaid.toLocaleString('en-IN')}` : ''} · <b>balance ₹${f.balance.toLocaleString('en-IN')}</b>, due by <b>${esc(niceDay(f.due))}</b>. Tuition, kit (optional) and transport fees as per the fee schedule.
@@ -3047,6 +3048,32 @@ function printDaySheet(date, campus, list, p) {
   w.document.close();
 }
 
+// ---------- Parent cancels the Interaction Slot: allowed until 24 hours before the slot, once (cancel + book again = the one change) ----------
+const SLOT_CANCEL_HOURS = 24;
+function slotStart(k) {
+  const sl = k.slot || {}; if (!sl.date) return null;
+  let hm = sl.arrive || '';
+  if (!/^\d{1,2}:\d{2}$/.test(hm)) { const m = /(\d{1,2}):(\d{2})\s*(am|pm)?/i.exec(sl.time || ''); if (!m) return new Date(sl.date + 'T09:00:00+05:30'); let h = Number(m[1]) % 12; if (/pm/i.test(m[3] || '')) h += 12; hm = `${h}:${m[2]}`; }
+  const [h, mi] = hm.split(':').map(Number);
+  return new Date(`${sl.date}T${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}:00+05:30`);
+}
+function slotCancelOpen(k) { const t = slotStart(k); return !!t && !(k.slotChanges > 0) && t.getTime() - Date.now() >= SLOT_CANCEL_HOURS * 3600e3; }
+async function cancelSlot(k) {
+  if (!slotCancelOpen(k)) return toast(`A slot can be cancelled in the app only up to ${SLOT_CANCEL_HOURS} hours before. Please call the campus office.`);
+  const f = feeInfo(k);
+  const resNote = k.appFee && !k.advanceFee && f.inReservation ? `\n\nThe ${N('reservation')} for the ${N('concession')} keeps running (ends ${niceDay(f.resEnd)}) – cancelling the slot does not extend it.` : '';
+  if (!confirm(`Cancel the ${N('slot')} on ${niceDay(k.slot.date)}, ${k.slot.time}?\n\nYour application and the ₹${(k.appFee?.amount || 500).toLocaleString('en-IN')} fee stay as they are. You can choose a new date in the app when you are ready – this uses your one change, so any later change must be made through the campus office.${resNote}`)) return;
+  try {
+    await runTransaction(db, async (tx) => {
+      const ref = doc(db, 'slotCounts', k.slot.id), c = await tx.get(ref);
+      if (c.exists()) tx.set(ref, { n: Math.max(0, (c.data().n || 1) - 1) }, { merge: true });
+      tx.update(doc(db, 'students', k.id), { slot: deleteField(), slotChanges: (k.slotChanges || 0) + 1, status: 'Application submitted',
+        slotCancelled: { date: k.slot.date, time: k.slot.time, at: new Date().toISOString() }, appUpdated: serverTimestamp() });
+    });
+    toast('Slot cancelled. Choose a new date whenever you are ready.'); viewParent();
+  } catch (e) { toast(niceError(e)); }
+}
+
 // ---------- Interaction Slot: parent picks a date and time ----------
 async function viewSlots(k) {
   let slots = [], counts = {};
@@ -3079,7 +3106,7 @@ async function viewSlots(k) {
         const oldRef = k.slot?.id ? doc(db, 'slotCounts', k.slot.id) : null, old = oldRef ? await tx.get(oldRef) : null;
         tx.set(cRef, { n: n + 1 }, { merge: true });
         if (old && old.exists()) tx.set(oldRef, { n: Math.max(0, (old.data().n || 1) - 1) }, { merge: true });
-        tx.update(doc(db, 'students', k.id), { slot: { id, date: x.date, time: x.time, ...(x.arrive ? { arrive: x.arrive } : {}), at: new Date().toISOString() }, slotChanges: k.slot ? (k.slotChanges || 0) + 1 : 0, status: 'Slot booked', appUpdated: serverTimestamp() });
+        tx.update(doc(db, 'students', k.id), { slot: { id, date: x.date, time: x.time, ...(x.arrive ? { arrive: x.arrive } : {}), at: new Date().toISOString() }, slotChanges: k.slot ? (k.slotChanges || 0) + 1 : (k.slotChanges || 0), status: 'Slot booked', appUpdated: serverTimestamp() });
       });
       toast('Slot booked.'); notifyWA('slot', { studentId: k.id }); viewParent();
     } catch (e) { $('#err').textContent = e.message || niceError(e); }

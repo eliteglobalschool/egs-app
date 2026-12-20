@@ -147,6 +147,11 @@ service cloud.firestore {
         || (resource.data.status in ['Application submitted', 'Slot booked'] && request.resource.data.status == 'Slot booked'
           && request.resource.data.get('slotChanges', 0) <= 1
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slot', 'slotChanges', 'status', 'appUpdated']))
+        // the parent cancels the slot (once; the app allows it up to 24 hours before) – back to "Application submitted"
+        || (resource.data.status == 'Slot booked' && request.resource.data.status == 'Application submitted'
+          && !('slot' in request.resource.data) && request.resource.data.get('slotChanges', 0) == resource.data.get('slotChanges', 0) + 1
+          && request.resource.data.get('slotChanges', 0) <= 1
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slot', 'slotChanges', 'status', 'appUpdated', 'slotCancelled']))
       ));
     }
 
