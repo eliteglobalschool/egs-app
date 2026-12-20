@@ -3012,8 +3012,13 @@ function parentNext(k) {
 function contPopup(kids, force) {
   if (!contOpen()) return false;
   const ks = kids.filter((k) => isContKid(k) && !k.cont2728); if (!ks.length) return false;
-  const key = `egs_cont_${isoDay(new Date())}`;
-  if (!force) try { if (localStorage.getItem(key)) return false; localStorage.setItem(key, '1'); } catch (e) { /* ignore */ }
+  // Every 4 hours; on the last two days (deadline and the day before) every time the app is opened
+  if (!force) try {
+    const last = Number(localStorage.getItem('egs_cont_last') || 0), dl = CONT_DEADLINE();
+    const lastDays = todayIso() >= isoDay(new Date(new Date(dl + 'T12:00:00+05:30').getTime() - 864e5));
+    if (!lastDays && Date.now() - last < 4 * 36e5) return false;
+    localStorage.setItem('egs_cont_last', String(Date.now()));
+  } catch (e) { /* ignore */ }
   const P = ks.map((k) => ({ k, p: contPlan(k) })), totB = P.reduce((t, x) => t + x.p.benefit, 0), totS = P.reduce((t, x) => t + x.p.saving, 0);
   const m = document.createElement('div'); m.className = 'modal';
   m.innerHTML = `<div class="mbox giftbox"><div class="gifthead"><div class="giftic">🎁</div><div class="kicker" style="margin:0;color:#F2C46B">For the Elite family · 2027–28</div>
