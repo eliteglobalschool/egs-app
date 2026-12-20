@@ -70,7 +70,7 @@ function ageCheck(dob, grade, ageOk) {
   const relaxed = !!(ageOk && ageOk.grade === grade);
   return { age, need, low, ok: age >= low || relaxed, warn: !relaxed && age >= low && age < need, relaxed, fits, cutoff: c.cutoff };
 }
-const AGE_DECL = (name, grade) => `Undertaking (request for consideration): I request the school to consider ${name} for ${grade} although ${name} is below the required age. I understand that this is only a request and that admission is at the school's decision. I also understand that if ${name} later moves to a school or state that admits to Class 1 only at 6+ years (for example Kendriya Vidyalaya or another state), ${name} may have to repeat a class there. I will sign the undertaking letter at the campus office on the Interaction Slot day.`;
+const AGE_DECL = (name, grade) => `I request the school to consider ${name} for ${grade}. I understand that the school will decide on the admission, and that if ${name} later moves to a school or state that follows a different age rule, ${name} may need to repeat a class there. I will sign this request at the campus office on the Interaction Slot day.`;
 const ageLine = (r, name = 'The child', grade = 'this class') => !r ? '' : r.relaxed
   ? `${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))} – <b>age relaxation approved</b> by the school.`
   : r.warn ? `⚠️ The required age for ${esc(grade)} is <b>${ymTxt(r.need)}</b> on ${esc(niceDay(r.cutoff))}. ${esc(name)} will be <b>${ymTxt(r.age)}</b>, so the admission <b>can be considered</b> on an <b>undertaking letter</b> from the parent. This is only a request – the school decides after the Student Interaction.`
@@ -893,7 +893,7 @@ async function studentDetail(s) {
   <div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(s.name)}</h2><div class="muted">${esc(s.grade)} · ${esc(CAMPUSES[s.campus])}${s.dob ? ` · Born ${esc(fmtDob(s.dob))}` : ''}</div></div>${statusPill(s)}</div>
   ${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}
   ${(() => { const dob = s.dob || (s.application || {}).dob, gr = (s.application || {}).grade || s.grade, r = ageCheck(dob, gr, s.ageOk); if (!r || s.existing) return '';
-    const dc = (s.application || {}).ageDeclared; return `<div class="${!r.ok ? 'note agebad' : r.warn ? 'note adv' : 'note agegood'}" style="margin-top:10px;font-size:13.5px"><b>Age:</b> ${ageLine(r, s.name, gr)}${r.warn ? (dc && dc.grade === gr ? ` <b>Undertaking ticked in the form</b> ${esc(fmtDate(dc.at))} – collect the signed undertaking letter on the Interaction Slot day.` : ' <b>Undertaking not given yet.</b>') : ''}${r.warn ? `<div style="margin-top:8px"><button class="btn ghost small" data-undert="${esc(s.id)}">Print undertaking letter</button></div>` : ''}${r.relaxed ? ` <span class="small muted">(${esc(s.ageOk.by || '')}${s.ageOk.note ? ': ' + esc(s.ageOk.note) : ''})</span>` : ''}
+    const dc = (s.application || {}).ageDeclared; return `<div class="${!r.ok ? 'note agebad' : r.warn ? 'note adv' : 'note agegood'}" style="margin-top:10px;font-size:13.5px"><b>Age:</b> ${ageLine(r, s.name, gr)}${r.warn ? (dc && dc.grade === gr ? ` <b>Undertaking ticked in the form</b> ${esc(fmtDate(dc.at))} – collect the signed request letter on the Interaction Slot day.` : ' <b>Undertaking not given yet.</b>') : ''}${r.warn ? `<div style="margin-top:8px"><button class="btn ghost small" data-undert="${esc(s.id)}">Print request letter</button></div>` : ''}${r.relaxed ? ` <span class="small muted">(${esc(s.ageOk.by || '')}${s.ageOk.note ? ': ' + esc(s.ageOk.note) : ''})</span>` : ''}
       ${S.profile.role === 'admin' && !r.ok ? `<div class="row" style="gap:6px;margin-top:8px;align-items:center"><input id="agen" placeholder="Reason (e.g. Principal approved, sibling, transfer)" style="flex:1;min-width:180px"><button class="btn small" data-ageok="${esc(s.id)}" data-g="${esc(gr)}">Allow ${esc(gr)} (age relaxation)</button></div>` : ''}
       ${S.profile.role === 'admin' && r.relaxed ? `<button class="linkbtn small" data-ageno="${esc(s.id)}">Remove the relaxation</button>` : ''}</div>`; })()}
   <p style="margin:10px 0 0">Application SL. No.: <b>${esc(s.appSlNo || (s.appFee ? '–' : 'After ₹500 is paid'))}</b> · Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
@@ -2749,7 +2749,7 @@ document.addEventListener('click', async (e) => {
   const rel = kids.name ? 'Father' : mom.name ? 'Mother' : 'Parent / Guardian', mob = mobile10(kids.mobile || mom.mobile || st.parentMobile || '');
   const addr = String(a.address || '').trim(), cutTxt = niceDay(r.cutoff).replace(/^\w+, /, ''), today = niceDay(isoDay(new Date())).replace(/^\w+, /, '');
   const line = (t) => t ? esc(t) : '<span class="blank"></span>';
-  w.document.write(`<html><head><title>Undertaking – ${esc(st.name)}</title><style>
+  w.document.write(`<html><head><title>Request letter – ${esc(st.name)}</title><style>
     @page{size:A4;margin:16mm 18mm}*{box-sizing:border-box}body{font-family:"Times New Roman",Georgia,serif;font-size:13.5px;color:#111;max-width:740px;margin:0 auto;padding:18px;line-height:1.55}
     .lh{display:flex;align-items:center;gap:16px;border-bottom:3px double #24336A;padding-bottom:10px}.lh img{height:64px}.lh .t{flex:1;text-align:center}
     .lh b{font-size:18px;color:#24336A;letter-spacing:.5px}.lh .s{font-size:11.5px;color:#333}.ph{font-size:11.5px}
@@ -2763,20 +2763,17 @@ document.addEventListener('click', async (e) => {
     <div class="ft"><div><div class="lbl">From</div>${line(par)}<br>${rel} of ${esc(a.childName || st.name)}<br>${addr ? esc(addr).replace(/\n/g, '<br>') : '<span class="blank"></span><br><span class="blank"></span>'}<br>Mobile: ${mob ? esc(mob) : '<span class="blank" style="min-width:120px"></span>'}</div>
       <div><div class="lbl">To</div>The Principal,<br>${esc(h.name)},<br>${esc(h.addr)}</div></div>
     <div class="ref">Date: ${esc(today)}${st.appSlNo ? ` &nbsp;·&nbsp; Ref.: Application No. <b>${esc(st.appSlNo)}</b>` : ''}</div>
-    <div class="sub">Sub: Request for consideration of admission to ${esc(gr)} (2027–28) below the required age – Undertaking</div>
+    <div class="sub">Sub: Request for admission of ${esc(a.childName || st.name)} to ${esc(gr)} (2027–28)</div>
     <p>Respected Sir / Madam,</p>
-    <p>I, <b>${line(par)}</b>, ${rel.toLowerCase()} of <b>${esc(a.childName || st.name)}</b>, have applied for admission of my child to <b>${esc(gr)}</b> for the academic year 2027–28. I am aware that the required age for ${esc(gr)} is <b>${ymTxt(r.need)}</b> as on ${esc(cutTxt)}, and that my child will be <b>${ymTxt(r.age)}</b> on that date.</p>
-    <table class="d"><tr><td>Name of the child</td><td><b>${esc(a.childName || st.name)}</b></td></tr><tr><td>Date of birth</td><td>${esc(fmtDob(dob))}</td></tr>
-      <tr><td>Class applied for</td><td>${esc(gr)} – ${esc(c === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram')}</td></tr><tr><td>Age as on ${esc(cutTxt)}</td><td>${ymTxt(r.age)} (required: ${ymTxt(r.need)})</td></tr></table>
-    <p>I kindly request the school to consider my child for admission to ${esc(gr)}. In this regard, I hereby undertake and confirm that:</p>
-    <ol><li>This is only a request for consideration. Admission is at the sole decision of the school, and this letter does not confirm admission.</li>
-      <li>If my child later moves to another school, board or state that admits to Class 1 only at 6+ years (for example Kendriya Vidyalaya or another state), my child may have to repeat a class there, and the school will not be responsible for this.</li>
-      <li>I will not ask the school to change my child's date of birth in its records for this purpose.</li>
-      <li>The details given above are true and match my child's birth certificate.</li></ol>
-    <p>Thanking you,</p><p>Yours faithfully,</p>
-    <div class="sig"><div><div class="l">Signature of ${rel.toLowerCase()}</div>Name: ${line(par)}<br>Place: Chennai</div><div><div class="l">Signature of the other parent (if available)</div>Name: <span class="blank" style="min-width:150px"></span></div></div>
-    <div class="off"><b>FOR OFFICE USE</b><table><tr><td>Received by:</td><td><span class="blank" style="min-width:180px"></span></td><td>Date:</td><td><span class="blank" style="min-width:110px"></span></td></tr>
-      <tr><td>Decision of the Principal:</td><td colspan="3">☐ Considered – may proceed &nbsp;&nbsp; ☐ Not considered &nbsp;&nbsp; Signature &amp; seal: <span class="blank" style="min-width:140px"></span></td></tr></table></div>
+    <p>I have applied for admission of my child, <b>${esc(a.childName || st.name)}</b> (date of birth ${esc(fmtDob(dob))}), to <b>${esc(gr)}</b> at your ${esc(c === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram')} for the academic year 2027–28.</p>
+    <p>I understand that the age for ${esc(gr)} is ${ymTxt(r.need)} as on ${esc(cutTxt)}, and that my child will be ${ymTxt(r.age)} on that date. I kindly request the school to consider my child for ${esc(gr)}.</p>
+    <p>I understand that:</p>
+    <ol><li>The school will consider my request, and the admission will be confirmed by the school.</li>
+      <li>If my child later moves to a school or state that follows a different age rule, my child may need to repeat a class there.</li></ol>
+    <p>Thank you for considering my request.</p>
+    <p>Yours sincerely,</p>
+    <div class="sig"><div><div class="l">Signature</div>${line(par)}<br>${rel} of ${esc(a.childName || st.name)}<br>Date: ${esc(today)}</div><div></div></div>
+    <div class="off"><b>For office use</b> &nbsp; Received by: <span class="blank" style="min-width:150px"></span> &nbsp; Date: <span class="blank" style="min-width:90px"></span> &nbsp; Principal: <span class="blank" style="min-width:120px"></span></div>
     <div class="stamp">Printed from the Elite Global School app on ${esc(today)}</div>
     <script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`);
   w.document.close();
