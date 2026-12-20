@@ -522,34 +522,59 @@ async function loadNotes(force) {
   })();
   return NOTES.busy;
 }
+// Notifications already sitting in the phone's notification tray (these make the number on the app icon).
+// We copy them into the bell (kept on this phone), then clear them from the tray so the icon number goes away.
+const TRAY_KEY = 'egs_tray_notes';
+const trayGet = () => { try { return JSON.parse(localStorage.getItem(TRAY_KEY) || '[]'); } catch (e) { return []; } };
+const traySet = (a) => { try { localStorage.setItem(TRAY_KEY, JSON.stringify(a.slice(0, 60))); } catch (e) { /* storage blocked */ } };
+async function pullTray() {
+  try {
+    if (!('serviceWorker' in navigator)) return;
+    const reg = await navigator.serviceWorker.getRegistration(); if (!reg || !reg.getNotifications) return;
+    const ns = await reg.getNotifications(); if (!ns.length) return;
+    const have = trayGet();
+    ns.forEach((n) => {
+      const at = new Date(n.timestamp || Date.now()).toISOString(), id = 'tray_' + (n.timestamp || Date.now()) + '_' + (n.title || '').slice(0, 20);
+      // the same notification may already be in the bell from the server: then skip it
+      const dup = NOTES.list.some((x) => x.title === n.title && x.body === n.body) || have.some((x) => x.id === id);
+      if (!dup) have.unshift({ id, title: n.title || 'Elite Global School', body: n.body || '', link: (n.data && n.data.url) || '', at, read: false, local: true });
+      n.close();
+    });
+    have.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    traySet(have);
+  } catch (e) { /* not supported on this phone */ }
+}
+const allNotes = () => [...NOTES.list, ...trayGet()].sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
 function paintBell() {
-  const n = NOTES.list.filter((x) => !x.read).length, b = $('#belln');
+  const n = allNotes().filter((x) => !x.read).length, b = $('#belln');
   if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); }
   try { if (n && navigator.setAppBadge) navigator.setAppBadge(n); else if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) { /* not supported */ }
 }
 function bindBell() {
   const bell = $('#bell'); if (!bell) return;
   if (S.preview || S.viewAs) { bell.style.display = 'none'; return; }
-  paintBell(); loadNotes().then(paintBell);
+  paintBell(); pullTray().then(() => loadNotes()).then(paintBell);
   bell.onclick = () => openNotes();
 }
 setInterval(() => { if (document.visibilityState === 'visible' && auth.currentUser) loadNotes(true).then(paintBell); }, 120000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && auth.currentUser) loadNotes(true).then(paintBell); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && auth.currentUser) pullTray().then(() => loadNotes(true)).then(paintBell); });
 const noteIcon = (t) => (/conc/.test(t) ? '🏷️' : /slot/.test(t) ? '📅' : /pay|paid|receipt/.test(t) ? '💳' : /offer/.test(t) ? '🎉' : /enq|lead/.test(t) ? '📝' : '🔔');
 async function openNotes() {
-  await loadNotes(true);
+  await pullTray(); await loadNotes(true);
   const m = document.createElement('div'); m.className = 'modal notesm';
+  const markLocal = (ids) => { const t = trayGet(); t.forEach((x) => { if (!ids || ids.includes(x.id)) x.read = true; }); traySet(t); };
   const draw = () => {
-    const l = NOTES.list, unread = l.filter((x) => !x.read).length;
+    const l = allNotes(), unread = l.filter((x) => !x.read).length;
     m.innerHTML = `<div class="mbox notesbox"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><h2 style="margin:0">Notifications</h2><button class="btn ghost small" id="nx">Close</button></div>
       ${unread ? `<button class="linkbtn small" id="nall" style="margin-bottom:6px">Mark all as read (${unread})</button>` : ''}
       <div class="nlist">${l.length ? l.map((x) => `<button class="nitem ${x.read ? '' : 'new'}" data-n="${esc(x.id)}"><span class="ni">${noteIcon(x.tag || x.title)}</span><span class="nt"><b>${esc(x.title)}</b><span>${esc(x.body)}</span><em>${esc(fmtDate(x.at))}${x.link && x.link.includes('?') ? ' · tap to open' : ''}</em></span></button>`).join('') : '<p class="muted">No notifications yet. Payments, slots, approvals and new enquiries will appear here.</p>'}</div></div>`;
     $('#nx', m).onclick = () => m.remove();
     m.onclick = (e) => { if (e.target === m) m.remove(); };
-    if ($('#nall', m)) $('#nall', m).onclick = async () => { const b = writeBatch(db); l.filter((x) => !x.read).slice(0, 400).forEach((x) => { b.update(doc(db, 'notes', x.id), { read: true }); x.read = true; }); try { await b.commit(); } catch (e) { /* ignore */ } paintBell(); draw(); };
+    if ($('#nall', m)) $('#nall', m).onclick = async () => { const b = writeBatch(db); l.filter((x) => !x.read && !x.local).slice(0, 400).forEach((x) => { b.update(doc(db, 'notes', x.id), { read: true }); x.read = true; }); markLocal(); try { await b.commit(); } catch (e) { /* ignore */ } paintBell(); draw(); };
     $$('[data-n]', m).forEach((b) => (b.onclick = async () => {
       const x = l.find((y) => y.id === b.dataset.n);
-      if (!x.read) { x.read = true; paintBell(); try { await fsUpdateDoc(doc(db, 'notes', x.id), { read: true }); } catch (e) { /* ignore */ } }
+      if (!x.read && x.local) { markLocal([x.id]); paintBell(); }
+      else if (!x.read) { x.read = true; paintBell(); try { await fsUpdateDoc(doc(db, 'notes', x.id), { read: true }); } catch (e) { /* ignore */ } }
       m.remove(); openLink(x.link);
     }));
   };
