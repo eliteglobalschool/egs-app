@@ -443,6 +443,10 @@ function bindOut() {
 }
 function statusPill(s) {
   const st = s.status || 'Enquiry';
+  if (s.existing && !['Withdrawn'].includes(st)) { const ch = (s.cont2728 || {}).choice;
+    if (ch === 'continue') return '<span class="pill g">Continuing in 2027–28</span>';
+    if (ch === 'discontinue') return '<span class="pill r">Not continuing in 2027–28</span>';
+    return '<span class="pill g">Current student</span>'; }
   if (st === 'Enrolment Confirmed') return `<span class="pill g">${esc(N('confirmed'))}</span>`;
   if (st === 'Admission Offered') return `<span class="pill y">${esc(N('offered'))}</span>`;
   if (st === 'Withdrawn') return `<span class="pill r">Withdrawn</span>`;
@@ -466,10 +470,10 @@ async function viewParent(pv) {
       <div class="row"><div class="grow"><div style="font-size:18px;font-weight:700">${esc(k.name)}</div>
       <div class="muted small">${esc(k.grade)} · ${esc(CAMPUSES[k.campus] || '')}${k.admissionNo ? ` · Adm. No. <b>${esc(k.admissionNo)}</b>` : ''}</div></div>${statusPill(k)}</div>
       <div class="kidgrid"><div class="kidmain">
-      ${['Withdrawn', 'Admission could not be offered', 'Enquiry', 'Enrolment Confirmed'].includes(k.status) ? '' : '<div class="kicker nextk">Your next step</div>'}
+      ${k.existing || ['Withdrawn', 'Admission could not be offered', 'Enquiry', 'Enrolment Confirmed'].includes(k.status) ? '' : '<div class="kicker nextk">Your next step</div>'}
       ${k.reuploadNote && ['Application submitted', 'Slot booked'].includes(k.status) ? `<div class="note" style="margin-top:12px"><b>Please upload again:</b> ${esc(k.reuploadNote)} <button class="btn ghost small" data-app="${k.id}" data-form="1">Open form</button></div>` : ''}
-      ${contCardHtml(k)}${parentNext(k)}${paidListHtml(k)}</div>
-      ${['Withdrawn', 'Admission could not be offered'].includes(k.status) ? '' : `<aside class="kidside">${stepsHtml(k)}</aside>`}</div></div>`).join('') +
+      ${contCardHtml(k)}${k.existing ? '' : parentNext(k)}${paidListHtml(k)}</div>
+      ${['Withdrawn', 'Admission could not be offered'].includes(k.status) ? '' : `<aside class="kidside">${k.existing ? yearBoxHtml(k) : stepsHtml(k)}</aside>`}</div></div>`).join('') +
       `<div class="note">Coming soon in this app: attendance, homework, timetable and circulars.</div>`;
     $$('[data-app]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.app); return k.appSubmitted && !k.appUnlocked && !k.reuploadNote && b.dataset.form !== '1' ? viewAppPreview(k, k.application || {}) : k.appSubmitted ? viewApplication(k) : viewAppIntro(k); }));
     $$('[data-adv]').forEach((b) => (b.onclick = () => payAdvance(kids.find((x) => x.id === b.dataset.adv))));
@@ -2783,7 +2787,14 @@ document.addEventListener('click', async (e) => {
 // ---------- 2027–28 Continue / Discontinue (existing students) ----------
 // Returning benefit by the class the child moves INTO (fee file "Fees and Admissions 2027-28", page 2). Star Grade 5 → Smart Grade 6: 7,000 + 2,000 transfer.
 const RET_BENEFIT_2728 = { LKG: 0, UKG: 1500, 'Grade 1': 5000, 'Grade 2': 5000, 'Grade 3': 5000, 'Grade 4': 6000, 'Grade 5': 6000, 'Grade 6': 7000, 'Grade 7': 7000, 'Grade 8': 10000, 'Grade 9': 10000 };
-const TERM2_DUE = () => (S.app && S.app.term2Due) || '2027-08-05';
+const TERM2_DUE = () => (S.app && S.app.term2Due) || '2027-07-05';
+const GOOD_TO_KNOW = () => [
+  `<b>Seat:</b> your answer by ${esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, ''))} keeps your child's seat. If we do not hear from you, the office will call; after 10 January 2027 an unconfirmed seat may be offered to a new family.`,
+  '<b>Payments:</b> Term 1 by 5 February 2027 and Term 2 by ' + esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')) + '. There is no late fee. If a payment is late, you will get reminders and a call from the office – please talk to us early if you need a plan.',
+  '<b>If you change your mind:</b> tell the campus office in writing. Before school reopens on 7 April 2027, the Term 1 fee is refunded except the learning kit once it has been handed over. After reopening, the fee for a term that has begun is not refunded; Term 2 is not charged if your child leaves before ' + esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')) + '.',
+  '<b>Transport:</b> charged for the year, in the same two parts as the fee. To stop the bus, tell the office a month ahead; it stops from the next part. Routes and stop timings may change with notice.',
+  "<b>Fee order:</b> all fees are as per the Fee Determination Committee order. If the order changes any amount, the school follows the order.",
+  '<b>Contact details:</b> if your mobile number, email or address has changed, please update it here or tell the class teacher.'];
 const CONT_DEADLINE = () => (S.app && S.app.contDeadline) || '2026-12-31';
 const contOpen = () => !(S.app && S.app.contClosed) && todayIso() <= CONT_DEADLINE();
 const CONT_REASONS = ['Moving to another city / area', 'Fees', 'Transport / distance', 'Joining another school', "My child's needs", 'Other'];
@@ -2802,7 +2813,7 @@ const isContKid = (k) => !!k.existing && !!contPlan(k);
 function contCardHtml(k) {
   if (!isContKid(k)) return '';
   const c = k.cont2728, p = contPlan(k), cls = `${p.next}${p.star5 ? ' at Smart Campus, Madhavaram' : ''}`;
-  if (c && c.choice === 'continue') return `<div class="note agegood" style="margin-top:12px">✅ <b>${esc(k.name)} is confirmed for ${esc(c.nextClass || cls)}, 2027–28.</b> Term 1: <b>${rupees(c.fee?.t1 || p.t1)}</b> by 5 Feb 2027 (includes the learning kit).${contOpen() ? ` <button class="linkbtn small" data-cont="${k.id}">Change my answer</button>` : ''}</div>`;
+  if (c && c.choice === 'continue') return `<div class="note agegood" style="margin-top:12px">✅ <b>${esc(k.name)} is confirmed for ${esc(c.nextClass || cls)}, 2027–28.</b> Term 1: <b>${rupees(c.fee?.t1 || p.t1)}</b> by 5 Feb 2027 (includes the learning kit) · Term 2: <b>${rupees(c.fee?.t2 || p.t2)}</b> by ${esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''))}.${contOpen() ? ` <button class="linkbtn small" data-cont="${k.id}">Change my answer</button>` : ''}</div>`;
   if (c && c.choice === 'discontinue') return `<div class="note" style="margin-top:12px">You told us ${esc(k.name)} will not continue in 2027–28. The campus office will call you. ${contOpen() ? `<button class="linkbtn small" data-cont="${k.id}">Change my answer</button>` : ''}</div>`;
   if (!contOpen()) return '';
   return `<div class="note adv" style="margin-top:12px"><b>2027–28: ${esc(k.name)}'s place in ${esc(cls)} is ready.</b><br>As part of the Elite family, ${esc(k.name)} gets a benefit of <b>${rupees(p.benefit)}</b>${p.benefit ? '' : ''} – you save <b>${rupees(p.saving)}</b> compared with a new admission. Please confirm by <b>${esc(niceDay(CONT_DEADLINE()))}</b>.
@@ -2825,7 +2836,9 @@ async function viewContinue(k) {
     <div class="small muted" style="margin-top:6px">The learning kit (books, notebooks, uniform material, school bag, shoes and stationery) is part of the Term 1 fee. Fees as per the school's fee schedule and Terms.</div>
     <div class="note" style="margin-top:12px;font-size:13.5px"><b>Not included in the fee above – charged separately:</b><ul style="margin:6px 0 0 18px;padding:0">
       <li>School transport – by route and stop, for children who use the bus</li>
-      <li>Evening classes, after-school sports, extra-curricular and enrichment programmes – optional; details and charges are shared before each one begins</li></ul></div></div>
+      <li>Evening classes, after-school sports, extra-curricular and enrichment programmes – optional; details and charges are shared before each one begins</li>
+      <li>Optional costs, informed in advance: field trips, competition and Olympiad entry fees, event costumes, extra uniform sets, and replacing lost books or ID cards</li></ul></div>
+    <details class="note" style="margin-top:10px;font-size:13.5px"><summary><b>Good to know before you confirm</b></summary><ul style="margin:6px 0 0 18px;padding:0">${GOOD_TO_KNOW().map((x) => `<li>${x}</li>`).join('')}</ul></details></div>
   <div class="card"><h3 style="margin:0 0 8px">How would you like to pay?</h3>
     ${seg('cp_plan', ['Term 1 + Term 2', 'Full year (₹2,000 off)', 'Tell me about Big Savings'], c.plan || 'Term 1 + Term 2')}
     <div class="small muted" style="margin-top:6px">Big Savings: pay the term fees for 3, 5 or 7 years at today's rate and save 7%, 10% or 15%. Accounts will call you.</div>
@@ -2936,6 +2949,15 @@ const STEP_KEYS = [
   ['Enrolment Confirmed', () => `Balance fees · ${N('confirmed')}`]
 ];
 // Progress tracker – shows where the family is; it is not a menu (nothing here is tapped)
+function yearBoxHtml(k) {
+  const c = k.cont2728 || {}, p = contPlan(k), nx = p ? `${p.next}${p.campus !== k.campus ? ' · ' + (CAMPUSES[p.campus] || '') : ''}` : '';
+  const row = (a, b, cls = '') => `<li class="${cls}"><span class="jd">${cls === 'done' ? '✓' : '•'}</span><span class="jl"><b>${a}</b><br>${b}</span></li>`;
+  return `<div class="journey" aria-label="This year and next year">
+    <div class="jh"><span>At Elite Global School</span></div>
+    <ol class="jsteps">${row('2026–27', `Studying in ${esc(k.grade)} · ${esc(CAMPUSES[k.campus] || '')}`, 'done')}
+    ${p ? row('2027–28', c.choice === 'continue' ? `Confirmed for ${esc(nx)}` : c.choice === 'discontinue' ? 'You told us you are not continuing' : `${esc(nx)} – please confirm by ${esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, ''))}`, c.choice === 'continue' ? 'done' : c.choice ? '' : 'now') : ''}</ol>
+    <div class="jnote">No admission steps needed – ${esc(k.name)} is already part of the Elite family.</div></div>`;
+}
 function stepsHtml(s) {
   const idx = STATUS.indexOf(s.status || 'Enquiry'); // 0 = Enquiry
   const rows = STEP_KEYS.map(([k, l]) => { const si = STATUS.indexOf(k); return { l: l(), done: idx >= si }; });
