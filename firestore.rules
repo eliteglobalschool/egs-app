@@ -146,6 +146,8 @@ service cloud.firestore {
               || (resource.data.application.get('noAadhaar', false) == true
                   && request.resource.data.application.diff(resource.data.application).affectedKeys().hasOnly(['docs', 'photoThumb', 'aadhaar', 'aadhaar4', 'aadhaarEid', 'noAadhaar']))))
         || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['parentPay', 'appUpdated'])
+        // 2027–28 Continue / Discontinue answer (existing students)
+        || (resource.data.get('existing', false) == true && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cont2728', 'appUpdated']))
         || (resource.data.status in ['Application submitted', 'Slot booked'] && request.resource.data.status == 'Slot booked'
           && request.resource.data.get('slotChanges', 0) <= 1
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['slot', 'slotChanges', 'status', 'appUpdated']))

@@ -468,11 +468,12 @@ async function viewParent(pv) {
       <div class="kidgrid"><div class="kidmain">
       ${['Withdrawn', 'Admission could not be offered', 'Enquiry', 'Enrolment Confirmed'].includes(k.status) ? '' : '<div class="kicker nextk">Your next step</div>'}
       ${k.reuploadNote && ['Application submitted', 'Slot booked'].includes(k.status) ? `<div class="note" style="margin-top:12px"><b>Please upload again:</b> ${esc(k.reuploadNote)} <button class="btn ghost small" data-app="${k.id}" data-form="1">Open form</button></div>` : ''}
-      ${parentNext(k)}${paidListHtml(k)}</div>
+      ${contCardHtml(k)}${parentNext(k)}${paidListHtml(k)}</div>
       ${['Withdrawn', 'Admission could not be offered'].includes(k.status) ? '' : `<aside class="kidside">${stepsHtml(k)}</aside>`}</div></div>`).join('') +
       `<div class="note">Coming soon in this app: attendance, homework, timetable and circulars.</div>`;
     $$('[data-app]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.app); return k.appSubmitted && !k.appUnlocked && !k.reuploadNote && b.dataset.form !== '1' ? viewAppPreview(k, k.application || {}) : k.appSubmitted ? viewApplication(k) : viewAppIntro(k); }));
     $$('[data-adv]').forEach((b) => (b.onclick = () => payAdvance(kids.find((x) => x.id === b.dataset.adv))));
+    $$('[data-cont]').forEach((b) => (b.onclick = () => (pv ? toast('Preview only.') : viewContinue(kids.find((x) => x.id === b.dataset.cont)))));
     $$('[data-bal]').forEach((b) => (b.onclick = () => payBalance(kids.find((x) => x.id === b.dataset.bal))));
     $$('[data-slot]').forEach((b) => (b.onclick = () => viewSlots(kids.find((x) => x.id === b.dataset.slot))));
     $$('[data-slotx]').forEach((b) => (b.onclick = () => cancelSlot(kids.find((x) => x.id === b.dataset.slotx))));
@@ -735,13 +736,14 @@ function viewTeacher() {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['paper', 'Paper forms (₹300)'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'slots', 'paper', 'pay', 'conc', 'reports', 'students', 'classes', 'add', 'old'], accounts: ['pay', 'conc', 'reports', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['rec', 'qp', 'staff'] };
+const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['paper', 'Paper forms (₹300)'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'slots', 'paper', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old'], accounts: ['pay', 'conc', 'reports', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['rec', 'qp', 'staff'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Reports', ['reports']], ['Admissions', ['dash', 'leads', 'enq', 'slots', 'paper']], ['Students', ['students', 'classes', 'add', 'old']], ['Finance', ['pay', 'conc']], ['Recruitment', ['rec', 'qp']], ['School', ['staff', 'viewas', 'settings']]];
-const NAV_LABEL = { reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
+const NAV_GROUPS = [['Reports', ['reports']], ['Admissions', ['dash', 'leads', 'enq', 'slots', 'paper']], ['Students', ['students', 'cont', 'classes', 'add', 'old']], ['Finance', ['pay', 'conc']], ['Recruitment', ['rec', 'qp']], ['School', ['staff', 'viewas', 'settings']]];
+const NAV_LABEL = { reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', cont: 'Continue 2027–28', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
 const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const NAV_ICON = {
+  cont: ic('<path d="M20 6 9 17l-5-5"/>'),
   reports: ic('<path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="6"/><rect x="12" y="7" width="3" height="10"/><rect x="17" y="13" width="3" height="4"/>'),
   viewas: ic('<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'),
   conc: ic('<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/><path d="M10 15l5-5"/>'),
@@ -777,7 +779,7 @@ function viewAdmin() {
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button[data-t]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
   $$('.side .sgh').forEach((h) => (h.onclick = () => { const g = h.closest('.sg'), shut = g.classList.toggle('shut'); h.setAttribute('aria-expanded', String(!shut)); const list = navShut().filter((x) => x !== h.dataset.g); if (shut) list.push(h.dataset.g); try { localStorage.setItem('egs_navshut', JSON.stringify(list)); } catch (e) { /* ignore */ } }));
-  ({ reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, cont: paneContinue, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 const navShut = () => { try { return JSON.parse(localStorage.getItem('egs_navshut') || '[]'); } catch (e) { return []; } };
@@ -2777,6 +2779,121 @@ document.addEventListener('click', async (e) => {
     <script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`);
   w.document.close();
 });
+
+// ---------- 2027–28 Continue / Discontinue (existing students) ----------
+// Returning benefit by the class the child moves INTO (fee file "Fees and Admissions 2027-28", page 2). Star Grade 5 → Smart Grade 6: 7,000 + 2,000 transfer.
+const RET_BENEFIT_2728 = { LKG: 0, UKG: 1500, 'Grade 1': 5000, 'Grade 2': 5000, 'Grade 3': 5000, 'Grade 4': 6000, 'Grade 5': 6000, 'Grade 6': 7000, 'Grade 7': 7000, 'Grade 8': 10000, 'Grade 9': 10000 };
+const CONT_DEADLINE = () => (S.app && S.app.contDeadline) || '2026-12-31';
+const contOpen = () => !(S.app && S.app.contClosed) && todayIso() <= CONT_DEADLINE();
+const CONT_REASONS = ['Moving to another city / area', 'Fees', 'Transport / distance', 'Joining another school', "My child's needs", 'Other'];
+function contPlan(k) {
+  const i = GRADES.indexOf(k.grade); if (i < 0 || i >= GRADES.length - 1) return null;
+  const next = GRADES[i + 1];
+  const star5 = k.campus === 'STAR' && k.grade === 'Grade 5';
+  const campus = star5 ? 'SMART' : k.campus;
+  const term0 = TERM_FEE_2728[next]; if (!term0) return null;
+  const benefit = (RET_BENEFIT_2728[next] || 0) + (star5 ? 2000 : 0);
+  const term = term0 - benefit, kit = KIT_FEE_2728;
+  const newYear = term0 + kit, youPay = term + kit, newFirst = newYear + 500 + FEE.enrol;
+  return { next, campus, star5, term0, benefit, term, kit, newYear, youPay, t1: Math.round(term * 0.6) + kit, t2: term - Math.round(term * 0.6), full: youPay - 2000, newFirst, saving: newFirst - youPay };
+}
+const isContKid = (k) => !!k.existing && !!contPlan(k);
+function contCardHtml(k) {
+  if (!isContKid(k)) return '';
+  const c = k.cont2728, p = contPlan(k), cls = `${p.next}${p.star5 ? ' at Smart Campus, Madhavaram' : ''}`;
+  if (c && c.choice === 'continue') return `<div class="note agegood" style="margin-top:12px">✅ <b>${esc(k.name)} is confirmed for ${esc(c.nextClass || cls)}, 2027–28.</b> Term 1: <b>${rupees(c.fee?.t1 || p.t1)}</b> by 5 Feb 2027 (includes the learning kit).${contOpen() ? ` <button class="linkbtn small" data-cont="${k.id}">Change my answer</button>` : ''}</div>`;
+  if (c && c.choice === 'discontinue') return `<div class="note" style="margin-top:12px">You told us ${esc(k.name)} will not continue in 2027–28. The campus office will call you. ${contOpen() ? `<button class="linkbtn small" data-cont="${k.id}">Change my answer</button>` : ''}</div>`;
+  if (!contOpen()) return '';
+  return `<div class="note adv" style="margin-top:12px"><b>2027–28: ${esc(k.name)}'s place in ${esc(cls)} is ready.</b><br>As part of the Elite family, ${esc(k.name)} gets a benefit of <b>${rupees(p.benefit)}</b>${p.benefit ? '' : ''} – you save <b>${rupees(p.saving)}</b> compared with a new admission. Please confirm by <b>${esc(niceDay(CONT_DEADLINE()))}</b>.
+    <button class="btn block" data-cont="${k.id}" style="margin-top:10px">See the fee and confirm</button></div>`;
+}
+async function viewContinue(k) {
+  const p = contPlan(k); if (!p) return viewParent();
+  const c = k.cont2728 || {}, fam = await getDoc(doc(db, 'families', k.familyId)).then((d) => (d.exists() ? d.data() : {})).catch(() => ({}));
+  document.body.dataset.view = 'parent'; window.scrollTo(0, 0);
+  const cls = `${p.next}${p.star5 ? ' – Smart Campus, Madhavaram' : ''}`;
+  const ln = (a, b, cls2 = '') => `<div class="ln ${cls2}"><span>${a}</span><span>${b}</span></div>`;
+  render(`<div class="wrap mid">${topBar('2027–28', k.name)}<div class="body">
+  <div class="card contcard"><div class="kicker" style="margin:0">Thank you for being part of the Elite family</div>
+    <h2 style="margin:6px 0 2px">${esc(k.name)} – ${esc(cls)}, 2027–28</h2><div class="muted small">${p.star5 ? 'Grade 6 onwards is at Smart Campus, Madhavaram. The campus-transfer benefit of ₹2,000 is included.' : esc(CAMPUSES[p.campus] || '')}</div>
+    <div class="feecard">${ln(`2027–28 fee for ${esc(p.next)}`, p.newYear.toLocaleString('en-IN'))}
+      ${p.benefit ? ln('Your Elite family benefit', '− ' + p.benefit.toLocaleString('en-IN'), 'g') : ''}
+      <div class="ln t"><b>You pay for 2027–28</b><span class="big">${rupees(p.youPay)}</span></div>
+      ${ln('Term 1, by 5 Feb 2027 (includes the learning kit)', p.t1.toLocaleString('en-IN'), 'm')}${ln('Term 2', p.t2.toLocaleString('en-IN'), 'm')}${ln('Or the full year in one payment (₹2,000 more off)', p.full.toLocaleString('en-IN'), 'm')}
+      <div class="save">A new family joining ${esc(p.next)} pays ${rupees(p.newFirst)} in the first year. <b>Staying with Elite saves you ${rupees(p.saving)}.</b></div></div>
+    <div class="small muted" style="margin-top:6px">The learning kit (books, notebooks, uniform material, school bag, shoes and stationery) is part of the Term 1 fee. Fees as per the school's fee schedule and Terms.</div></div>
+  <div class="card"><h3 style="margin:0 0 8px">How would you like to pay?</h3>
+    ${seg('cp_plan', ['Term 1 + Term 2', 'Full year (₹2,000 off)', 'Tell me about Big Savings'], c.plan || 'Term 1 + Term 2')}
+    <div class="small muted" style="margin-top:6px">Big Savings: pay the term fees for 3, 5 or 7 years at today's rate and save 7%, 10% or 15%. Accounts will call you.</div>
+    <h3 style="margin:16px 0 8px">School bus in 2027–28</h3>
+    ${seg('cp_bus', ['Yes, we need the bus', 'No bus'], (c.bus || {}).use || '')}
+    <div id="cp_stopw" style="margin-top:8px;${(c.bus || {}).use === 'Yes, we need the bus' ? '' : 'display:none'}"><label for="cp_stop">Bus stop / area</label><input id="cp_stop" value="${esc((c.bus || {}).stop || '')}" placeholder="e.g. Kolathur, near the post office"></div>
+    <h3 style="margin:16px 0 8px">Please check your details</h3>
+    <div class="grid2"><div><label>Mobile (login)</label><input value="${esc(k.parentMobile || k.familyId || '')}" disabled></div>
+      <div><label for="cp_mail">Email</label><input id="cp_mail" type="email" value="${esc(c.email || fam.email || (k.application || {}).email || '')}"></div></div>
+    <label for="cp_addr">Home address</label><textarea id="cp_addr" rows="2">${esc(c.address || fam.address || (k.application || {}).address || '')}</textarea></div>
+  <div class="card"><button class="btn block" id="cp_yes">Yes, ${esc(k.name)} continues in 2027–28</button>
+    <button class="btn ghost block" id="cp_no" style="margin-top:10px">We will not continue</button>
+    <div id="cp_nobox" style="display:none;margin-top:12px"><label>Please tell us why</label>${seg('cp_why', CONT_REASONS, c.reason || '')}
+      <label for="cp_note" style="margin-top:8px">Anything you would like us to know (optional)</label><textarea id="cp_note" rows="2">${esc(c.note || '')}</textarea>
+      <label class="chk" style="margin-top:8px"><input type="checkbox" id="cp_tc" ${c.tc ? 'checked' : ''}> I will need the Transfer Certificate</label>
+      <button class="btn block" id="cp_nogo" style="margin-top:10px;background:#5A6380">Send my answer</button></div>
+    <div class="small muted" style="margin-top:10px">Please answer by ${esc(niceDay(CONT_DEADLINE()))}. You can change your answer until then. Questions: Smart Campus 96777 92342 · Star Campus 94980 70404.</div></div>
+  <button class="linkbtn" id="cp_back">← Back</button></div></div>`);
+  bindOut(); bottomNav();
+  $$('input[name=cp_bus]').forEach((r) => r.addEventListener('change', () => { $('#cp_stopw').style.display = radio('cp_bus') === 'Yes, we need the bus' ? '' : 'none'; }));
+  $('#cp_back').onclick = () => viewParent();
+  $('#cp_no').onclick = () => { $('#cp_nobox').style.display = ''; $('#cp_nobox').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  const save = async (choice, btn) => {
+    if (vaOn && vaOn()) return toast('View-as mode: nothing is saved.');
+    const bus = radio('cp_bus');
+    if (choice === 'continue' && !bus) return toast('Please answer the school bus question.');
+    if (choice === 'discontinue' && !radio('cp_why')) return toast('Please choose a reason.');
+    const v = { choice, at: new Date().toISOString(), by: S.profile?.mobile || '', nextClass: p.next, nextCampus: p.campus, fee: { newYear: p.newYear, benefit: p.benefit, youPay: p.youPay, t1: p.t1, t2: p.t2, full: p.full },
+      plan: radio('cp_plan'), bus: { use: bus, stop: ($('#cp_stop') || {}).value?.trim() || '' }, email: $('#cp_mail').value.trim(), address: $('#cp_addr').value.trim(),
+      ...(choice === 'discontinue' ? { reason: radio('cp_why'), note: $('#cp_note').value.trim(), tc: $('#cp_tc').checked } : {}) };
+    await busy(btn, async () => {
+      try { await updateDoc(doc(db, 'students', k.id), { cont2728: v, appUpdated: serverTimestamp() }); k.cont2728 = v; }
+      catch (e) { return toast(niceError(e)); }
+      render(`<div class="wrap mid">${topBar('2027–28', k.name)}<div class="body"><div class="card" style="text-align:center">${choice === 'continue'
+        ? `<div style="font-size:44px">🎉</div><h2>Thank you! ${esc(k.name)} is confirmed for ${esc(cls)}, 2027–28.</h2><p>Term 1: <b>${rupees(p.t1)}</b> by 5 Feb 2027 (includes the learning kit)${v.plan === 'Full year (₹2,000 off)' ? `, or the full year <b>${rupees(p.full)}</b>` : ''}. You can pay in this app or at the campus office.</p>${v.plan === 'Tell me about Big Savings' ? '<p class="small">Accounts will call you about Big Savings.</p>' : ''}`
+        : `<h2>Thank you for letting us know.</h2><p>Thank you for being part of the Elite family. The campus office will call you to help with the next steps.</p>`}
+        <button class="btn" id="cp_home" style="margin-top:8px">Back to home</button></div></div></div>`);
+      bindOut(); bottomNav(); $('#cp_home').onclick = () => viewParent();
+    });
+  };
+  $('#cp_yes').onclick = (e) => save('continue', e.target);
+  $('#cp_nogo').onclick = (e) => save('discontinue', e.target);
+}
+// Staff: who has answered
+async function paneContinue() {
+  const pane = $('#pane'); pane.innerHTML = '<div class="card muted">Loading…</div>';
+  let studs = [], users = [];
+  try { studs = (await loadStudents()).filter(isContKid); users = (await getDocs(query(collection(db, 'users'), where('role', '==', 'parent')))).docs.map((d) => d.data()); }
+  catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
+  const camp = myCampus(); if (camp !== 'BOTH') studs = studs.filter((s) => s.campus === camp);
+  const hasLogin = new Set(users.map((u) => u.familyId || u.mobile));
+  const st = (s) => (s.cont2728 ? s.cont2728.choice : 'none');
+  const cnt = (f) => studs.filter(f).length;
+  const msg = (s) => { const p = contPlan(s); return `Assalamu Alaikum ${s.parentName || ''},\n\n${s.name}'s place in ${p.next}${p.star5 ? ' (Smart Campus, Madhavaram)' : ''} for 2027–28 is ready.\nAs part of the Elite family, ${s.name} gets a benefit of ₹${p.benefit.toLocaleString('en-IN')} on the 2027–28 fee – a saving of ₹${p.saving.toLocaleString('en-IN')} compared with a new admission.\n\nPlease open the Elite Global School app and confirm by ${niceDay(CONT_DEADLINE())}:\n${appLink('').replace(/\?$/, '')}\n\n— ${s.campus === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram'}`; };
+  const byClass = {}; studs.forEach((s) => { const k = `${campusShort(s.campus)} · ${s.grade}`; const b = (byClass[k] = byClass[k] || { c: 0, d: 0, n: 0 }); b[st(s) === 'continue' ? 'c' : st(s) === 'discontinue' ? 'd' : 'n']++; });
+  pane.innerHTML = `<div class="card"><h2 style="margin:0">Continue 2027–28</h2><p class="muted small" style="margin:4px 0 10px">Existing students only (added with "Add existing student"). Parents answer in the app until ${esc(niceDay(CONT_DEADLINE()))}.</p>
+    <div class="rkpis"><div><span>Students</span><b>${studs.length}</b></div><div><span>Continue</span><b style="color:#0B7A1F">${cnt((s) => st(s) === 'continue')}</b></div><div><span>Not continuing</span><b style="color:#B3261E">${cnt((s) => st(s) === 'discontinue')}</b></div><div><span>No answer yet</span><b>${cnt((s) => st(s) === 'none')}</b></div><div><span>Parent has no app login</span><b>${cnt((s) => !hasLogin.has(s.familyId))}</b></div></div></div>
+  <div class="card" data-fold><h2>By class</h2><div class="scroll"><table><tr><th>Class now</th><th>Continue</th><th>Not continuing</th><th>No answer</th></tr>${Object.entries(byClass).sort().map(([k, b]) => `<tr><td>${esc(k)}</td><td>${b.c}</td><td>${b.d}</td><td>${b.n}</td></tr>`).join('')}</table></div></div>
+  <div class="card"><div class="row" style="gap:8px"><input id="cq" class="grow" placeholder="Search child, parent, mobile, Adm. No."><select id="cf" style="width:auto"><option value="">Everyone</option><option value="none">No answer yet</option><option value="continue">Continue</option><option value="discontinue">Not continuing</option><option value="nologin">No app login</option></select><button class="btn ghost small" id="ccsv">Excel (CSV)</button></div>
+  <div class="list" id="cl" style="margin-top:10px"></div></div>`;
+  foldCards(pane);
+  const shown = () => { const q = $('#cq').value.trim().toLowerCase(), f = $('#cf').value; return studs.filter((s) => (!f || (f === 'nologin' ? !hasLogin.has(s.familyId) : st(s) === f)) && (!q || [s.name, s.parentName, s.parentMobile, s.admissionNo].join(' ').toLowerCase().includes(q))); };
+  const draw = () => { const L = shown(); $('#cl').innerHTML = L.length ? L.map((s) => { const c = s.cont2728 || {}, p = contPlan(s); return `<div class="item"><div class="grow"><b>${esc(s.name)}</b> · ${esc(s.grade)} → ${esc(p.next)} · ${esc(campusShort(s.campus))}${s.admissionNo ? ' · ' + esc(s.admissionNo) : ''}
+      <div class="small muted">${esc(s.parentName || '')} · ${esc(s.parentMobile || '')}${hasLogin.has(s.familyId) ? '' : ' · <span style="color:#B3261E">no app login</span>'} · ${st(s) === 'continue' ? `<span class="ok">Continue</span> · ${esc(c.plan || '')}${c.bus && c.bus.use ? ' · ' + esc(c.bus.use) + (c.bus.stop ? ' (' + esc(c.bus.stop) + ')' : '') : ''}` : st(s) === 'discontinue' ? `<span style="color:#B3261E">Not continuing</span> · ${esc(c.reason || '')}${c.tc ? ' · TC' : ''}${c.note ? ' · ' + esc(c.note) : ''}` : 'No answer yet'}</div></div>
+      <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(mobile10(s.parentMobile))}">Call</a>${hasLogin.has(s.familyId) ? `<a class="btn small" target="_blank" rel="noopener" href="https://wa.me/91${esc(mobile10(s.parentMobile))}?text=${encodeURIComponent(msg(s))}">WhatsApp</a>` : `<button class="btn small" data-clog="${esc(s.id)}">Give app login</button>`}</div></div>`; }).join('') : '<p class="muted">Nobody here.</p>';
+    $$('[data-clog]').forEach((b) => (b.onclick = () => busy(b, async () => { const s = studs.find((x) => x.id === b.dataset.clog), out = document.createElement('div'); b.closest('.item').appendChild(out);
+      await makeInvite({ role: 'parent', name: s.parentName || '', mobile: s.parentMobile, familyId: s.familyId }, out, s.name); hasLogin.add(s.familyId); }))); };
+  $('#cq').oninput = draw; $('#cf').onchange = draw; draw();
+  $('#ccsv').onclick = () => downloadCsv('continue-2027-28.csv', [['Adm. No.', 'Child', 'Class now', 'Campus', 'Next class', 'Parent', 'Mobile', 'Answer', 'Payment', 'Bus', 'Stop', 'Reason', 'TC', 'Note', 'Answered on', 'App login'],
+    ...shown().map((s) => { const c = s.cont2728 || {}, p = contPlan(s); return [s.admissionNo || '', s.name, s.grade, campusShort(s.campus), p.next, s.parentName || '', s.parentMobile || '', st(s) === 'none' ? 'No answer' : st(s), c.plan || '', (c.bus || {}).use || '', (c.bus || {}).stop || '', c.reason || '', c.tc ? 'Yes' : '', c.note || '', c.at ? fmtDate(c.at) : '', hasLogin.has(s.familyId) ? 'Yes' : 'No']; })]);
+}
+
 function paperEnteredDay(s) {
   const f = s.appFee; if (!f || !f.paperForm) return '';
   if (f.enteredAt) return isoDay(f.enteredAt);

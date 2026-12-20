@@ -439,3 +439,8 @@ details.qsec .linkbtn{display:inline-block;margin-top:8px}
 .note.agebad b{color:#8C1D18}
 .note.agegood{background:#E9F6EC;border:1px solid #A8D5B2;color:#0B5A1A}
 .note.agegood b{color:#0B5A1A}
+
+.contcard .feecard{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:#fff}
+.feecard .ln{display:flex;justify-content:space-between;gap:12px;font-size:14.5px;padding:6px 0}.feecard .ln.g{color:#0B7A1F;font-weight:700}
+.feecard .ln.t{border-top:1px solid var(--line);margin-top:4px;padding-top:10px;align-items:center}.feecard .big{font-size:22px;font-weight:800;color:var(--navy)}
+.feecard .ln.m{font-size:13.5px;color:#5A6380}.feecard .save{background:#E9F6EC;border:1px solid #A8D5B2;color:#0B5A1A;border-radius:12px;padding:10px 12px;font-size:13.5px;margin-top:8px}
