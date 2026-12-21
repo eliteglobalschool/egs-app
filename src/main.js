@@ -651,12 +651,17 @@ async function loadContNotes(force) {
   return CONTN.list;
 }
 // one list: server notes first, then this phone's tray copies and Continue answers – the same message is shown once
+const NOTE_GONE_MS = 2 * 60 * 1000;   // a read notification disappears 2 minutes after it was read
+const readAtGet = () => { try { return JSON.parse(localStorage.getItem('egs_note_readat') || '{}'); } catch (e) { return {}; } };
+const readAtSet = (ids) => { const m = readAtGet(), now = Date.now(); ids.forEach((i) => { if (!m[i]) m[i] = now; }); Object.keys(m).forEach((k) => { if (now - m[k] > 30 * 864e5) delete m[k]; }); try { localStorage.setItem('egs_note_readat', JSON.stringify(m)); } catch (e) { /* storage blocked */ } };
 const noteKey = (x) => `${x.title}|${x.body}|${String(x.at || '').slice(0, 10)}`;
 const allNotes = () => {
   const seen = new Map();
   [...NOTES.list, ...trayGet(), ...CONTN.list].forEach((x) => { const k = noteKey(x), y = seen.get(k);
     if (!y) seen.set(k, { ...x, same: [x] }); else { y.same.push(x); if (!x.read) y.read = false; } });
-  return [...seen.values()].sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  const ra = readAtGet(), now = Date.now();
+  return [...seen.values()].filter((x) => !x.read || x.same.some((y) => ra[y.id] && now - ra[y.id] < NOTE_GONE_MS))
+    .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
 };
 function paintBell() {
   const n = allNotes().filter((x) => !x.read).length, b = $('#belln');
@@ -675,6 +680,7 @@ const noteIcon = (t) => (/^cont|continu/i.test(t) ? '🎓' : /conc/.test(t) ? '�
 // mark one shown note (and every copy of it) as read
 async function readNote(x) {
   const all = x.same || [x], b = writeBatch(db); let srv = 0;
+  readAtSet([x.id, ...all.map((y) => y.id)]);
   const loc = all.filter((y) => y.local).map((y) => y.id); if (loc.length) { const t = trayGet(); t.forEach((y) => { if (loc.includes(y.id)) y.read = true; }); traySet(t); }
   const cn = all.filter((y) => y.cont).map((y) => y.id); if (cn.length) { contReadAdd(cn); CONTN.list.forEach((y) => { if (cn.includes(y.id)) y.read = true; }); }
   all.filter((y) => !y.local && !y.cont && !y.read).forEach((y) => { b.update(doc(db, 'notes', y.id), { read: true }); y.read = true; srv++; });
@@ -690,11 +696,11 @@ async function openNotes() {
     const grp = (arr) => { const gs = []; arr.forEach((x) => { const g = gs.find((y) => y.t === gname(x)); if (g) g.items.push(x); else gs.push({ t: gname(x), items: [x] }); }); return gs; };
     // new ones on top; read ones fold away under "Earlier" (only the last 14 days are kept in view)
     const cut = new Date(Date.now() - 14 * 864e5).toISOString();
-    const groups = grp(l.filter((x) => !x.read)), old = grp(l.filter((x) => x.read && String(x.at || '') >= cut)), oldN = old.reduce((t, g) => t + g.items.length, 0);
+    const groups = grp(l), old = [], oldN = 0; void cut;
     const item = (x) => `<button class="nitem ${x.read ? '' : 'new'}" data-n="${esc(x.id)}"><span class="ni">${noteIcon(x.tag || x.title)}</span><span class="nt"><b>${esc(x.title)}</b><span>${esc(x.body)}</span><em>${esc(fmtDate(x.at))}${x.link && x.link.includes('?') ? ' · tap to open' : ''}</em></span></button>`;
     m.innerHTML = `<div class="mbox notesbox"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><h2 style="margin:0">Notifications</h2><button class="btn ghost small" id="nx">Close</button></div>
       ${unread ? `<button class="linkbtn small" id="nall" style="margin-bottom:6px">Mark all as read (${unread})</button>` : ''}
-      <div class="nlist">${groups.length ? groups.map((g) => g.items.length === 1 ? item(g.items[0]) : `<details class="ngrp" open><summary><span class="ni">${noteIcon(g.items[0].tag || g.t)}</span><b>${esc(g.t)}</b><span class="ncount">${g.items.length}</span><span class="nnew">${g.items.length} new</span></summary>${g.items.map(item).join('')}</details>`).join('') : '<p class="muted" style="text-align:center;margin:18px 0">✓ You are all caught up – no new notifications.</p>'}
+      <div class="nlist">${groups.length ? groups.map((g) => g.items.length === 1 ? item(g.items[0]) : `<details class="ngrp" open><summary><span class="ni">${noteIcon(g.items[0].tag || g.t)}</span><b>${esc(g.t)}</b><span class="ncount">${g.items.length}</span>${g.items.filter((x) => !x.read).length ? `<span class="nnew">${g.items.filter((x) => !x.read).length} new</span>` : ''}</summary>${g.items.map(item).join('')}</details>`).join('') : '<p class="muted" style="text-align:center;margin:18px 0">✓ You are all caught up – no new notifications.</p>'}
       ${oldN ? `<details class="ngrp nold"><summary><span class="ni">🕘</span><b>Earlier – already read</b><span class="ncount">${oldN}</span></summary>${old.map((g) => `<div class="noldh">${esc(g.t)} · ${g.items.length}</div>${g.items.map(item).join('')}`).join('')}</details>` : ''}</div></div>`;
     $('#nx', m).onclick = () => m.remove();
     m.onclick = (e) => { if (e.target === m) m.remove(); };
