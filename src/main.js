@@ -1178,7 +1178,7 @@ async function studentDetail(s) {
   <p style="margin:10px 0 0">Application SL. No.: <b>${esc(s.appSlNo || (s.appFee ? '–' : 'After ₹500 is paid'))}</b> · Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
   <div class="row" style="margin-top:12px" id="acts">
     ${!['Withdrawn', 'Admission could not be offered'].includes(st) && canAdm(s.campus) ? '<button class="btn ghost small" data-w="withdraw">Mark withdrawn (parent withdrew)</button>' : ''}
-    ${S.profile.role === 'admin' && !s.admissionNo ? '<button class="btn ghost small" id="delstu" style="color:#B3261E;border-color:#B3261E">Delete (test / duplicate)</button>' : ''}
+    ${S.profile.role === 'admin' && (!s.admissionNo || s.existing || /^TR(IA|AI)L/i.test(s.admissionNo)) ? '<button class="btn ghost small" id="delstu" style="color:#B3261E;border-color:#B3261E">Delete (test / duplicate)</button>' : ''}
     ${S.profile.role === 'admin' && !s.admissionNo && sibs.length ? '<button class="btn ghost small" id="mrg">Merge this duplicate into…</button>' : ''}
   </div></div>
   <div class="card" data-fold><h2>Family <span class="fsum">${esc(fam.parentName || s.parentName || '')} · ${esc(fam.parentMobile || s.parentMobile || '')}${sibs.length ? ` · ${sibs.length} sibling${sibs.length > 1 ? 's' : ''}` : ''}</span></h2><p style="margin:0"><b>${esc(fam.parentName || s.parentName || '')}</b> · ${esc(fam.parentMobile || s.parentMobile || '')}${fam.area ? ` · ${esc(fam.area)}` : ''}</p>

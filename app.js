@@ -134,7 +134,7 @@ This typically indicates that your device does not have a healthy Internet conne
   <p style="margin:10px 0 0">Application SL. No.: <b>${p(n.appSlNo||(n.appFee?"\u2013":"After \u20B9500 is paid"))}</b> \xB7 Admission No.: <b>${p(n.admissionNo||"Not given yet")}</b></p>
   <div class="row" style="margin-top:12px" id="acts">
     ${!["Withdrawn","Admission could not be offered"].includes(r)&&hI(n.campus)?'<button class="btn ghost small" data-w="withdraw">Mark withdrawn (parent withdrew)</button>':""}
-    ${G.profile.role==="admin"&&!n.admissionNo?'<button class="btn ghost small" id="delstu" style="color:#B3261E;border-color:#B3261E">Delete (test / duplicate)</button>':""}
+    ${G.profile.role==="admin"&&(!n.admissionNo||n.existing||/^TR(IA|AI)L/i.test(n.admissionNo))?'<button class="btn ghost small" id="delstu" style="color:#B3261E;border-color:#B3261E">Delete (test / duplicate)</button>':""}
     ${G.profile.role==="admin"&&!n.admissionNo&&s.length?'<button class="btn ghost small" id="mrg">Merge this duplicate into\u2026</button>':""}
   </div></div>
   <div class="card" data-fold><h2>Family <span class="fsum">${p(t.parentName||n.parentName||"")} \xB7 ${p(t.parentMobile||n.parentMobile||"")}${s.length?` \xB7 ${s.length} sibling${s.length>1?"s":""}`:""}</span></h2><p style="margin:0"><b>${p(t.parentName||n.parentName||"")}</b> \xB7 ${p(t.parentMobile||n.parentMobile||"")}${t.area?` \xB7 ${p(t.area)}`:""}</p>
