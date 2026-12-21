@@ -525,7 +525,7 @@ async function viewParent(pv) {
     if (!pv) try { rcs = (await getDocs(query(collection(db, 'receipts'), where('familyId', '==', p.familyId)))).docs.map((d) => d.data()); } catch (e) {}
     $$('[data-rc]').forEach((b) => (b.onclick = () => { const [sid, i] = b.dataset.rc.split('|'); const k = kids.find((x) => x.id === sid); openReceipts([paymentsOf(k)[Number(i)]].map((x) => receiptFor(k, x, rcs))); }));
     $$('[data-rcall]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.rcall); openReceipts(paymentsOf(k).map((x) => receiptFor(k, x, rcs))); }));
-    tickCountdowns(); if (!contPopup(kids, !!pv)) advancePopup(kids, !!pv);
+    tickCountdowns(); const js = S.justSubmitted; S.justSubmitted = null; if (!contPopup(kids, !!pv)) advancePopup(js ? [kids.find((x) => x.id === js) || {}, ...kids] : kids, !!pv || !!js);
   } catch (e) { $('#kids').innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; }
 }
 
@@ -3010,7 +3010,7 @@ async function viewApplication(k) {
         if (payOn(app.campus) && !k.appFee && !k.application?.payment) return viewAppPay(k, app);
         try { await write(app, true, (k.status || 'Enquiry') === 'Enquiry' && !!k.appFee); }
         catch (e) { if (!/permission|insufficient/i.test(String(e?.code || e))) throw e; await write(app, true); }
-        toast('Application submitted. Thank you!'); viewParent();
+        toast('Application submitted. Thank you!'); S.justSubmitted = k.id; viewParent();
       } });
     } catch (e) { $('#err').textContent = niceError(e); }
   });
@@ -3413,8 +3413,12 @@ function contPopup(kids, force) {
 function advancePopup(kids, force) {
   const k = kids.find((x) => feeInfo(x).showAdvance && !(x.parentPay || {}).advance);
   if (!k) return;
-  const key = `egs_adv_${k.id}_${isoDay(new Date())}`;
-  if (!force) try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) { /* ignore */ }
+  // shown right after the form is submitted, on every fresh open of the app, and every 4 hours while it stays open
+  if (!force) try {
+    const lk = `egs_adv_last_${k.id}`, sk = `egs_adv_seen_${k.id}`, last = Number(localStorage.getItem(lk) || 0);
+    if (sessionStorage.getItem(sk) && Date.now() - last < 4 * 36e5) return;
+    localStorage.setItem(lk, String(Date.now())); sessionStorage.setItem(sk, '1');
+  } catch (e) { /* ignore */ }
   const f = feeInfo(k);
   const m = document.createElement('div');
   m.className = 'modal';
