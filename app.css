@@ -455,3 +455,8 @@ details.qsec .linkbtn{display:inline-block;margin-top:8px}
 .giftrow span{display:block;font-size:12.5px;color:#5A6380}.giftamt{text-align:right}.giftamt em{display:block;font-style:normal;font-size:11px;color:#8A5300;font-weight:700;letter-spacing:.3px;text-transform:uppercase}
 .giftamt b{font-size:20px;color:#0B7A1F}
 .giftsave{background:#E9F6EC;border:1px solid #A8D5B2;color:#0B5A1A;border-radius:12px;padding:10px 12px;font-size:14px;text-align:center;margin-top:4px}
+
+/* Help button in the top bar: parents on computers (phones use the bottom bar) */
+#helpb{display:none}
+body[data-view=parent] #helpb{display:inline-flex}
+@media (max-width:899px){body[data-view=parent] #helpb{display:none}}
