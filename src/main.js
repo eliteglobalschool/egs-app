@@ -1268,6 +1268,19 @@ async function giveAdmissionNumber(s) {
   });
 }
 
+// Keep a staff member's login (users/…) in step with the staff list: campus and access
+async function syncLogin(x, u) {
+  try {
+    if (!x || !x.mobile || x.active === false) return false;
+    if (u === undefined) { const q = await getDocs(query(collection(db, 'users'), where('mobile', '==', mobile10(x.mobile)), limit(1))); if (q.empty) return false; u = { ...q.docs[0].data(), _id: q.docs[0].id }; }
+    if (!u || !u._id || !STAFF_ROLES.includes(u.role) || u.role === 'admin') return false;
+    const ch = {};
+    if (x.campus && u.campus !== x.campus) ch.campus = x.campus;
+    if (x.access && x.access !== 'none' && STAFF_ROLES.includes(x.access) && x.access !== 'admin' && u.role !== x.access) ch.role = x.access;
+    if (!Object.keys(ch).length) return false;
+    await updateDoc(doc(db, 'users', u._id), ch); Object.assign(u, ch); return true;
+  } catch (e) { return false; }   // only Management may change logins
+}
 async function makeInvite(inv, out, children = '') {
   const m = mobile10(inv.mobile);
   if (m.length !== 10) { out.innerHTML = '<p class="err">No valid mobile number for this person.</p>'; return; }
@@ -1445,7 +1458,7 @@ function staffEditor(x, back) {
     const ch = { ...v, appMaster: true, updated: serverTimestamp(), updatedBy: S.profile.name || '' };
     if (!v.active) ch.access = 'none';
     if (isNew) Object.assign(ch, { access: 'none', source: 'Added in the app' });
-    try { await setDoc(doc(db, 'staff', id), ch, { merge: true }); Object.assign(x, ch, { id }); toast('Saved.'); box.remove(); back && back(x, isNew); } catch (e) { toast(niceError(e)); }
+    try { await setDoc(doc(db, 'staff', id), ch, { merge: true }); Object.assign(x, ch, { id }); await syncLogin(x); toast('Saved.'); box.remove(); back && back(x, isNew); } catch (e) { toast(niceError(e)); }
   });
 }
 async function paneStaff() {
@@ -1485,7 +1498,9 @@ async function paneStaff() {
   const load = async () => {
     staff = (await getDocs(collection(db, 'staff'))).docs.map((d) => ({ id: d.id, ...d.data() }));
     users = {};
-    (await getDocs(query(collection(db, 'users'), where('role', 'in', STAFF_ROLES)))).docs.forEach((d) => { const u = d.data(); users[u.mobile] = u; });
+    (await getDocs(query(collection(db, 'users'), where('role', 'in', STAFF_ROLES)))).docs.forEach((d) => { const u = d.data(); users[u.mobile] = { ...u, _id: d.id }; });
+    // a login whose campus or access no longer matches the staff list is brought in line (Management only)
+    if (myRole() === 'admin') { let n = 0; for (const x of staff) { if (users[x.mobile] && await syncLogin(x, users[x.mobile])) n++; } if (n) toast(`Updated ${n} login${n > 1 ? 's' : ''} to match the staff list.`); }
     staff.sort((a, b) => (a.active === false) - (b.active === false) || (a.campus || '').localeCompare(b.campus || '') || (a.name || '').localeCompare(b.name || ''));
   };
   let shown = [];
@@ -1504,7 +1519,7 @@ async function paneStaff() {
     $$('[data-acc]').forEach((el) => (el.onchange = async () => {
       const x = staff.find((y) => y.id === el.dataset.acc);
       try {
-        await updateDoc(doc(db, 'staff', x.id), { access: el.value, updated: serverTimestamp() }); x.access = el.value; toast(`${x.name}: ${ROLE_LABEL[el.value]}`); draw();
+        await updateDoc(doc(db, 'staff', x.id), { access: el.value, updated: serverTimestamp() }); x.access = el.value; await syncLogin(x, users[x.mobile] || null); toast(`${x.name}: ${ROLE_LABEL[el.value]}`); draw();
         // new access and no login yet → the login link is emailed straight away
         if (el.value !== 'none' && x.mobile && !users[x.mobile] && !x.invitedAt && x.email) { const o = $(`[data-o="${x.id}"]`); if (o) await invStaff(x, o); }
       } catch (e) { toast(niceError(e)); }
