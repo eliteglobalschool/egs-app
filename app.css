@@ -515,3 +515,17 @@ body[data-view=parent] #helpb{display:inline-flex}
 .ngrp .ncount{background:#EEF1F8;color:#24336A;border-radius:999px;font-size:12px;font-weight:700;padding:1px 8px}
 .ngrp .nnew{background:#C0392B;color:#fff;border-radius:999px;font-size:11.5px;font-weight:700;padding:1px 8px}
 .ngrp .nitem{border-radius:0;border-top:1px solid #F0F2F7;margin:0}
+
+/* Pay-first welcome page */
+.pfhello{background:linear-gradient(135deg,#24336A,#3A55A8);color:#fff;border-radius:var(--r);padding:20px}
+.pfhello h2{color:#fff;margin:0 0 6px;font-size:22px}.pfhello p{margin:0;opacity:.92}
+.pftime{display:inline-block;margin-top:12px;background:rgba(255,255,255,.15);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600}
+.pfsteps .pfs{display:flex;gap:14px;padding:8px 0}.pfsteps .pfs+.pfs{border-top:1px dashed #E1E5F0;padding-top:14px;margin-top:6px}
+.pfn{flex:none;width:32px;height:32px;border-radius:50%;background:#E8ECF8;color:#24336A;font-weight:800;display:flex;align-items:center;justify-content:center}.pfn.gold{background:#F2C46B}
+.pfs h3{margin:4px 0 6px;font-size:16.5px;color:#24336A}.pfs p{margin:0;font-size:14.5px;color:#4A5370}
+.pfdocs{list-style:none;margin:6px 0 0;padding:0;columns:2;column-gap:24px}.pfdocs li{break-inside:avoid;font-size:14px;padding:5px 0 5px 24px;position:relative}
+.pfdocs li:before{content:'✓';position:absolute;left:3px;color:#0B7A1F;font-weight:800}.pfdocs li span{color:#6B7390;font-size:12.5px}
+.pffee{display:flex;justify-content:space-between;align-items:center;background:#FFF6E5;border:1px solid #F2D49B;border-radius:12px;padding:10px 14px;margin:6px 0 8px;max-width:420px}
+.pffee b{font-size:21px;color:#24336A}.pffee span{font-size:13px;color:#6B5A2E}
+.pfhelp{background:#EEF7EF;border:1px solid #CDE6D0;border-radius:14px;padding:12px 14px;margin-top:12px;font-size:14px;color:#1F4D27}.pfhelp a{color:#0B7A1F;font-weight:700}
+@media (max-width:640px){.pfdocs{columns:1}}

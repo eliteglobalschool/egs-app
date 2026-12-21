@@ -515,7 +515,7 @@ async function viewParent(pv) {
     if ($('#hq_pay')) $('#hq_pay').onclick = () => (pv ? toast('Preview only.') : parentTab('pay'));
     if ($('#hq_fam')) $('#hq_fam').onclick = () => (pv ? toast('Preview only.') : parentTab('fam'));
     if ($('#hq_help')) $('#hq_help').onclick = () => (pv ? toast('Preview only.') : parentTab('help'));
-    $$('[data-app]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.app); return k.appSubmitted && !k.appUnlocked && !k.reuploadNote && b.dataset.form !== '1' ? viewAppPreview(k, k.application || {}) : k.appSubmitted ? viewApplication(k) : viewAppIntro(k); }));
+    $$('[data-app]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.app); return k.appSubmitted && !k.appUnlocked && !k.reuploadNote && b.dataset.form !== '1' ? viewAppPreview(k, k.application || {}) : k.appSubmitted ? viewApplication(k) : payFirst(k) ? (appFeeIn(k) ? viewApplication(k) : viewPayFirst(k)) : viewAppIntro(k); }));
     $$('[data-adv]').forEach((b) => (b.onclick = () => payAdvance(kids.find((x) => x.id === b.dataset.adv))));
     $$('[data-cont]').forEach((b) => (b.onclick = () => (pv ? toast('Preview only.') : viewContinue(kids.find((x) => x.id === b.dataset.cont)))));
     $$('[data-bal]').forEach((b) => (b.onclick = () => payBalance(kids.find((x) => x.id === b.dataset.bal))));
@@ -794,7 +794,7 @@ const PARENT_FAQ = () => [
     ['My mobile number, email or address has changed.', 'Please tell the campus office. Email and address can also be updated in the 2027–28 Continue form.'],
   ]],
   ['New admission – steps', [
-    ['What are the admission steps?', '1. Application form + ₹500 Application &amp; Registration Fee · 2. Book an Interaction Slot · 3. Bring the original documents on the slot day · 4. Student Interaction and Parents Meeting · 5. Admission Offered · 6. Pay the balance fees · 7. Enrolment Confirmed. Your child\'s card shows where you are.'],
+    ['What are the admission steps?', '1. ₹500 Application &amp; Registration Fee, then the application form and documents · 2. Book an Interaction Slot · 3. Bring the original documents on the slot day · 4. Student Interaction and Parents Meeting · 5. Admission Offered · 6. Pay the balance fees · 7. Enrolment Confirmed. Your child\'s card shows where you are.'],
     ['Which campus has which class?', '<b>Smart Campus, Madhavaram:</b> Pre-KG to Grade 9. <b>Star Campus, Villivakkam:</b> LKG to Grade 5.'],
     ['What age does my child need?', () => `Age on ${esc(niceDay(ageCfg().cutoff))}, in line with NEP 2020: Pre-KG 3 years, LKG 4 years, UKG 5 years, Grade 1 6 years, and one year more for each class after that. For LKG, children from ${ymTxt(ageCfg().lkgMinMonths)} can be considered on an undertaking letter from the parent – this is only a request; the school decides. The form checks the date of birth and tells you.`],
     ['What documents do I need?', 'The application form lists the documents for your child\'s class. Upload them in the form, and bring the originals with one photocopy each on the Interaction Slot day.'],
@@ -804,7 +804,7 @@ const PARENT_FAQ = () => [
   ]],
   ['New admission – fees', [
     ['Is the ₹500 refundable?', 'No. The Application &amp; Registration Fee is not refundable and not transferable.'],
-    ['What is the ₹10,000 Advance Enrolment Fee?', 'After the ₹500, you have a Reservation Period of 5 working days (Sundays not counted). Pay ₹10,000 within it and the Enrolment Fee becomes <b>₹20,000 instead of ₹25,000</b>. The countdown is on your child\'s card.'],
+    ['What is the ₹10,000 Advance Enrolment Fee?', 'After you submit the application form, you have a Reservation Period of 5 working days (Sundays not counted). Pay ₹10,000 within it and the Enrolment Fee becomes <b>₹20,000 instead of ₹25,000</b>. The countdown is on your child\'s card.'],
     ['Is there an Enrolment Fee Waiver at Smart Campus?', 'Yes. For Smart Campus applications made (₹500 paid) on or before <b>31 Jan 2027</b>, the Enrolment Fee is ₹0.'],
     ['When are the balance fees due?', 'By <b>5 Mar 2027</b>, or within 3 working days of the admission offer, whichever is later.'],
     ['Is the ₹10,000 refunded if admission is not offered, or if I withdraw?', 'Yes – in full, within 7 working days. Withdrawal must be in writing (WhatsApp or email from the registered number/email, or at the office).'],
@@ -2473,6 +2473,13 @@ function parentAppBox(k) {
   if (k.status !== 'Enquiry' && !k.appSubmitted) return '';
   if (k.appSubmitted && !k.appFee) return `<div class="note" style="margin-top:12px"><b>Application received.</b> ${k.application?.payment?.utr ? `Your ₹500 UPI payment (ref. ${esc(k.application.payment.utr)}) is being checked by the office. You'll get the receipt on WhatsApp.` : `Please pay the ${esc(N('appFee'))} of ₹500 at the campus office.`} <button class="btn ghost small" data-app="${k.id}" style="margin-left:6px">View application</button></div>`;
   if (k.appSubmitted) return `<div class="carried" style="margin-top:12px">✓ <b>Application received.</b> The office is confirming it. You can choose your ${esc(N('slot'))} as soon as it is confirmed – please refresh (↻) in a little while.</div>`;
+  if (payFirst(k)) {
+    const paid = appFeeIn(k), begun = !!k.appUpdated;
+    return `${paid ? '' : offerBox(k)}<div class="todo"><div class="kicker" style="margin:0">What to do now</div>
+    <div class="todoh">${paid ? `Fill ${esc(k.name)}'s application form` : `Apply for ${esc(k.name)}`}</div>
+    <p>${paid ? `${k.appFee ? `✓ ₹500 received${k.appSlNo ? ` · Application No. <b>${esc(k.appSlNo)}</b>` : ''}.` : '✓ Your ₹500 payment is being checked by the office.'} ${begun ? 'Your answers are saved – continue from where you stopped.' : 'Now fill in the details and upload the documents.'}` : 'It takes about 15 minutes. See what to keep ready, pay the ₹500 Application &amp; Registration Fee, then fill in the details.'}</p>
+    <button class="btn block todob" data-app="${k.id}">${paid ? (begun ? 'Continue the application form' : 'Fill the application form') : 'Start the application'} →</button></div>`;
+  }
   const started = !!k.application;
   return `${offerBox(k)}<div class="todo"><div class="kicker" style="margin:0">What to do now</div>
     <div class="todoh">${started ? `Finish ${esc(k.name)}'s application form` : `Fill ${esc(k.name)}'s application form`}</div>
@@ -2515,6 +2522,44 @@ const payOn = (c) => cfOn() || !!upiFor(c || 'SMART');
 
 
 // ---------- front page: read this before starting ----------
+// Pay-first (from 21 Dec 2026): new applicants pay the ₹500 first, then fill the form. Parents who had already
+// started the form (saved a draft) or paid / claimed the old way keep the old order: form first, then ₹500.
+const payFirst = (k) => !!(k.application && k.application.payFirst) || (!k.appFee && !k.appSubmitted && !(k.application && k.application.payment) && !k.appUpdated && !(k.parentPay || {}).app);
+const appFeeIn = (k) => !!k.appFee || !!(k.application && k.application.payment);
+function viewPayFirst(k) {
+  const a = k.application || {}, camp = a.campus || k.campus, nm = esc(k.name.split(' ')[0]), parent = esc(String(S.profile?.name || '').split(' ')[0]);
+  const tel = camp === 'STAR' ? '94980 70404' : '96777 92342';
+  const docs = DOC_LIST.filter((d) => !d.fx).map((d) => `<li>${esc(d.l)}${d.n ? ` <span>(${esc(d.n)})</span>` : ''}</li>`).join('');
+  document.body.dataset.view = 'parent';
+  render(`<div class="wrap">${topBar(`Apply for ${k.name.split(' ')[0]}`, 'Elite Global School')}<div class="body pf">
+    <section class="pfhello"><h2>Welcome to Elite Global School${parent ? ', ' + parent : ''} 🌱</h2><p>We're glad you're considering us for <b>${nm}</b> (${esc(a.grade || k.grade)}, ${esc(campusShort(camp))}). Here is everything you need, step by step.</p><span class="pftime">⏱ About 15 minutes</span></section>
+    <section class="card pfsteps">
+      <div class="pfs"><div class="pfn">1</div><div><h3>Keep these ready</h3><p>Photos or scans on your phone are fine. No Aadhaar for your child yet? That's okay.</p><ul class="pfdocs">${docs}</ul></div></div>
+      <div class="pfs"><div class="pfn gold">2</div><div style="flex:1"><h3>${esc(N('appFee'))}</h3><div class="pffee"><span>One-time, per child</span><b>₹500</b></div>
+        <p>This registers ${nm}'s application and gives you an <b>Application No.</b> You get a receipt in the app and on WhatsApp. Not refundable.</p></div></div>
+      <div class="pfs"><div class="pfn">3</div><div><h3>Fill in the details and upload</h3><p>Take your time – the form saves as you go, and you can finish later.</p></div></div>
+      <div class="pfs"><div class="pfn">4</div><div><h3>Book your ${esc(N('slot'))}</h3><p>A friendly visit to the campus for you and ${nm}. Please bring the original documents that day.</p></div></div>
+    </section>
+    <div class="pfhelp">🤝 <b>Need help at any step?</b> We're happy to guide you. Smart Campus <a href="tel:+919677792342">96777 92342</a> · Star Campus <a href="tel:+919498070404">94980 70404</a></div>
+    <label class="decl big" style="margin-top:12px"><input id="ack" type="checkbox"><span>I have read the steps above and accept the <a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>. Admission is given only on the basis of age, documents and seats.</span></label>
+    <button class="btn block" id="go" disabled style="margin-top:12px">I'm ready – continue to the ₹500 fee</button>
+    <button class="btn ghost block" id="office" style="margin-top:8px">I'd rather pay at the campus office</button>
+    <div id="offmsg"></div>
+    <button class="linkbtn" id="later" style="display:block;margin:10px auto 0">I'll do it later</button>
+  </div></div>`);
+  bindOut();
+  $('#ack').onchange = () => ($('#go').disabled = !$('#ack').checked);
+  $('#later').onclick = () => viewParent();
+  $('#office').onclick = () => { $('#offmsg').innerHTML = `<div class="note" style="margin-top:10px">Please pay ₹500 at the ${esc(campusShort(camp))} office (cash, UPI or card) – call <a href="tel:+91${tel.replace(/\D/g, '')}">${tel}</a> for the timings. As soon as the office records it, the application form opens here in the app and you get the receipt on WhatsApp.</div>`; };
+  $('#go').onclick = () => $('#ack').checked && busy($('#go'), async () => {
+    try { await updateDoc(doc(db, 'students', k.id), { 'application.payFirst': true }); } catch (e) { /* the flag only fixes the order; carry on */ }
+    k.application = { ...(k.application || {}), payFirst: true };
+    if (cfOn()) return cfPay(k, 'app').catch((e) => toast(e.message || niceError(e)));
+    viewPay(k, { amount: FEE.app, title: N('appFee'), campus: camp, back: () => viewPayFirst(k),
+      onDone: async (pm) => { await updateDoc(doc(db, 'students', k.id), { 'application.payment': pm, 'application.payFirst': true, appUpdated: serverTimestamp() });
+        k.application = { ...(k.application || {}), payment: pm, payFirst: true }; toast('Thank you! The office will confirm the payment. You can fill the form now.'); viewApplication(k); } });
+  });
+}
 function viewAppIntro(k) {
   const a = k.application || {};
   const camp = a.campus || k.campus, grade = a.grade || k.grade;
@@ -3193,7 +3238,8 @@ function feeInfo(s) {
   const day0 = s.appFee ? isoDay(s.appFee.at) : '';
   // Paper forms: the 5 working days start when the office entered the form in the app (the day the parent could first see
   // the offer), if that is later than the day the ₹300 was paid. The office can also extend it for a child (resUntil).
-  const resStart = [day0, paperEnteredDay(s)].filter(Boolean).sort().pop() || '';
+  const pf = !!(a.payFirst), subDay = s.appSubmitted && s.appSubmittedAt ? isoDay(s.appSubmittedAt.seconds ? new Date(s.appSubmittedAt.seconds * 1000) : s.appSubmittedAt.toDate ? s.appSubmittedAt.toDate() : s.appSubmittedAt) : '';
+  const resStart = pf && !subDay ? '' : [day0, paperEnteredDay(s), pf ? subDay : ''].filter(Boolean).sort().pop() || '';
   const resEnd = resStart ? [addWorkingDays(resStart, 5), s.resUntil || ''].sort().pop() : '';
   const today = isoDay(new Date());
   const waiver = camp === 'SMART' && day0 && day0 <= FEE.waiverSmartTill;
@@ -3205,8 +3251,8 @@ function feeInfo(s) {
   const balance = Math.max(0, enrol - advPaid - paidAfter);
   const offerDay = s.offeredAt ? isoDay(s.offeredAt) : '';
   const due = offerDay ? [FEE.balanceBy, addWorkingDays(offerDay, 3)].sort().pop() : FEE.balanceBy;
-  return { day0, resEnd, today, waiver, canConcession, inReservation: !!day0 && today <= resEnd, advOnTime, advPaid, enrol, balance, due,
-    showAdvance: !!canConcession && !s.advanceFee && !!day0 && today <= resEnd && STATUS.indexOf(s.status || 'Enquiry') < STATUS.indexOf('Admission Offered') };
+  return { day0, resEnd, today, waiver, canConcession, inReservation: !!resEnd && today <= resEnd, advOnTime, advPaid, enrol, balance, due,
+    showAdvance: !!canConcession && !s.advanceFee && !!resEnd && today <= resEnd && STATUS.indexOf(s.status || 'Enquiry') < STATUS.indexOf('Admission Offered') };
 }
 const STEP_KEYS = [
   ['Application submitted', () => 'Application, documents and ₹500 paid'],
