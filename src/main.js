@@ -1627,11 +1627,16 @@ function paneSettings() {
     <div><label>LKG – can be considered from (undertaking letter)</label><div class="row" style="gap:6px"><select id="aly" style="width:auto">${[3, 4].map((y) => `<option ${Math.floor(ageCfg().lkgMinMonths / 12) === y ? 'selected' : ''}>${y}</option>`).join('')}</select><span class="small">years</span><select id="alm" style="width:auto">${Array.from({ length: 12 }, (_, i) => `<option ${ageCfg().lkgMinMonths % 12 === i ? 'selected' : ''}>${i}</option>`).join('')}</select><span class="small">months</span></div></div></div>
     <div class="small" id="agtab" style="margin-top:8px"></div>
     <button class="btn" id="sag" style="margin-top:12px">Save</button></div>
-    <div class="card" data-fold><h2>Online payment (Cashfree)</h2><p class="muted small" style="margin:0">When on, parents pay by UPI, card or net banking on Cashfree's secure page, and the payment is recorded automatically. Needs the Apps Script address above and the Cashfree keys in Script Properties.</p>
+    <div class="card" data-fold><h2>Online payment (Cashfree)</h2><p class="muted small" style="margin:0">When on, parents pay by UPI, card or net banking on Cashfree's secure page, and the payment is recorded automatically. Needs the Apps Script address above and the Cashfree keys (box below).</p>
     <label class="chk" style="margin-top:10px"><input type="checkbox" id="cfon" ${S.app.cashfree ? 'checked' : ''}> Use Cashfree for parent payments</label>
     <label class="chk"><input type="checkbox" id="waon" ${S.app.waAuto !== false ? 'checked' : ''}> Send WhatsApp messages automatically (login link, payment receipt, slot, admission offer)</label>
     <div class="grid2"><div><label for="mp">Minimum part payment (₹)</label><input id="mp" inputmode="numeric" value="${esc(String(S.app.minPart || 20000))}"></div></div>
-    <button class="btn" id="scf" style="margin-top:12px">Save</button></div>
+    <button class="btn" id="scf" style="margin-top:12px">Save</button>
+    ${S.profile.role === 'admin' ? `<div class="note" style="margin-top:16px"><b>Cashfree keys</b> <span class="muted small">– paste from Cashfree → Developers → API Keys. They go straight to the school server (not stored in the app) and are checked at once.</span>
+    <div class="grid2" style="margin-top:8px"><div><label for="ckm">Mode</label><select id="ckm"><option value="production">Live (real payments)</option><option value="sandbox">Test (sandbox)</option></select></div>
+    <div><label for="cki">App ID (x-client-id)</label><input id="cki" autocomplete="off" spellcheck="false" placeholder="leave empty to keep the saved one"></div>
+    <div><label for="cks">Secret Key (x-client-secret)</label><input id="cks" type="password" autocomplete="new-password" spellcheck="false" placeholder="paste the Secret Key"></div></div>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="cksave">Save &amp; check keys</button><button class="btn ghost" id="ckcheck">Check saved keys</button></div><div id="ckout" style="margin-top:8px"></div></div>` : ''}</div>
     <div class="card" data-fold style="display:none"><h2>₹500 payment by UPI (backup)</h2><p class="muted small" style="margin:0">Until Cashfree is approved, parents pay the ${esc(N('appFee'))} by UPI at the end of the form and type the 12-digit reference (UTR). Leave empty to show "pay at the campus office".</p>
     <div class="grid2"><div><label for="us">Smart Campus UPI ID</label><input id="us" value="${esc(S.app.upiSmart || '')}" placeholder="e.g. egsmadhavaram@sbi"></div><div><label for="ut">Star Campus UPI ID</label><input id="ut" value="${esc(S.app.upiStar || '')}" placeholder="e.g. egsvillivakkam@sbi"></div>
     <div><label for="un">Name shown to the parent</label><input id="un" value="${esc(S.app.upiName || 'Elite Global School')}"></div></div>
@@ -1785,6 +1790,24 @@ function paneSettings() {
     if (v.cashfree && !S.app.uploadUrl) return toast('First save the Apps Script address.');
     try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, ...v }); Object.assign(S.app, v); toast('Saved.'); } catch (e) { toast(niceError(e)); }
   });
+  const ckShow = (r) => { $('#ckout').innerHTML = `<div class="note" style="border-color:${r.accepted ? '#008a17' : '#B3261E'}"><b style="color:${r.accepted ? '#008a17' : '#B3261E'}">${r.accepted ? '✓ Keys accepted by Cashfree' : '✗ Cashfree did not accept these keys'}</b><br><span class="small">${esc(r.msg || '')}</span></div>`; };
+  if ($('#cksave')) {
+    $('#cksave').onclick = () => busy($('#cksave'), async () => {
+      const clean = (v) => v.replace(/[\s\u00A0\u200B-\u200D\u2060\uFEFF"']/g, '');
+      const mode = $('#ckm').value, id = clean($('#cki').value), sec = clean($('#cks').value);
+      if (!id && !sec) return toast('Paste the Secret Key (and the App ID if it changed).');
+      if (sec && !(mode === 'production' ? /^cfsk_ma_prod_/ : /^cfsk_ma_test_/).test(sec)) return toast(mode === 'production' ? 'This is not a Live Secret Key – it should start with cfsk_ma_prod_' : 'This is not a Test Secret Key – it should start with cfsk_ma_test_');
+      if (id && mode === 'sandbox' && !/^TEST/i.test(id)) return toast('A Test App ID starts with TEST.');
+      if (id && mode === 'production' && /^TEST/i.test(id)) return toast('This is a Test App ID – choose Mode "Test", or paste the Live App ID.');
+      $('#ckout').innerHTML = 'Saving and asking Cashfree…';
+      try { const r = await callScript({ action: 'cfKeys', mode, appId: id, secret: sec }); $('#cki').value = ''; $('#cks').value = ''; ckShow(r); }
+      catch (e) { $('#ckout').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
+    });
+    $('#ckcheck').onclick = () => busy($('#ckcheck'), async () => {
+      $('#ckout').innerHTML = 'Asking Cashfree…';
+      try { ckShow(await callScript({ action: 'cfKeys', check: true })); } catch (e) { $('#ckout').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
+    });
+  }
   $('#sup').onclick = () => busy($('#sup'), async () => {
     const ok = (u) => !u || /^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(u);
     const v = { upiSmart: $('#us').value.trim(), upiStar: $('#ut').value.trim(), upiName: $('#un').value.trim() || 'Elite Global School' };
