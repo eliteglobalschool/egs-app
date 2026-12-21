@@ -533,3 +533,5 @@ body[data-view=parent] #helpb{display:inline-flex}
 .pfhow{margin-top:12px}.pfhow>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .pfhow>summary::-webkit-details-marker{display:none}.pfhow>summary::after{content:'▾';margin-left:auto;color:#6B7390;transition:transform .2s}.pfhow:not([open])>summary::after{transform:rotate(-90deg)}
 .pfhow .plist{margin:12px 0 0}
+
+.nold{opacity:.85}.noldh{font-size:12px;font-weight:700;color:#6B7390;padding:8px 12px 2px;text-transform:uppercase;letter-spacing:.03em}
