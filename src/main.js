@@ -438,6 +438,11 @@ function topBar(title, sub, switchLabel = '') {
 function bindOut() {
   $('#out').onclick = () => { if (vaOn()) return endViewAs(); sessionStorage.removeItem('egs_mode'); signOut(auth); };
   const rf = $('#rf'); if (rf) rf.onclick = () => location.reload(); // fresh data and the newest version of the app
+  // Parent pages other than Home get a Back button next to Help (goes to Home)
+  if (document.body.dataset.view === 'parent' && !$('#kids') && !$('#backb') && $('#helpb')) {
+    const bb = document.createElement('button'); bb.id = 'backb'; bb.title = 'Back to Home'; bb.innerHTML = '← Back';
+    $('#helpb').before(bb); bb.onclick = () => { window.scrollTo(0, 0); if (S.preview) return viewParent(S.preview); S.ptab = 'home'; viewParent(); };
+  }
   const hb = $('#helpb'); if (hb) hb.onclick = () => { if (document.body.dataset.view === 'parent') return parentTab('help'); S.tab = 'help'; viewAdmin(); window.scrollTo(0, 0); };
   const hm = $('#home'); if (hm) hm.onclick = (e) => { e.preventDefault(); window.scrollTo(0, 0); route(); }; // logo = home
   // keep the step bar of the form just under the fixed header

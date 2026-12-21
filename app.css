@@ -496,3 +496,10 @@ body[data-view=parent] #helpb{display:inline-flex}
   .av.big{display:none}
   .hero-r{padding:10px 12px}.htodo li{font-size:13px;padding:7px 0}
 }
+
+/* One page width for every parent page on computers (Home, forms, Continue, Help, receipts) */
+@media (min-width:900px){
+  body[data-view=parent] .wrap .body,body[data-view=parent] .wrap .top>.in,body[data-view=parent] .wiz>.in,body[data-view=parent] .wnav>.in{max-width:1180px}
+}
+#backb{display:inline-flex;align-items:center;justify-content:center;line-height:1}
+@media (max-width:520px){#backb{padding:0 10px!important}}
