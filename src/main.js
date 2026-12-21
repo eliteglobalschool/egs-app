@@ -2540,6 +2540,18 @@ function viewPayFirst(k) {
       <div class="pfs"><div class="pfn">3</div><div><h3>Fill in the details and upload</h3><p>Take your time – the form saves as you go, and you can finish later.</p></div></div>
       <div class="pfs"><div class="pfn">4</div><div><h3>Book your ${esc(N('slot'))}</h3><p>A friendly visit to the campus for you and ${nm}. Please bring the original documents that day.</p></div></div>
     </section>
+    <details class="card pfhow"><summary><b>How admission works</b> <span class="small muted">– from application to the first day of school</span></summary>
+      <ol class="plist">
+        <li><b>${esc(N('appFee'))}</b> – ₹500; you get your Application No. and receipt.</li>
+        <li><b>Application form</b> – fill in the details and upload the documents, then submit.</li>
+        <li><b>${esc(N('slot'))}</b> – choose a date and time in the app after submitting the form.</li>
+        <li><b>Documents verified</b> – on that day, bring the originals with one photocopy each; the office checks them against your uploads.</li>
+        <li><b>${esc(N('assessment'))}</b> – about 2 hours with your child.</li>
+        <li><b>${esc(N('parentsMeeting'))}</b> – with the Principal and Vice Principal, the same day or the next working day.</li>
+        <li><b>${esc(N('offered'))}</b> – decided on age, documents and seats; the admission number is sent on WhatsApp.</li>
+        <li><b>Balance fees</b> – by 5 March 2027, or within 3 working days of the offer.</li>
+        <li><b>${esc(N('confirmed'))}</b> – books and kits by 5 April 2027; school reopens on 7 April 2027.</li>
+      </ol></details>
     <div class="pfhelp">🤝 <b>Need help at any step?</b> We're happy to guide you. Smart Campus <a href="tel:+919677792342">96777 92342</a> · Star Campus <a href="tel:+919498070404">94980 70404</a></div>
     <button class="btn block" id="go" style="margin-top:14px">I'm ready – continue to the ₹500 fee</button>
     <button class="btn ghost block" id="office" style="margin-top:8px">I'd rather pay at the campus office</button>

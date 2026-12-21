@@ -529,3 +529,7 @@ body[data-view=parent] #helpb{display:inline-flex}
 .pffee b{font-size:21px;color:#24336A}.pffee span{font-size:13px;color:#6B5A2E}
 .pfhelp{background:#EEF7EF;border:1px solid #CDE6D0;border-radius:14px;padding:12px 14px;margin-top:12px;font-size:14px;color:#1F4D27}.pfhelp a{color:#0B7A1F;font-weight:700}
 @media (max-width:640px){.pfdocs{columns:1}}
+
+.pfhow{margin-top:12px}.pfhow>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pfhow>summary::-webkit-details-marker{display:none}.pfhow>summary::after{content:'▾';margin-left:auto;color:#6B7390;transition:transform .2s}.pfhow:not([open])>summary::after{transform:rotate(-90deg)}
+.pfhow .plist{margin:12px 0 0}
