@@ -464,6 +464,28 @@ function statusPill(s) {
 }
 
 // ---------- parent ----------
+// Parent Home: welcome band with what needs attention (all screen sizes; wider on computers)
+function famHero(p, kids) {
+  const first = (x) => esc(String(x || '').split(' ')[0]);
+  const hr = new Date().getHours(), hi = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+  const todo = [];
+  kids.forEach((k) => {
+    const st = k.status || 'Enquiry', go = `data-goto="${k.id}"`;
+    if (isContKid(k) && !k.cont2728 && contOpen()) todo.push(`<li><span class="dot o"></span><span>Confirm <b>${first(k.name)}</b>'s place for 2027–28 by <b>${esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, ''))}</b></span><button class="linkbtn" data-cont="${k.id}">Confirm</button></li>`);
+    if (k.existing) return;
+    let f = {}; try { f = feeInfo(k); } catch (e) { /* ignore */ }
+    if (st === 'Enquiry') todo.push(`<li><span class="dot o"></span><span>Finish <b>${first(k.name)}</b>'s application form</span><button class="linkbtn" ${go}>Open</button></li>`);
+    if (f.showAdvance && !(k.parentPay || {}).advance && !k.advanceFee) todo.push(`<li><span class="dot r"></span><span>Pay the ₹10,000 for <b>${first(k.name)}</b> by <b>${esc(niceDay(f.resEnd).replace(/^\w+, 0?/, ''))}</b> to save ₹5,000</span><button class="linkbtn" ${go}>View</button></li>`);
+    if (st === 'Application submitted') todo.push(`<li><span class="dot o"></span><span>Choose an Interaction Slot for <b>${first(k.name)}</b></span><button class="linkbtn" ${go}>Choose</button></li>`);
+    if (st === 'Admission Offered' && f.balance > 0) todo.push(`<li><span class="dot r"></span><span>Pay the balance fees for <b>${first(k.name)}</b></span><button class="linkbtn" ${go}>View</button></li>`);
+  });
+  const camp = (kids.find((k) => k.campus) || {}).campus, tel = camp === 'STAR' ? '919498070404' : '919677792342';
+  return `<section class="hero"><div class="hero-l"><div class="hero-k">${hi}</div><h2>${esc(p.name || 'Parent')}</h2>
+      <div class="hero-kids">${kids.map((k) => `<button class="kchip" data-goto="${k.id}"><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span>${first(k.name)} <small>${esc(k.grade || '')}</small></button>`).join('')}</div>
+      <div class="hero-q"><button class="btn small gold" id="hq_help">Help &amp; FAQs</button><a class="btn small ghost" href="tel:+${tel}">Call the campus</a><a class="btn small ghost" href="https://wa.me/${tel}" target="_blank" rel="noopener">WhatsApp</a></div></div>
+    <div class="hero-r"><div class="hero-t">${todo.length ? `Needs your attention <b>${todo.length}</b>` : 'All up to date'}</div>${todo.length ? `<ul class="htodo">${todo.join('')}</ul>` : '<p class="muted small" style="margin:6px 0 0">Nothing is pending right now. We will let you know here and on WhatsApp when something needs you.</p>'}</div></section>`;
+}
+const initials = (n) => String(n || '').trim().split(/\s+/).filter((w) => w.length > 1).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 async function viewParent(pv) {
   if (!pv && S.preview) pv = S.preview; // buttons inside the preview (Back from a page) stay in the preview
   const p = pv ? { name: pv.parentName || 'Parent', familyId: 'preview' } : S.profile;
@@ -475,15 +497,17 @@ async function viewParent(pv) {
   try {
     const kids = pv ? pv.kids : (await getDocs(query(collection(db, 'students'), where('familyId', '==', p.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() }));
     if (!kids.length) { $('#kids').innerHTML = '<div class="card">No children are linked yet. Please contact the school office.</div>'; return; }
-    $('#kids').innerHTML = kids.map((k) => `<div class="card">
-      <div class="row"><div class="grow"><div style="font-size:18px;font-weight:700">${esc(k.name)}</div>
+    $('#kids').innerHTML = famHero(p, kids) + kids.map((k) => `<div class="card kidcard" id="kid-${k.id}">
+      <div class="row kidhead"><span class="av big ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span><div class="grow"><div style="font-size:18px;font-weight:700">${esc(k.name)}</div>
       <div class="muted small">${esc(k.grade)} · ${esc(CAMPUSES[k.campus] || '')}${k.admissionNo ? ` · Adm. No. <b>${esc(k.admissionNo)}</b>` : ''}</div></div>${statusPill(k)}</div>
       <div class="kidgrid"><div class="kidmain">
       ${k.existing || ['Withdrawn', 'Admission could not be offered', 'Enquiry', 'Enrolment Confirmed'].includes(k.status) ? '' : '<div class="kicker nextk">Your next step</div>'}
       ${k.reuploadNote && ['Application submitted', 'Slot booked'].includes(k.status) ? `<div class="note" style="margin-top:12px"><b>Please upload again:</b> ${esc(k.reuploadNote)} <button class="btn ghost small" data-app="${k.id}" data-form="1">Open form</button></div>` : ''}
       ${contCardHtml(k)}${k.existing ? '' : parentNext(k)}${paidListHtml(k)}</div>
       ${['Withdrawn', 'Admission could not be offered'].includes(k.status) ? '' : `<aside class="kidside">${k.existing ? yearBoxHtml(k) : stepsHtml(k)}</aside>`}</div></div>`).join('') +
-      `<div class="note">Coming soon in this app: attendance, homework, timetable and circulars.</div>`;
+      `<div class="soon"><b>Coming soon in this app</b><span>🗓️ Attendance</span><span>📚 Homework</span><span>⏰ Timetable</span><span>📢 Circulars</span></div>`;
+    $$('[data-goto]').forEach((b) => (b.onclick = () => { const el = $('#kid-' + b.dataset.goto); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400); } }));
+    if ($('#hq_help')) $('#hq_help').onclick = () => (pv ? toast('Preview only.') : parentTab('help'));
     $$('[data-app]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.app); return k.appSubmitted && !k.appUnlocked && !k.reuploadNote && b.dataset.form !== '1' ? viewAppPreview(k, k.application || {}) : k.appSubmitted ? viewApplication(k) : viewAppIntro(k); }));
     $$('[data-adv]').forEach((b) => (b.onclick = () => payAdvance(kids.find((x) => x.id === b.dataset.adv))));
     $$('[data-cont]').forEach((b) => (b.onclick = () => (pv ? toast('Preview only.') : viewContinue(kids.find((x) => x.id === b.dataset.cont)))));
