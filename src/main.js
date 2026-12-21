@@ -485,9 +485,9 @@ function famHero(p, kids) {
     if (st === 'Admission Offered' && f.balance > 0) todo.push(`<li><span class="dot r"></span><span>Pay the balance fees for <b>${first(k.name)}</b></span><button class="linkbtn" ${go}>View</button></li>`);
   });
   const camp = (kids.find((k) => k.campus) || {}).campus, tel = camp === 'STAR' ? '919498070404' : '919677792342';
-  return `<section class="hero"><div class="hero-l"><div class="hero-k">${hi}</div><h2>${esc(p.name || 'Parent')}</h2>
+  return `<section class="fhero"><div class="hero-l"><div class="hero-k">${hi}</div><h2>${esc(p.name || 'Parent')}</h2>
       <div class="hero-kids">${kids.map((k) => `<button class="kchip" data-goto="${k.id}"><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span>${first(k.name)} <small>${esc(k.grade || '')}</small></button>`).join('')}</div>
-      <div class="hero-q"><button class="btn small gold" id="hq_help">Help &amp; FAQs</button><a class="btn small ghost" href="tel:+${tel}">Call the campus</a><a class="btn small ghost" href="https://wa.me/${tel}" target="_blank" rel="noopener">WhatsApp</a></div></div>
+      <div class="hero-q"><button class="btn small gold" id="hq_pay">Payments &amp; receipts</button><button class="btn small ghost" id="hq_fam">My family</button><button class="btn small ghost" id="hq_help">Help &amp; FAQs</button><a class="btn small ghost" href="tel:+${tel}">Call the campus</a><a class="btn small ghost" href="https://wa.me/${tel}" target="_blank" rel="noopener">WhatsApp</a></div></div>
     <div class="hero-r"><div class="hero-t">${todo.length ? `Needs your attention <b>${todo.length}</b>` : 'All up to date'}</div>${todo.length ? `<ul class="htodo">${todo.join('')}</ul>` : '<p class="muted small" style="margin:6px 0 0">Nothing is pending right now. We will let you know here and on WhatsApp when something needs you.</p>'}</div></section>`;
 }
 const initials = (n) => String(n || '').trim().split(/\s+/).filter((w) => w.length > 1).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
@@ -512,6 +512,8 @@ async function viewParent(pv) {
       ${['Withdrawn', 'Admission could not be offered'].includes(k.status) ? '' : `<aside class="kidside">${k.existing ? yearBoxHtml(k) : stepsHtml(k)}</aside>`}</div></div>`).join('') +
       `<div class="soon"><b>Coming soon in this app</b><span>🗓️ Attendance</span><span>📚 Homework</span><span>⏰ Timetable</span><span>📢 Circulars</span></div>`;
     $$('[data-goto]').forEach((b) => (b.onclick = () => { const el = $('#kid-' + b.dataset.goto); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400); } }));
+    if ($('#hq_pay')) $('#hq_pay').onclick = () => (pv ? toast('Preview only.') : parentTab('pay'));
+    if ($('#hq_fam')) $('#hq_fam').onclick = () => (pv ? toast('Preview only.') : parentTab('fam'));
     if ($('#hq_help')) $('#hq_help').onclick = () => (pv ? toast('Preview only.') : parentTab('help'));
     $$('[data-app]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.app); return k.appSubmitted && !k.appUnlocked && !k.reuploadNote && b.dataset.form !== '1' ? viewAppPreview(k, k.application || {}) : k.appSubmitted ? viewApplication(k) : viewAppIntro(k); }));
     $$('[data-adv]').forEach((b) => (b.onclick = () => payAdvance(kids.find((x) => x.id === b.dataset.adv))));
@@ -706,7 +708,7 @@ function bottomNav() {
     $('#bmenu', nav).onclick = () => openMenuSheet();
   } else if (view === 'parent' && S.profile?.role === 'parent' || view === 'parent') {
     if (S.preview) return;
-    const P = [['home', 'Home', '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>'], ['pay', 'Payments', '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>'], ['slot', 'Slot', '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'], ['help', 'Help', '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>']];
+    const P = [['home', 'Home', '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>'], ['pay', 'Payments', '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>'], ['slot', 'Slot', '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'], ['fam', 'Family', '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'], ['help', 'Help', '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>']];
     nav.innerHTML = P.map(([k, l, d]) => `<button data-pb="${k}" class="${(S.ptab || 'home') === k ? 'on' : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg><span>${l}</span></button>`).join('');
     document.body.appendChild(nav);
     $$('[data-pb]', nav).forEach((b) => (b.onclick = () => parentTab(b.dataset.pb)));
@@ -734,7 +736,9 @@ function parentTab(k) {
   S.ptab = k; window.scrollTo(0, 0);
   if (k === 'home') return viewParent();
   if (k === 'help') return viewParentHelp();
-  if (k === 'pay' || k === 'slot') return viewParent().then(() => {
+  if (k === 'pay') return viewParentPay();
+  if (k === 'fam') return viewFamily();
+  if (k === 'slot') return viewParent().then(() => {
     const el = k === 'pay' ? $('.paid, .paylist, [data-sec=pay]') || [...$$('#kids b, #kids h3')].find((x) => /Payments & receipts/.test(x.textContent)) : $('[data-slot], [data-slotx]') || [...$$('#kids .box b')].find((x) => /Interaction Slot/.test(x.textContent));
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); else toast(k === 'pay' ? 'No payments yet.' : 'The Interaction Slot opens after the application and the ₹500 are done.');
     bottomNav();
@@ -857,6 +861,75 @@ function paneHelp() {
   const r = myRole(), groups = STAFF_FAQ().filter(([, roles]) => r === 'admin' || roles.includes(r)).map(([g, , qs]) => [g, qs]);
   pane.innerHTML = `<div class="card"><h2 style="margin:0">Help &amp; FAQs</h2><p class="muted small" style="margin:4px 0 6px">How to do the common jobs in this app. Parents see their own FAQ in the Help tab.</p>${faqHtml(groups)}</div>`;
   bindFaq();
+}
+
+// ---------- Parent: Payments & receipts (all children) and My family ----------
+async function parentKids() {
+  const p = S.profile; if (!p || !p.familyId) return [];
+  return (await getDocs(query(collection(db, 'students'), where('familyId', '==', p.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+async function viewParentPay() {
+  document.body.dataset.view = 'parent'; S.ptab = 'pay';
+  render(`<div class="wrap">${topBar('Payments & receipts', 'Elite Global School')}<div class="body" id="ppay"><div class="card muted">Loading…</div></div></div>`);
+  bindOut(); bottomNav();
+  try {
+    const kids = await parentKids(); let rcs = [];
+    try { rcs = (await getDocs(query(collection(db, 'receipts'), where('familyId', '==', S.profile.familyId)))).docs.map((d) => d.data()); } catch (e) { /* receipts are optional */ }
+    const all = kids.flatMap((k) => paymentsOf(k).map((x, i) => ({ k, x, i }))).sort((a, b) => String(b.x.rec.at || '').localeCompare(String(a.x.rec.at || '')));
+    const total = all.reduce((t, r) => t + (Number(r.x.rec.amount) || 0), 0);
+    const due = [];
+    kids.forEach((k) => {
+      const c = k.cont2728 || {};
+      if (c.choice === 'continue') { const p = contPlan(k) || {}; const f = c.fee || {}; due.push([k, `2027–28 Term 1 (includes the learning kit)`, f.t1 || p.t1, '5 Feb 2027'], [k, '2027–28 Term 2', f.t2 || p.t2, niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')]); }
+      else if (isContKid(k) && !c.choice && contOpen()) due.push([k, 'Please confirm 2027–28 first', null, niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, '')]);
+      if (!k.existing) { let f = {}; try { f = feeInfo(k); } catch (e) { /* ignore */ }
+        if (f.showAdvance && !k.advanceFee) due.push([k, `${N('advanceFee')} (saves ₹5,000)`, 10000, niceDay(f.resEnd).replace(/^\w+, 0?/, '')]);
+        if (k.status === 'Admission Offered' && f.balance > 0) due.push([k, 'Balance fees', f.balance, 'as shown on the card']); }
+    });
+    $('#ppay').innerHTML = `
+      <div class="card"><div class="row" style="align-items:center"><div class="grow"><h2 style="margin:0">Coming up</h2><div class="small muted">What is due next, for each child</div></div></div>
+        ${due.length ? `<div class="scroll"><table class="ptab"><tr><th>Child</th><th>For</th><th style="text-align:right">Amount</th><th>Due by</th></tr>${due.map(([k, w, a, d]) => `<tr><td><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span> ${esc(k.name.split(' ')[0])}</td><td>${esc(w)}</td><td style="text-align:right">${a ? '<b>' + rupees(a) + '</b>' : '–'}</td><td>${esc(d)}</td></tr>`).join('')}</table></div>
+          <p class="small muted" style="margin:10px 0 0">2026–27 fees still pending? Please complete them by 5 Feb 2027 at the latest. Pay in the app on each child's card, or at the campus office.</p>` : '<p class="muted" style="margin:8px 0 0">Nothing is due right now.</p>'}</div>
+      <div class="card"><div class="row" style="align-items:center"><div class="grow"><h2 style="margin:0">Paid</h2><div class="small muted">${all.length ? `${all.length} payment${all.length > 1 ? 's' : ''} · total <b>${rupees(total)}</b>` : 'No payments yet'}</div></div>${all.length > 1 ? '<button class="btn ghost small" id="rcall">All receipts</button>' : ''}</div>
+        ${all.length ? `<div class="scroll"><table class="ptab"><tr><th>Date</th><th>Child</th><th>Fee</th><th style="text-align:right">Amount</th><th>Receipt No.</th><th></th></tr>${all.map((r, n) => `<tr><td>${esc(fmtDate(r.x.rec.at))}</td><td>${esc(r.k.name.split(' ')[0])}</td><td>${esc(KIND_NAME(r.x.kind))}</td><td style="text-align:right"><b>${rupees(r.x.rec.amount)}</b></td><td class="small">${esc(r.x.rec.rno || '')}</td><td><button class="btn ghost small" data-prc="${n}">Receipt</button></td></tr>`).join('')}</table></div>` : ''}
+        <p class="small muted" style="margin:10px 0 0">Fee questions: <a href="mailto:accounts@eliteglobalschools.com">accounts@eliteglobalschools.com</a>. Only the school's receipt (here or from the office) is proof of payment.</p></div>`;
+    $$('[data-prc]').forEach((b) => (b.onclick = () => { const r = all[Number(b.dataset.prc)]; openReceipts([receiptFor(r.k, r.x, rcs)]); }));
+    if ($('#rcall')) $('#rcall').onclick = () => openReceipts(all.map((r) => receiptFor(r.k, r.x, rcs)));
+  } catch (e) { $('#ppay').innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; }
+}
+async function viewFamily() {
+  document.body.dataset.view = 'parent'; S.ptab = 'fam';
+  render(`<div class="wrap">${topBar('My family', 'Elite Global School')}<div class="body" id="pfam"><div class="card muted">Loading…</div></div></div>`);
+  bindOut(); bottomNav();
+  try {
+    const fid = S.profile.familyId, kids = await parentKids();
+    const f = await getDoc(doc(db, 'families', fid)).then((d) => (d.exists() ? d.data() : {})).catch(() => ({}));
+    const a = (kids.find((k) => k.application) || {}).application || {};
+    const rel = f.otherRelation || '';
+    $('#pfam').innerHTML = `
+      <div class="card"><h2 style="margin:0 0 4px">Login</h2><p class="small muted" style="margin:0 0 10px">Your mobile number is your login. To change it, please call the campus office.</p>
+        <div class="grid2"><div><label>Name</label><input value="${esc(f.parentName || S.profile.name || '')}" disabled></div><div><label>Mobile (login)</label><input value="${esc(S.profile.mobile || fid)}" disabled></div></div></div>
+      <div class="card"><h2 style="margin:0 0 10px">Contact details</h2>
+        <div class="grid2"><div><label for="fm_mail">Email</label><input id="fm_mail" type="email" value="${esc(f.email || a.email || '')}" placeholder="name@example.com"></div>
+        <div><label for="fm_area">Area</label><input id="fm_area" value="${esc(f.area || '')}" placeholder="e.g. Madhavaram"></div></div>
+        <label for="fm_addr">Home address</label><textarea id="fm_addr" rows="3" placeholder="Door no., street, area, city, PIN code">${esc(f.address || a.address || '')}</textarea>
+        <h3 style="margin:16px 0 6px">The other parent / guardian</h3>
+        <div class="grid2"><div><label for="fm_oname">Name</label><input id="fm_oname" value="${esc(f.otherName || '')}"></div>
+        <div><label for="fm_omob">Mobile</label><input id="fm_omob" inputmode="numeric" maxlength="10" value="${esc(f.otherMobile || '')}" placeholder="10-digit mobile"></div></div>
+        <label>Relation</label>${seg('fm_orel', ['Father', 'Mother', 'Guardian'], rel)}
+        <p class="small muted" style="margin:8px 0 0">The school uses this number to reach the other parent. If they also need an app login, ask the campus office.</p>
+        <button class="btn block" id="fm_save" style="margin-top:14px">Save changes</button><div id="fm_msg" class="small" style="margin-top:8px"></div>
+        ${f.parentUpdated ? `<div class="small muted" style="margin-top:6px">Last updated by you on ${esc(fmtDate(f.parentUpdated))}.</div>` : ''}</div>
+      <div class="card"><h2 style="margin:0 0 8px">Children</h2>${kids.map((k) => `<div class="prow"><span><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span> <b>${esc(k.name)}</b> · ${esc(k.grade || '')} · ${esc(CAMPUSES[k.campus] || '')}${k.admissionNo ? ` · Adm. No. ${esc(k.admissionNo)}` : ''}</span></div>`).join('') || '<p class="muted">No children linked yet.</p>'}
+        <p class="small muted" style="margin:10px 0 0">A name or date of birth is wrong? Please tell the campus office – these are changed only by the school, from the documents.</p></div>`;
+    $('#fm_save').onclick = () => busy($('#fm_save'), async () => {
+      const om = $('#fm_omob').value.replace(/\D/g, ''), mail = $('#fm_mail').value.trim();
+      if (om && !/^[6-9]\d{9}$/.test(om)) return ($('#fm_msg').innerHTML = '<span class="err">Please enter a 10-digit mobile number for the other parent.</span>');
+      if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return ($('#fm_msg').innerHTML = '<span class="err">Please check the email address.</span>');
+      await updateDoc(doc(db, 'families', fid), { email: mail, area: $('#fm_area').value.trim(), address: $('#fm_addr').value.trim(), otherName: $('#fm_oname').value.trim(), otherMobile: om, otherRelation: radio('fm_orel') || '', parentUpdated: serverTimestamp() });
+      $('#fm_msg').innerHTML = '<span style="color:#0B7A1F">✓ Saved. Thank you – the school office can see the new details.</span>'; toast('Saved.');
+    });
+  } catch (e) { $('#pfam').innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; }
 }
 
 function viewParentHelp() {
@@ -1062,6 +1135,7 @@ async function studentDetail(s) {
     ${S.profile.role === 'admin' && !s.admissionNo && sibs.length ? '<button class="btn ghost small" id="mrg">Merge this duplicate into…</button>' : ''}
   </div></div>
   <div class="card" data-fold><h2>Family <span class="fsum">${esc(fam.parentName || s.parentName || '')} · ${esc(fam.parentMobile || s.parentMobile || '')}${sibs.length ? ` · ${sibs.length} sibling${sibs.length > 1 ? 's' : ''}` : ''}</span></h2><p style="margin:0"><b>${esc(fam.parentName || s.parentName || '')}</b> · ${esc(fam.parentMobile || s.parentMobile || '')}${fam.area ? ` · ${esc(fam.area)}` : ''}</p>
+  ${fam.email || fam.address || fam.otherMobile ? `<p class="small" style="margin:6px 0 0">${fam.email ? `✉️ ${esc(fam.email)}` : ''}${fam.address ? `<br>🏠 ${esc(fam.address)}` : ''}${fam.otherMobile ? `<br>👤 ${esc(fam.otherRelation || 'Other parent')}: ${esc(fam.otherName || '')} · ${esc(fam.otherMobile)}` : ''}${fam.parentUpdated ? `<br><span class="muted">Updated by the parent on ${esc(fmtDate(fam.parentUpdated))}</span>` : ''}</p>` : ''}
   ${sibs.length ? `<p class="muted small">Brothers and sisters: ${sibs.map((x) => `${esc(x.name)} (${esc(x.grade)}, ${x.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')}</p>` : ''}
   <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button>${S.profile.role === 'admin' ? ' <button class="btn ghost small" id="pvs">See what the parent sees</button>' : ''}</div><div id="invout"></div></div>
   ${officeSteps(s)}

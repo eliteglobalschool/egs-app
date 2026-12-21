@@ -106,6 +106,9 @@ service cloud.firestore {
     match /families/{fid} {
       allow read: if isStaff() || myFamily() == fid;
       allow write: if isOfficeAny();
+      // a parent may update only their own contact details (My family page)
+      allow update: if signedIn() && myFamily() == fid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email', 'area', 'address', 'otherName', 'otherMobile', 'otherRelation', 'parentUpdated']);
       // the call desk gives parent logins: makes / updates the family (one per mobile)
       allow create, update: if hasRole('calldesk') && request.resource.data.parentMobile == fid;
       // the Apps Script server login turns a new online enquiry into a family (one per mobile)
