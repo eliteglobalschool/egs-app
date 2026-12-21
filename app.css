@@ -506,3 +506,12 @@ body[data-view=parent] #helpb{display:inline-flex}
 
 .ptab{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}.ptab th{text-align:left;font-size:12px;color:#6B7390;font-weight:700;padding:6px 8px;border-bottom:1px solid #E6E9F2}.ptab td{padding:9px 8px;border-bottom:1px solid #F0F2F7;vertical-align:middle}
 .ptab .av,.prow .av{width:24px;height:24px;font-size:10px;vertical-align:middle}
+
+/* bell: same kind of notifications fold into one group */
+.ngrp{border:1px solid #E6E9F2;border-radius:12px;margin-bottom:8px;background:#fff}
+.ngrp>summary{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;list-style:none;font-size:14.5px}
+.ngrp>summary::-webkit-details-marker{display:none}
+.ngrp>summary::after{content:'▾';margin-left:auto;color:#6B7390;transition:transform .2s}.ngrp:not([open])>summary::after{transform:rotate(-90deg)}
+.ngrp .ncount{background:#EEF1F8;color:#24336A;border-radius:999px;font-size:12px;font-weight:700;padding:1px 8px}
+.ngrp .nnew{background:#C0392B;color:#fff;border-radius:999px;font-size:11.5px;font-weight:700;padding:1px 8px}
+.ngrp .nitem{border-radius:0;border-top:1px solid #F0F2F7;margin:0}

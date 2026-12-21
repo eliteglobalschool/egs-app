@@ -630,7 +630,34 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
   trayGet().length && (() => { const t = trayGet(); t.forEach((y) => { if (y.title === x.title && y.body === x.body) y.read = true; }); traySet(t); })();
   if (auth.currentUser) { openLink(d.url, x); setTimeout(paintBell, 300); }
 });
-const allNotes = () => [...NOTES.list, ...trayGet()].sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+// Continue 2027–28 answers from parents show in the bell for the office and Management (read state kept on this device)
+const CONTN = { list: [], at: 0 };
+const contReadGet = () => { try { return JSON.parse(localStorage.getItem('egs_contn_read') || '[]'); } catch (e) { return []; } };
+const contReadAdd = (ids) => { const r = new Set(contReadGet()); ids.forEach((i) => r.add(i)); try { localStorage.setItem('egs_contn_read', JSON.stringify([...r].slice(-800))); } catch (e) { /* storage blocked */ } };
+async function loadContNotes(force) {
+  if (!isStaffRole() || !['admin', 'office'].includes(myRole())) return (CONTN.list = []);
+  if (!force && Date.now() - CONTN.at < 60000) return CONTN.list;
+  try {
+    const since = new Date(Date.now() - 21 * 864e5).toISOString(), mc = myCampus(), rd = new Set(contReadGet());
+    const q = await getDocs(query(collection(db, 'students'), where('cont2728.at', '>=', since), limit(300)));
+    CONTN.list = q.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => mc === 'BOTH' || x.campus === mc).map((x) => {
+      const c = x.cont2728 || {}, yes = c.choice === 'continue', id = `cont_${x.id}_${c.at}`;
+      return { id, cont: true, sid: x.id, tag: 'cont', link: '?tab=cont', at: c.at, read: rd.has(id),
+        title: yes ? 'Continue form – Continuing in 2027–28' : 'Continue form – Not continuing',
+        body: `${x.name} · ${x.grade} → ${c.nextClass || ''} · ${CAMPUSES[x.campus] || ''}${yes ? ` · ${c.plan || ''}${c.bus && c.bus.use && c.bus.use !== 'No bus' ? ' · bus' : ''}` : c.reason ? ` · ${c.reason}` : ''}` };
+    });
+    CONTN.at = Date.now();
+  } catch (e) { /* index or rules not ready */ }
+  return CONTN.list;
+}
+// one list: server notes first, then this phone's tray copies and Continue answers – the same message is shown once
+const noteKey = (x) => `${x.title}|${x.body}|${String(x.at || '').slice(0, 10)}`;
+const allNotes = () => {
+  const seen = new Map();
+  [...NOTES.list, ...trayGet(), ...CONTN.list].forEach((x) => { const k = noteKey(x), y = seen.get(k);
+    if (!y) seen.set(k, { ...x, same: [x] }); else { y.same.push(x); if (!x.read) y.read = false; } });
+  return [...seen.values()].sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+};
 function paintBell() {
   const n = allNotes().filter((x) => !x.read).length, b = $('#belln');
   if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); }
@@ -639,29 +666,39 @@ function paintBell() {
 function bindBell() {
   const bell = $('#bell'); if (!bell) return;
   if (S.preview || S.viewAs) { bell.style.display = 'none'; return; }
-  paintBell(); pullTray().then(() => loadNotes()).then(paintBell);
+  paintBell(); pullTray().then(() => Promise.all([loadNotes(), loadContNotes()])).then(paintBell);
   bell.onclick = () => openNotes();
 }
-setInterval(() => { if (document.visibilityState === 'visible' && auth.currentUser) loadNotes(true).then(paintBell); }, 120000);
+setInterval(() => { if (document.visibilityState === 'visible' && auth.currentUser) Promise.all([loadNotes(true), loadContNotes(true)]).then(paintBell); }, 120000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && auth.currentUser) pullTray().then(() => loadNotes(true)).then(paintBell); });
-const noteIcon = (t) => (/conc/.test(t) ? '🏷️' : /slot/.test(t) ? '📅' : /pay|paid|receipt/.test(t) ? '💳' : /offer/.test(t) ? '🎉' : /enq|lead/.test(t) ? '📝' : '🔔');
+const noteIcon = (t) => (/^cont|continu/i.test(t) ? '🎓' : /conc/.test(t) ? '🏷️' : /slot/.test(t) ? '📅' : /pay|paid|receipt/.test(t) ? '💳' : /offer/.test(t) ? '🎉' : /enq|lead/.test(t) ? '📝' : '🔔');
+// mark one shown note (and every copy of it) as read
+async function readNote(x) {
+  const all = x.same || [x], b = writeBatch(db); let srv = 0;
+  const loc = all.filter((y) => y.local).map((y) => y.id); if (loc.length) { const t = trayGet(); t.forEach((y) => { if (loc.includes(y.id)) y.read = true; }); traySet(t); }
+  const cn = all.filter((y) => y.cont).map((y) => y.id); if (cn.length) { contReadAdd(cn); CONTN.list.forEach((y) => { if (cn.includes(y.id)) y.read = true; }); }
+  all.filter((y) => !y.local && !y.cont && !y.read).forEach((y) => { b.update(doc(db, 'notes', y.id), { read: true }); y.read = true; srv++; });
+  x.read = true; if (srv) try { await b.commit(); } catch (e) { /* ignore */ }
+}
 async function openNotes() {
-  await pullTray(); await loadNotes(true);
+  await pullTray(); await Promise.all([loadNotes(true), loadContNotes(true)]);
   const m = document.createElement('div'); m.className = 'modal notesm';
   const markLocal = (ids) => { const t = trayGet(); t.forEach((x) => { if (!ids || ids.includes(x.id)) x.read = true; }); traySet(t); };
   const draw = () => {
     const l = allNotes(), unread = l.filter((x) => !x.read).length;
+    const gname = (x) => (x.cont ? 'Continue form 2027–28 – parents\' answers' : x.title);
+    const groups = []; l.forEach((x) => { const g = groups.find((y) => y.t === gname(x)); if (g) g.items.push(x); else groups.push({ t: gname(x), items: [x] }); });
+    const item = (x) => `<button class="nitem ${x.read ? '' : 'new'}" data-n="${esc(x.id)}"><span class="ni">${noteIcon(x.tag || x.title)}</span><span class="nt"><b>${esc(x.title)}</b><span>${esc(x.body)}</span><em>${esc(fmtDate(x.at))}${x.link && x.link.includes('?') ? ' · tap to open' : ''}</em></span></button>`;
     m.innerHTML = `<div class="mbox notesbox"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px"><h2 style="margin:0">Notifications</h2><button class="btn ghost small" id="nx">Close</button></div>
       ${unread ? `<button class="linkbtn small" id="nall" style="margin-bottom:6px">Mark all as read (${unread})</button>` : ''}
-      <div class="nlist">${l.length ? l.map((x) => `<button class="nitem ${x.read ? '' : 'new'}" data-n="${esc(x.id)}"><span class="ni">${noteIcon(x.tag || x.title)}</span><span class="nt"><b>${esc(x.title)}</b><span>${esc(x.body)}</span><em>${esc(fmtDate(x.at))}${x.link && x.link.includes('?') ? ' · tap to open' : ''}</em></span></button>`).join('') : '<p class="muted">No notifications yet. Payments, slots, approvals and new enquiries will appear here.</p>'}</div></div>`;
+      <div class="nlist">${l.length ? groups.map((g) => { const u = g.items.filter((x) => !x.read).length;
+        return g.items.length === 1 ? item(g.items[0]) : `<details class="ngrp" ${u ? 'open' : ''}><summary><span class="ni">${noteIcon(g.items[0].tag || g.t)}</span><b>${esc(g.t)}</b><span class="ncount">${g.items.length}</span>${u ? `<span class="nnew">${u} new</span>` : ''}</summary>${g.items.map(item).join('')}</details>`; }).join('') : '<p class="muted" style="text-align:center;margin:24px 0">No notifications yet.</p>'}</div></div>`;
     $('#nx', m).onclick = () => m.remove();
     m.onclick = (e) => { if (e.target === m) m.remove(); };
-    if ($('#nall', m)) $('#nall', m).onclick = async () => { const b = writeBatch(db); l.filter((x) => !x.read && !x.local).slice(0, 400).forEach((x) => { b.update(doc(db, 'notes', x.id), { read: true }); x.read = true; }); markLocal(); closeTray(); try { await b.commit(); } catch (e) { /* ignore */ } paintBell(); draw(); };
+    if ($('#nall', m)) $('#nall', m).onclick = async () => { for (const x of l.filter((y) => !y.read)) await readNote(x); closeTray(); paintBell(); draw(); };
     $$('[data-n]', m).forEach((b) => (b.onclick = async () => {
       const x = l.find((y) => y.id === b.dataset.n);
-      closeTray(x);
-      if (!x.read && x.local) { markLocal([x.id]); paintBell(); }
-      else if (!x.read) { x.read = true; paintBell(); try { await fsUpdateDoc(doc(db, 'notes', x.id), { read: true }); } catch (e) { /* ignore */ } }
+      closeTray(x); if (!x.read) { await readNote(x); paintBell(); }
       m.remove(); openLink(x.link, x);
     }));
   };
@@ -671,6 +708,7 @@ async function openNotes() {
 // what a notification is about, from its tag or title, when its link does not say which page
 function noteTopic(x) {
   const t = ((x && (x.tag || '')) + ' ' + (x && x.title || '')).toLowerCase();
+  if (/continue form|^cont\b/.test(t)) return 'cont';
   if (/conc/.test(t)) return 'conc';
   if (/slot|interaction/.test(t)) return 'slots';
   if (/pay|paid|receipt|fee|₹/.test(t)) return 'pay';
