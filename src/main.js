@@ -2600,8 +2600,8 @@ function viewAppIntro(k) {
   const camp = a.campus || k.campus, grade = a.grade || k.grade;
   const started = !!k.application, online = payOn(camp);
   const steps = [
-    `<b>Application</b> – fill this form, upload the documents and pay the ${N('appFee')} of ₹500${online ? ' online' : ' at the campus office'}. That day is Day 0.`,
-    `<b>${N('slot')}</b> – choose a date and time in the app, right after paying the ₹500.`,
+    k.appFee ? `<b>${N('appFee')}</b> – ₹500 received ✓${k.appSlNo ? ` (Application No. ${esc(k.appSlNo)})` : ''}. Now fill this form and upload the documents.` : `<b>Application</b> – fill this form, upload the documents and pay the ${N('appFee')} of ₹500${online ? ' online' : ' at the campus office'}. That day is Day 0.`,
+    `<b>${N('slot')}</b> – choose a date and time in the app, ${k.appFee ? 'right after submitting the form' : 'right after paying the ₹500'}.`,
     `<b>Documents verified</b> – on that day, bring the originals with one photocopy each; the office checks them against your uploads.`,
     `<b>${N('assessment')}</b> – about 2 hours with your child. It is not an entrance test.`,
     `<b>${N('parentsMeeting')}</b> – with the Principal and Vice Principal, the same day or the next working day.`,
@@ -2630,16 +2630,14 @@ function viewAppIntro(k) {
       <li><b>Documents:</b> flat on a table, in daylight, all four corners showing, at least 1000 pixels on the shorter side. No WhatsApp-forwarded photos.</li>
       <li><b>Child's photo:</b> passport style, plain light background, face clearly visible, at least 600 × 600 pixels.</li>
     </ul>` : ''}
-    <div class="hl">Admission is given only on the basis of the child's age, documents and seat availability. The ${esc(N('appFee'))} of ₹500 is not refundable. Please read the <a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</div>
     <div class="pbody">
-      <label class="decl big"><input id="ack" type="checkbox" ${started ? 'checked' : ''}><span>I have read and accept the above admission process, documents and Terms &amp; Conditions.</span></label>
-      <div class="navrow"><button class="btn ghost" id="back">Back</button><button class="btn grow" id="go" ${started ? '' : 'disabled'}>${started ? 'Continue application' : 'Start application'}</button></div>
+      <div class="navrow"><button class="btn ghost" id="back">Back</button><button class="btn grow" id="go">${started ? 'Continue application' : 'Start application'}</button></div>
+      <p class="small muted" style="text-align:center;margin:16px 0 0">By continuing you accept the school's <a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>. Admission is given only on the basis of the child's age, documents and seat availability. The ${esc(N('appFee'))} of ₹500 is not refundable.</p>
     </div>
   </div></div></div>`);
   bindOut();
-  $('#ack').onchange = () => ($('#go').disabled = !$('#ack').checked);
   $('#back').onclick = () => viewParent();
-  $('#go').onclick = () => $('#ack').checked && viewApplication(k);
+  $('#go').onclick = () => viewApplication(k);
 }
 
 // ---------- files: check, shrink, upload to Google Drive (via Apps Script) ----------
