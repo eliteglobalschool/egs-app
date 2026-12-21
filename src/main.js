@@ -710,6 +710,125 @@ function parentTab(k) {
     bottomNav();
   });
 }
+// ---------- FAQs (parents: Help tab · staff: Help & FAQs) ----------
+const PARENT_FAQ = () => [
+  ['The app and login', [
+    ['What is this app?', "It is Elite Global School's official app for admissions, fees, receipts and school updates. Attendance, homework, timetable and circulars will be added soon."],
+    ['How do I install it on my phone?', '<b>Android:</b> open the link in Chrome and tap <b>Install app</b> (or ⋮ → Add to Home screen). <b>iPhone:</b> open the link in Safari, tap <b>Share</b> → <b>Add to Home Screen</b>.'],
+    ['I forgot my PIN.', 'Please call your campus office; they will send you a new login link on WhatsApp.'],
+    ['I have more than one child in the school.', 'One login shows all your children. Each child has a separate card on the Home screen.'],
+    ['Can the other parent also log in?', 'The login is the registered mobile number. If the other parent also needs a login, please ask the campus office.'],
+    ["I'm not getting notifications.", 'Allow notifications when the app asks. On iPhone, add the app to the Home Screen first, then allow notifications.'],
+    ['My mobile number, email or address has changed.', 'Please tell the campus office. Email and address can also be updated in the 2027–28 Continue form.'],
+  ]],
+  ['New admission – steps', [
+    ['What are the admission steps?', '1. Application form + ₹500 Application &amp; Registration Fee · 2. Book an Interaction Slot · 3. Bring the original documents on the slot day · 4. Student Interaction and Parents Meeting · 5. Admission Offered · 6. Pay the balance fees · 7. Enrolment Confirmed. Your child\'s card shows where you are.'],
+    ['Which campus has which class?', '<b>Smart Campus, Madhavaram:</b> Pre-KG to Grade 9. <b>Star Campus, Villivakkam:</b> LKG to Grade 5.'],
+    ['What age does my child need?', () => `Age on ${esc(niceDay(ageCfg().cutoff))}, in line with NEP 2020: Pre-KG 3 years, LKG 4 years, UKG 5 years, Grade 1 6 years, and one year more for each class after that. For LKG, children from ${ymTxt(ageCfg().lkgMinMonths)} can be considered on an undertaking letter from the parent – this is only a request; the school decides. The form checks the date of birth and tells you.`],
+    ['What documents do I need?', 'The application form lists the documents for your child\'s class. Upload them in the form, and bring the originals with one photocopy each on the Interaction Slot day.'],
+    ['My child does not have Aadhaar yet.', 'Choose "does not have Aadhaar yet" in the form and upload the birth certificate and the father\'s or mother\'s Aadhaar. You can add the child\'s Aadhaar later. Admission is never refused for lack of Aadhaar.'],
+    ['Can I change the Interaction Slot?', 'Yes, once, up to 24 hours before – on your child\'s card tap <b>Change the slot (once)</b> or <b>Cancel this slot</b>. After that, please call the campus office.'],
+    ['How will I know the result?', 'The campus office will inform you, and your child\'s card in the app will show <b>Admission Offered</b>. You will also get a WhatsApp message.'],
+  ]],
+  ['New admission – fees', [
+    ['Is the ₹500 refundable?', 'No. The Application &amp; Registration Fee is not refundable and not transferable.'],
+    ['What is the ₹10,000 Advance Enrolment Fee?', 'After the ₹500, you have a Reservation Period of 5 working days (Sundays not counted). Pay ₹10,000 within it and the Enrolment Fee becomes <b>₹20,000 instead of ₹25,000</b>. The countdown is on your child\'s card.'],
+    ['Is there an Enrolment Fee Waiver at Smart Campus?', 'Yes. For Smart Campus applications made (₹500 paid) on or before <b>31 Jan 2027</b>, the Enrolment Fee is ₹0.'],
+    ['When are the balance fees due?', 'By <b>5 Mar 2027</b>, or within 3 working days of the admission offer, whichever is later.'],
+    ['Is the ₹10,000 refunded if admission is not offered, or if I withdraw?', 'Yes – in full, within 7 working days. Withdrawal must be in writing (WhatsApp or email from the registered number/email, or at the office).'],
+    ['What does the Term 1 fee include?', 'The learning kit – books, notebooks, uniform material, school bag, shoes and stationery. It is not sold separately.'],
+    ['Can I pay in parts?', 'Yes. Each part must be at least ₹20,000, or the full balance if it is less than that.'],
+  ]],
+  ['Returning families – 2027–28', [
+    ['What is the Continue form, and by when?', () => `On the Home screen, each child has a 2027–28 card. Tap <b>See the fee and confirm</b> and choose <b>Yes, continue</b> or <b>We will not continue</b> by <b>${esc(niceDay(CONT_DEADLINE()))}, 11:59 pm</b>. You can change your answer until then.`],
+    ['What is the Elite family benefit?', 'A reduction on the 2027–28 term fee for every returning student – from ₹1,500 to ₹10,000 depending on the class. Your child\'s own amount is on the card.'],
+    ['When are the 2027–28 fees due?', () => `Term 1 (60% of the term fee + the learning kit) by <b>5 Feb 2027</b>, and Term 2 (40%) by <b>${esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''))}</b>. Paying the full year in one payment saves a further ₹2,000.`],
+    ['I still have 2026–27 fees to pay.', 'The last 2026–27 instalment was due on 5 Nov 2026. Please complete it as soon as possible – and by 5 Feb 2027 at the latest, together with Term 1 for 2027–28.'],
+    ['My child is in Grade 5 at Star Campus.', 'Grade 6 onwards is at Smart Campus, Madhavaram. Your child gets an extra ₹2,000 campus-transfer benefit.'],
+    ['What is Big Savings?', 'Pay the term fees for 3, 5 or 7 years at today\'s rate and save 7%, 10% or 15%. Choose "Tell me about Big Savings" in the form and Accounts will call you.'],
+    ['What is not included in the fee?', 'School transport (by route and stop); evening classes, after-school sports, extra-curricular and enrichment programmes (optional, details shared before each begins); and optional costs such as field trips, competition and Olympiad fees, event costumes, extra uniform sets and replacing lost books or ID cards.'],
+    ['What if I pay late?', 'There is no late fee. You will get reminders and a call from the office. If you need a payment plan, please speak to the office early.'],
+    ['I confirmed, but now my child will not continue.', () => `Please inform the campus office in writing. Before school reopens on 7 Apr 2027, the Term 1 fee is refunded except the learning kit once handed over. After reopening, the fee for a term that has begun is not refunded; Term 2 is not charged if your child leaves before ${esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''))}.`],
+    ['We will not continue next year.', 'Choose <b>We will not continue</b> in the form and tell us the reason. The campus office will call you to help with the next steps, including the Transfer Certificate.'],
+    ['How does transport work for 2027–28?', 'Tell us in the Continue form if your child needs the bus, and the stop. Transport is charged for the year in the same two parts as the fee. To stop the bus, tell the office a month ahead.'],
+  ]],
+  ['Payments and receipts', [
+    ['How do I pay the fees?', 'Tap <b>Pay</b> on your child\'s card – UPI, card or net banking. You can also pay at the campus office by cash, UPI, card or cheque. Please do not pay any individual.'],
+    ['Where is my receipt?', 'On your child\'s card under <b>Payments &amp; receipts</b>. You can print it or save it as PDF. It also comes on WhatsApp.'],
+    ['Money was debited but the payment failed.', 'The bank or payment gateway reverses it to the same account, usually within 5–7 working days. If not, email <a href="mailto:accounts@eliteglobalschools.com">accounts@eliteglobalschools.com</a> with the date and reference.'],
+    ['I paid twice by mistake.', 'Tell the office or Accounts. The extra amount is refunded in full within 7 working days.'],
+    ['Who decides the fees?', 'All fees are as per the order of the Tamil Nadu Private Schools Fee Determination Committee. The school does not collect any capitation fee or donation.'],
+  ]],
+  ['General', [
+    ['When does school reopen?', 'Wednesday, <b>7 Apr 2027</b>. Books and kits are handed over before that; the dates will be shared in the app.'],
+    ['Will the school timings change?', 'They will be about the same as this year, may change by 5 to 10 minutes, and the final timings will be shared before reopening.'],
+    ['Is my family\'s data safe?', 'It is used only for school records under the Digital Personal Data Protection Act, 2023, and not shared outside except where the law requires. You can ask the office to see or correct it.'],
+    ['Who do I contact?', 'Smart Campus 96777 92342 · Star Campus 94980 70404 · Admissions <a href="mailto:info@eliteglobalschools.com">info@eliteglobalschools.com</a> · Fees <a href="mailto:accounts@eliteglobalschools.com">accounts@eliteglobalschools.com</a>.'],
+  ]],
+];
+// roles: which staff see each group (admin sees all)
+const STAFF_FAQ = () => [
+  ['Leads and enquiries', ['office', 'calldesk'], [
+    ['A new lead came in. What do I do?', '<b>Leads &amp; calls</b> → call the parent → <b>Record a call</b>. If they are interested, choose "Interested – send form link": the enquiry form goes to them on WhatsApp automatically.'],
+    ['The parent filled the enquiry form but has no login.', 'Usually the login link goes by itself within 5 minutes. If not, open <b>Enquiries &amp; follow-up</b> and press <b>Give app login</b> (one family or all).'],
+    ['Who should I call today?', '<b>Enquiries &amp; follow-up</b> lists everyone waiting: new enquiries, form not filled, no login, login not used, application not finished, ₹500 not paid. Filter by campus, caller and days waiting.'],
+    ['The age check shows ⚠️ or ⛔.', 'On the Follow-up page, the <b>Age check</b> card lists these children. Send the ready WhatsApp message or call, and explain the class that fits. 4 years for LKG is the NEP 2020 age; 3 years 8 months is only on an undertaking letter.'],
+  ]],
+  ['Paper forms and payments', ['office', 'accounts'], [
+    ['A parent brought a paper form and the fee.', 'Enter it in <b>Paper forms (₹300)</b>. The Reservation Period counts from the day you enter it, not the day on the paper.'],
+    ['A family needs more Reservation days.', 'Student page → <b>Extend</b> → choose the new date. Use it only with the Principal\'s or VP\'s OK.'],
+    ['Recording a cash, UPI, card or cheque payment.', 'Student page → <b>Record ₹… received</b>, choose the mode and the reference. A numbered receipt (SMT/R/27/… or STR/R/27/…) is made and the parent gets it.'],
+    ['A receipt is wrong.', 'Only Management can mark a receipt <b>Cancelled</b>, with a reason. Then record the payment again.'],
+    ['The parent says they paid by UPI.', 'Check the UTR shown on the student page against the bank statement before recording it.'],
+  ]],
+  ['Slots, documents and interaction', ['office'], [
+    ['Setting up Interaction Slots.', '<b>Interaction Slots</b> (or Settings): add dates, times, places and how many families each slot takes.'],
+    ['A parent cannot book in the app.', 'Open <b>Interaction Slots</b> and book it for them; they get the WhatsApp confirmation.'],
+    ['Checking documents on the slot day.', 'Compare each original with the upload in the app and tick it. If one is unclear, press <b>Ask parent to re-upload</b> with a short note.'],
+    ['A child is below the required age.', 'If the parent ticked the undertaking in the form, press <b>Print request letter</b> on the student page and get it signed on the slot day. Only Management can <b>Allow … (age relaxation)</b>, and a reason is required.'],
+  ]],
+  ['Offer, refund and withdrawal', ['office', 'accounts'], [
+    ['Offering admission.', 'Use the next-step button on the student page after the interaction and Parents Meeting. The admission number (SMT27…/STR27…) is given automatically at Admission Offered.'],
+    ['Admission could not be offered, or the parent withdraws.', 'Mark it on the student page (<b>Mark withdrawn</b> needs the written request). Then <b>Record refund</b> of the ₹10,000 with the mode and reference, within 7 working days. The parent sees it in the app.'],
+    ['Fees are paid but the child is not "Enrolment Confirmed".', 'Confirm the enrolment and set the class section (<b>Save class &amp; section</b>). The Follow-up page lists who is waiting.'],
+  ]],
+  ['Concessions', ['office', 'accounts'], [
+    ['Who can give a concession?', 'Only the Correspondent, Vice Principal or Accountant approve. Other staff send a request in <b>Concessions &amp; approvals</b>. Every concession is recorded with who, when and why.'],
+  ]],
+  ['Existing students and Continue 2027–28', ['office'], [
+    ['Adding a current student.', '<b>Add existing student</b> with the current admission number (e.g. MVM260002 or 26602). The app refuses a number that already exists.'],
+    ['Who has not answered the Continue form?', '<b>Continue 2027–28</b> → filter "No answer yet" → WhatsApp (ready message) or Call. Download the list as CSV if needed.'],
+    ['The parent has no app login.', 'On the same page press <b>Give app login</b>, or <b>Send parent login link</b> on the student page.'],
+    ['A parent asks about next year\'s fee.', 'Their card shows their own fee, benefit, Term 1 (by 5 Feb) and Term 2 dates. Use <b>See what the parent sees</b> on the student page to look at it with them.'],
+  ]],
+  ['Reports, data and access', ['office', 'accounts', 'calldesk', 'hr'], [
+    ['Where are the reports?', '<b>All reports</b>: filters, charts, PDF and Excel. The weekly report comes by email every Monday at 8 am and the monthly one on the 1st.'],
+    ['Is the data backed up?', 'Yes – every day to Google Drive, plus an emailed copy with Aadhaar masked (last 4 digits only).'],
+    ['A parent says the app looks different for them.', 'Management can use <b>View as someone</b> to see exactly what that parent sees.'],
+    ['Who can see what?', 'Management: everything. Admin office: admissions, students and payments of their own campus. Accounts: payments and receipts. Call desk: leads and calls. HR: staff. Teachers: class lists.'],
+    ['A parent forgot their PIN.', 'Student page → <b>Send parent login link</b> (or <b>Give app login</b> on the Follow-up page). Never ask for or share a PIN.'],
+    ['The bell shows a number.', 'Tap the bell for the notes; tapping a note opens the right page.'],
+  ]],
+];
+const faqA = (a) => (typeof a === 'function' ? a() : a);
+function faqHtml(groups) {
+  return `<input id="faqq" type="search" placeholder="Search the questions…" style="margin-bottom:10px">
+    <div id="faqs">${groups.map(([g, qs]) => `<div class="faqg" data-g="${esc(g)}"><h3 style="margin:14px 0 6px">${esc(g)}</h3>${qs.map(([q, a]) => `<details class="faq"><summary>${esc(q)}</summary><p>${faqA(a)}</p></details>`).join('')}</div>`).join('')}</div>
+    <div id="faqnone" class="muted small" hidden>No question matches. Please call the campus office.</div>`;
+}
+function bindFaq() {
+  const q = $('#faqq'); if (!q) return;
+  q.oninput = () => { const t = q.value.trim().toLowerCase(); let n = 0;
+    $$('#faqs .faqg').forEach((g) => { let any = false; $$('details', g).forEach((d) => { const hit = !t || d.textContent.toLowerCase().includes(t); d.hidden = !hit; if (hit) any = true, n++; if (t && hit) d.open = true; if (!t) d.open = false; }); g.hidden = !any; });
+    $('#faqnone').hidden = n > 0; };
+}
+function paneHelp() {
+  const pane = $('#pane');
+  const r = myRole(), groups = STAFF_FAQ().filter(([, roles]) => r === 'admin' || roles.includes(r)).map(([g, , qs]) => [g, qs]);
+  pane.innerHTML = `<div class="card"><h2 style="margin:0">Help &amp; FAQs</h2><p class="muted small" style="margin:4px 0 6px">How to do the common jobs in this app. Parents see their own FAQ in the Help tab.</p>${faqHtml(groups)}</div>`;
+  bindFaq();
+}
+
 function viewParentHelp() {
   document.body.dataset.view = 'parent';
   render(`<div class="wrap">${topBar('Help', 'Elite Global School')}<div class="body">
@@ -717,14 +836,10 @@ function viewParentHelp() {
       <div class="helprow"><b>Smart Campus, Madhavaram</b><span>Pre-KG to Grade 9</span><div class="row" style="gap:8px;margin-top:6px"><a class="btn small" href="tel:+919677792342">Call 96777 92342</a><a class="btn ghost small" href="https://wa.me/919677792342" target="_blank" rel="noopener">WhatsApp</a></div></div>
       <div class="helprow"><b>Star Campus, Villivakkam</b><span>LKG to Grade 5</span><div class="row" style="gap:8px;margin-top:6px"><a class="btn small" href="tel:+919498070404">Call 94980 70404</a><a class="btn ghost small" href="https://wa.me/919498070404" target="_blank" rel="noopener">WhatsApp</a></div></div>
       <div class="helprow"><b>Email</b><span>Admissions: <a href="mailto:info@eliteglobalschools.com">info@eliteglobalschools.com</a><br>Fees and refunds: <a href="mailto:accounts@eliteglobalschools.com">accounts@eliteglobalschools.com</a></span></div></section>
-    <section class="card"><h2>Common questions</h2>
-      <details class="faq"><summary>How do I pay the fees?</summary><p>Tap <b>Pay</b> on your child's card. You can pay by UPI, card or net banking. The receipt comes in the app and on WhatsApp straight away. You can also pay at the campus office.</p></details>
-      <details class="faq"><summary>How do I change or cancel the Interaction Slot?</summary><p>On your child's card, tap <b>Change the slot (once)</b> or <b>Cancel this slot</b>, up to 24 hours before. After that, please call the campus office.</p></details>
-      <details class="faq"><summary>I forgot my PIN.</summary><p>Please call the campus office; they will send you a new login link on WhatsApp.</p></details>
-    </section>
+    <section class="card"><h2>Common questions</h2>${faqHtml(PARENT_FAQ())}</section>
     <section class="card"><h2>School policies</h2><p style="margin:0"><a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a> · <a href="refunds.html" target="_blank" rel="noopener">Refunds &amp; Cancellations</a> · <a href="contact.html" target="_blank" rel="noopener">Contact Us</a></p></section>
   </div></div>`);
-  bindOut();
+  bindOut(); bindFaq();
 }
 
 // ---------- teacher ----------
@@ -748,13 +863,14 @@ function viewTeacher() {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['paper', 'Paper forms (₹300)'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'slots', 'paper', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old'], accounts: ['pay', 'conc', 'reports', 'students', 'classes'], calldesk: ['dash', 'leads', 'enq'], hr: ['rec', 'qp', 'staff'] };
+const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['paper', 'Paper forms (₹300)'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['help', 'Help & FAQs']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'slots', 'paper', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'help'], accounts: ['pay', 'conc', 'reports', 'students', 'classes', 'help'], calldesk: ['dash', 'leads', 'enq', 'help'], hr: ['rec', 'qp', 'staff', 'help'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Reports', ['reports']], ['Admissions', ['dash', 'leads', 'enq', 'slots', 'paper']], ['Students', ['students', 'cont', 'classes', 'add', 'old']], ['Finance', ['pay', 'conc']], ['Recruitment', ['rec', 'qp']], ['School', ['staff', 'viewas', 'settings']]];
-const NAV_LABEL = { reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', cont: 'Continue 2027–28', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings' };
+const NAV_GROUPS = [['Reports', ['reports']], ['Admissions', ['dash', 'leads', 'enq', 'slots', 'paper']], ['Students', ['students', 'cont', 'classes', 'add', 'old']], ['Finance', ['pay', 'conc']], ['Recruitment', ['rec', 'qp']], ['School', ['staff', 'viewas', 'settings', 'help']]];
+const NAV_LABEL = { reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', cont: 'Continue 2027–28', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings', help: 'Help & FAQs' };
 const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const NAV_ICON = {
+  help: ic('<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>'),
   cont: ic('<path d="M20 6 9 17l-5-5"/>'),
   reports: ic('<path d="M3 3v18h18"/><rect x="7" y="11" width="3" height="6"/><rect x="12" y="7" width="3" height="10"/><rect x="17" y="13" width="3" height="4"/>'),
   viewas: ic('<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>'),
@@ -791,7 +907,7 @@ function viewAdmin() {
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button[data-t]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
   $$('.side .sgh').forEach((h) => (h.onclick = () => { const g = h.closest('.sg'), shut = g.classList.toggle('shut'); h.setAttribute('aria-expanded', String(!shut)); const list = navShut().filter((x) => x !== h.dataset.g); if (shut) list.push(h.dataset.g); try { localStorage.setItem('egs_navshut', JSON.stringify(list)); } catch (e) { /* ignore */ } }));
-  ({ reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, cont: paneContinue, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, help: paneHelp, cont: paneContinue, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 const navShut = () => { try { return JSON.parse(localStorage.getItem('egs_navshut') || '[]'); } catch (e) { return []; } };
