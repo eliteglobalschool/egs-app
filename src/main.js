@@ -71,11 +71,19 @@ function ageCheck(dob, grade, ageOk) {
   return { age, need, low, ok: age >= low || relaxed, warn: !relaxed && age >= low && age < need, relaxed, fits, cutoff: c.cutoff };
 }
 const AGE_DECL = (name, grade) => `I request the school to consider ${name} for ${grade}. I understand that the school will decide on the admission, and that if government or board age rules require it later, or ${name} moves to a school or state that follows a different age rule, ${name} may need to repeat a class – in this school or another. I will sign this request at the campus office on the Interaction Slot day.`;
-const ageLine = (r, name = 'The child', grade = 'this class') => !r ? '' : r.relaxed
-  ? `${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))} – <b>age relaxation approved</b> by the school.`
-  : r.warn ? `⚠️ The required age for ${esc(grade)} is <b>${ymTxt(r.need)}</b> on ${esc(niceDay(r.cutoff))}. ${esc(name)} will be <b>${ymTxt(r.age)}</b>, so the admission <b>can be considered</b> on an <b>undertaking letter</b> from the parent. This is only a request – the school decides after the Student Interaction.`
-  : r.ok ? `✅ ${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))} – the right age for this class.`
-  : `⛔ <b>Not eligible for ${esc(grade)}.</b> ${esc(name)} will be <b>${ymTxt(r.age)}</b> on ${esc(niceDay(r.cutoff))}. ${esc(grade)} needs at least <b>${ymTxt(r.low)}</b>.${r.fits ? ` ${esc(name)} can apply for <b>${esc(r.fits)}</b>.` : ' Too young for Pre-KG this year.'}`;
+const ageLine = (r, name = 'The child', grade = 'this class', staff = false) => {
+  if (!r) return '';
+  const on = esc(niceDay(r.cutoff)), nm = esc(name), gr = esc(grade), age = `<b>${ymTxt(r.age)}</b>`, nep = `The age for ${gr} is <b>${ymTxt(r.need)}</b>, in line with NEP 2020`;
+  const fitWarn = r.fits && r.age < minMonthsFor(r.fits);
+  const relax = r.low < r.need ? ` (the school considers from <b>${ymTxt(r.low)}</b>)` : '';
+  if (r.relaxed) return `${nm} will be ${age} on ${on} – <b>age relaxation approved</b> by the school.`;
+  if (r.warn) return `⚠️ ${nep}. ${nm} will be ${age} on ${on}. The school can consider children from <b>${ymTxt(r.low)}</b> on an <b>undertaking letter</b> from the parent. This is only a request – the school decides after the Student Interaction.`;
+  if (r.ok) return staff ? `✅ ${nm} will be ${age} on ${on} – the right age for this class (${gr}: ${ymTxt(r.need)}, NEP 2020).` : `🎉 <b>Good news! ${nm} is eligible for ${gr}.</b> ${nm} will be ${age} on ${on}. ${nep}.`;
+  if (staff) return `⛔ <b>Below the age for ${gr}.</b> ${nm} will be ${age} on ${on}; ${gr} needs at least <b>${ymTxt(r.low)}</b>.${r.fits ? ` Fits <b>${esc(r.fits)}</b>.` : ''}`;
+  if (r.fits && fitWarn) return `${nm} will be ${age} on ${on}. ${nep}${relax}. ${nm} <b>can be considered for ${esc(r.fits)}</b> on an undertaking letter from the parent (the age for ${esc(r.fits)} is ${ymTxt(minMonthsFor(r.fits))}). Please choose <b>${esc(r.fits)}</b>, or contact the campus office for more details.`;
+  if (r.fits) return `🎉 <b>Good news – ${nm} is eligible for ${esc(r.fits)}.</b> ${nm} will be ${age} on ${on}. ${nep}${relax}. Please choose <b>${esc(r.fits)}</b>, or contact the campus office for more details.`;
+  return `${nm} will be ${age} on ${on}. ${nep}${relax}. ${nm} is too young for Pre-KG this year – please contact the campus office, and we will be happy to plan for next year.`;
+};
 // Who can do what. admin = Management (everything) · office = Admin office (admissions & students of their campus)
 // accounts = fees · hr = staff list · teacher = class lists
 const ROLE_LABEL = { admin: 'Management (everything)', office: 'Admin office (admissions & students)', calldesk: 'Call desk (leads & calls)', accounts: 'Accounts (fees)', hr: 'HR (staff)', teacher: 'Teacher (class lists)', none: 'No login' };
@@ -898,7 +906,7 @@ async function studentDetail(s) {
   <div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(s.name)}</h2><div class="muted">${esc(s.grade)} · ${esc(CAMPUSES[s.campus])}${s.dob ? ` · Born ${esc(fmtDob(s.dob))}` : ''}</div></div>${statusPill(s)}</div>
   ${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}
   ${(() => { const dob = s.dob || (s.application || {}).dob, gr = (s.application || {}).grade || s.grade, r = ageCheck(dob, gr, s.ageOk); if (!r || s.existing) return '';
-    const dc = (s.application || {}).ageDeclared; return `<div class="${!r.ok ? 'note agebad' : r.warn ? 'note adv' : 'note agegood'}" style="margin-top:10px;font-size:13.5px"><b>Age:</b> ${ageLine(r, s.name, gr)}${r.warn ? (dc && dc.grade === gr ? ` <b>Undertaking ticked in the form</b> ${esc(fmtDate(dc.at))} – collect the signed request letter on the Interaction Slot day.` : ' <b>Undertaking not given yet.</b>') : ''}${r.warn ? `<div style="margin-top:8px"><button class="btn ghost small" data-undert="${esc(s.id)}">Print request letter</button></div>` : ''}${r.relaxed ? ` <span class="small muted">(${esc(s.ageOk.by || '')}${s.ageOk.note ? ': ' + esc(s.ageOk.note) : ''})</span>` : ''}
+    const dc = (s.application || {}).ageDeclared; return `<div class="${!r.ok ? 'note agebad' : r.warn ? 'note adv' : 'note agegood'}" style="margin-top:10px;font-size:13.5px"><b>Age:</b> ${ageLine(r, s.name, gr, true)}${r.warn ? (dc && dc.grade === gr ? ` <b>Undertaking ticked in the form</b> ${esc(fmtDate(dc.at))} – collect the signed request letter on the Interaction Slot day.` : ' <b>Undertaking not given yet.</b>') : ''}${r.warn ? `<div style="margin-top:8px"><button class="btn ghost small" data-undert="${esc(s.id)}">Print request letter</button></div>` : ''}${r.relaxed ? ` <span class="small muted">(${esc(s.ageOk.by || '')}${s.ageOk.note ? ': ' + esc(s.ageOk.note) : ''})</span>` : ''}
       ${S.profile.role === 'admin' && !r.ok ? `<div class="row" style="gap:6px;margin-top:8px;align-items:center"><input id="agen" placeholder="Reason (e.g. Principal approved, sibling, transfer)" style="flex:1;min-width:180px"><button class="btn small" data-ageok="${esc(s.id)}" data-g="${esc(gr)}">Allow ${esc(gr)} (age relaxation)</button></div>` : ''}
       ${S.profile.role === 'admin' && r.relaxed ? `<button class="linkbtn small" data-ageno="${esc(s.id)}">Remove the relaxation</button>` : ''}</div>`; })()}
   <p style="margin:10px 0 0">Application SL. No.: <b>${esc(s.appSlNo || (s.appFee ? '–' : 'After ₹500 is paid'))}</b> · Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
@@ -1569,7 +1577,7 @@ function enqChild(i) {
 function bindAgeNotes(root = document) {
   $$('.kid[data-k]', root).forEach((kd) => {
     const f = (n) => kd.querySelector(`[data-f="${n}"]`);
-    const go = () => { const r = ageCheck(f('dob').value, f('grade').value), el = kd.querySelector('.agechk'); el.innerHTML = r ? ageLine(r, f('name').value.trim() || 'Your child', f('grade').value) + (r.ok ? '' : ' You can still send this enquiry – the school will call you.') : ''; el.style.color = r && !r.ok ? '#B3261E' : r && r.warn ? '#8A5300' : r ? '#0B7A1F' : ''; };
+    const go = () => { const r = ageCheck(f('dob').value, f('grade').value), el = kd.querySelector('.agechk'); el.innerHTML = r ? ageLine(r, f('name').value.trim() || 'Your child', f('grade').value) + (r.ok ? '' : ' You can still send this enquiry – the school will call you.') : ''; el.style.color = r && !r.ok && !r.fits ? '#B3261E' : r && r.warn ? '#8A5300' : r ? '#0B7A1F' : ''; };
     ['dob', 'grade', 'name', 'campus'].forEach((n) => f(n) && f(n).addEventListener('change', go));
   });
 }
@@ -2548,8 +2556,8 @@ async function viewApplication(k) {
   let ageTick = !!(a.ageDeclared && a.ageDeclared.grade === grade0);
   const ageNote = () => { const nm = v('c_name') || k.name, gr = v('a_grade'), r = ageCheck(v('c_dob'), gr, k.ageOk), el = $('#agechk'); if (!el) return;
     const cp = radio('a_camp') || camp0, far = r && !r.ok && r.fits && !gradesFor(cp).includes(r.fits);
-    el.innerHTML = !r ? '' : ageLine(r, nm, gr) + (far ? ` ${esc(r.fits)} is at Smart Campus, Madhavaram – you can choose Smart Campus above.` : '') + (r.warn ? `<label class="chk" style="margin-top:8px;align-items:flex-start;color:#18203A"><input type="checkbox" id="agedecl" ${ageTick ? 'checked' : ''}> <span>${esc(AGE_DECL(nm, gr))}</span></label>` : r.ok ? '' : ' Please choose that class, or call the campus office if you think this is wrong.');
-    el.style.color = r && !r.ok ? '#B3261E' : r && r.warn ? '#8A5300' : r ? '#0B7A1F' : ''; el.className = 'small' + (r && r.warn ? ' note adv' : r && !r.ok ? ' note agebad' : r ? ' note agegood' : '');
+    el.innerHTML = !r ? '' : ageLine(r, nm, gr) + (far ? ` ${esc(r.fits)} is at Smart Campus, Madhavaram – you can choose Smart Campus above.` : '') + (r.warn ? `<label class="chk" style="margin-top:8px;align-items:flex-start;color:#18203A"><input type="checkbox" id="agedecl" ${ageTick ? 'checked' : ''}> <span>${esc(AGE_DECL(nm, gr))}</span></label>` : r.ok || r.fits ? '' : '');
+    const bad = r && !r.ok && !r.fits; el.style.color = bad ? '#B3261E' : r && r.warn ? '#8A5300' : r ? '#0B7A1F' : ''; el.className = 'small' + (r && r.warn ? ' note adv' : bad ? ' note agebad' : r ? ' note agegood' : '');
     if ($('#agedecl')) $('#agedecl').onchange = (e) => { ageTick = e.target.checked; }; };
   ['c_dob', 'a_grade', 'c_name'].forEach((id) => { $('#' + id).addEventListener('change', ageNote); $('#' + id).addEventListener('input', ageNote); }); ageNote();
   const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
