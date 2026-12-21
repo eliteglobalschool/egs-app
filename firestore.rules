@@ -71,7 +71,7 @@ service cloud.firestore {
         && request.resource.data.used == true);
     }
 
-    match /settings/{id} { allow read: if signedIn() || id == 'age'; allow write: if isAdmin()
+    match /settings/{id} { allow read: if signedIn() || id in ['age', 'public']; allow write: if isAdmin()
       || (id == 'staffSync' && isBackup())
       || (id in ['names', 'admission'] && !exists(/databases/$(db)/documents/config/setup)
           && existsAfter(/databases/$(db)/documents/config/setup)); }

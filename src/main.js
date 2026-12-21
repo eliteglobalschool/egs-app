@@ -229,6 +229,7 @@ const params = new URLSearchParams(location.search);
 onAuthStateChanged(auth, async (user) => {
   if (params.get('form') === 'enquiry') return viewEnquiryForm();
   if (params.get('invite')) return viewInvite(params.get('invite'));
+  if (params.has('join') && !user) return viewJoin();
   if (params.has('setup')) return viewSetup();
   if (!user) return viewLogin();
   try {
@@ -240,6 +241,7 @@ onAuthStateChanged(auth, async (user) => {
     }
     S.profile = { id: user.uid, ...p.data() };
     await loadSettings();
+    if (S.profile.role === 'admin' && S.app.uploadUrl) publishServerUrl();
     if (params.get('paid')) return afterCashfree(params.get('paid'));
     if (params.get('tab') || params.get('ntag')) {   // opened from a phone notification
       const link = location.href, x = { tag: params.get('ntag') || '' };
@@ -287,7 +289,7 @@ function viewLogin() {
     <label style="display:flex;gap:10px;align-items:center;font-weight:500"><input id="keep" type="checkbox" checked style="width:20px;min-height:20px"> Keep me signed in on this device</label>
     <button class="btn block" id="go" style="margin-top:12px">Sign in</button>
     <div class="err" id="err"></div>
-    <p class="small muted">First time? Use the link the school sent you on WhatsApp to set your PIN.<br>Forgot your PIN? Please contact the school office.</p>`));
+    <p class="small muted">First time? Use the link the school sent you on WhatsApp, or <a href="${esc(appLink('join'))}"><b>set up your login here</b></a> (parents of current students).<br>Forgot your PIN? Please contact the school office.</p>`));
   const go = async () => {
     const m = mobile10($('#m').value), pin = $('#p').value.trim();
     if (m.length !== 10) return ($('#err').textContent = 'Please enter your 10-digit mobile number.');
@@ -302,6 +304,74 @@ function viewLogin() {
   };
   $('#go').onclick = go;
   $('#p').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+}
+
+// ---------- common sign-up link for parents of current students: ?join ----------
+async function publishServerUrl() {
+  try {
+    const cur = await getDoc(doc(db, 'settings', 'age')).then((d) => (d.exists() ? d.data().serverUrl : '')).catch(() => '');
+    if (cur === S.app.uploadUrl) return;
+    await setDoc(doc(db, 'settings', 'age'), { serverUrl: S.app.uploadUrl }, { merge: true });
+    await setDoc(doc(db, 'settings', 'public'), { serverUrl: S.app.uploadUrl }, { merge: true }).catch(() => {});
+  } catch (e) { /* not important */ }
+}
+async function joinCall(body) {
+  let url = '';
+  for (const id of ['public', 'age']) { try { const d = await getDoc(doc(db, 'settings', id)); if (d.exists() && d.data().serverUrl) { url = d.data().serverUrl; break; } } catch (e) { /* next */ } }
+  if (!url) throw new Error('This is not switched on yet. Please contact the school office.');
+  let res; const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 30000);
+  try { res = await fetch(url, { method: 'POST', body: JSON.stringify(body), signal: ctl.signal }); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'The school server is taking too long. Please try again in a minute.' : 'No internet connection. Please try again.'); }
+  finally { clearTimeout(tm); }
+  const out = await res.json().catch(() => ({}));
+  if (!out.ok) throw new Error(out.error || 'Something went wrong. Please try again.');
+  return out;
+}
+const JOIN_OFFICES = 'Smart Campus, Madhavaram – <a href="tel:+919677792342">96777 92342</a><br>Star Campus, Villivakkam – <a href="tel:+919498070404">94980 70404</a>';
+function joinKeyFields(p) {
+  return `<label for="${p}d">Your child's date of birth</label><input id="${p}d" type="date">
+    <p class="small muted" style="margin:4px 0 0">or, if you know it,</p><label for="${p}a">Admission number</label><input id="${p}a" placeholder="e.g. 26517" autocomplete="off">`;
+}
+function viewJoin() {
+  render(loginShell('Set up your login', 'For parents of children already studying at Elite Global School.', `
+    <label for="jm">Your mobile number (registered with the school)</label>
+    <input id="jm" type="tel" inputmode="numeric" maxlength="14" placeholder="98765 43210" autocomplete="tel">
+    ${joinKeyFields('j')}
+    <button class="btn block" id="jgo" style="margin-top:14px">Continue</button>
+    <div id="jout"></div>
+    <p class="small muted" style="margin-top:12px">Already set your PIN? <a href="${location.pathname}">Sign in</a></p>`));
+  $('#jgo').onclick = () => busy($('#jgo'), async () => {
+    const m = mobile10($('#jm').value), dob = $('#jd').value, adm = $('#ja').value.trim();
+    if (m.length !== 10) return ($('#jout').innerHTML = '<p class="err">Please enter your 10-digit mobile number.</p>');
+    if (!dob && !adm) return ($('#jout').innerHTML = "<p class=\"err\">Please enter your child's date of birth (or admission number).</p>");
+    try {
+      const r = await joinCall({ action: 'join', mobile: m, dob, adm });
+      if (r.found && r.invite) { location.href = appLink('invite=' + r.invite); return; }
+      if (r.found && r.hasLogin) { $('#jout').innerHTML = `<div class="note" style="margin-top:12px">This number already has a login. <a href="${location.pathname}"><b>Sign in</b></a> with your mobile number and PIN. Forgot your PIN? Please call the campus office:<br>${JOIN_OFFICES}</div>`; return; }
+      if (r.reason === 'other') { $('#jout').innerHTML = `<div class="note" style="margin-top:12px">We found your child, but the family login is on another number: <b>${esc(r.masked)}</b>. Please use that number. If it has changed, please call ${esc(r.office || 'the campus office')}.</div>`; return; }
+      joinFindForm(r.reason === 'nomatch' ? 'This mobile number is registered, but the date of birth / admission number did not match. Please check it, or find your child below.' : 'We could not find this mobile number. Let us find your child – we will show the number registered with us.');
+    } catch (e) { $('#jout').innerHTML = `<p class="err">${esc(niceError(e))}</p>`; }
+  });
+}
+function joinFindForm(msg) {
+  $('#jout').innerHTML = `<div class="note" style="margin-top:12px">${esc(msg)}</div>
+    <h3 style="margin:14px 0 4px">Find my child</h3>
+    <div class="grid2"><div><label for="fc">Campus</label><select id="fc"><option value="">Choose…</option><option value="STAR">Star Campus, Villivakkam</option><option value="SMART">Smart Campus, Madhavaram</option></select></div>
+    <div><label for="fg">Class now (2026–27)</label><select id="fg"><option value="">Choose…</option>${GRADES.slice(0, -1).map((g) => `<option>${g}</option>`).join('')}</select></div></div>
+    <label for="fn">Child's name</label><input id="fn" autocomplete="off">
+    ${joinKeyFields('f')}
+    <button class="btn block" id="fgo" style="margin-top:12px">Find</button><div id="fout"></div>`;
+  $('#fgo').onclick = () => busy($('#fgo'), async () => {
+    const body = { action: 'joinFind', campus: $('#fc').value, grade: $('#fg').value, name: $('#fn').value.trim(), dob: $('#fd').value, adm: $('#fa').value.trim() };
+    if (!body.campus || !body.grade || !body.name) return ($('#fout').innerHTML = "<p class=\"err\">Please choose the campus and class, and type your child's name.</p>");
+    if (!body.dob && !body.adm) return ($('#fout').innerHTML = "<p class=\"err\">Please enter your child's date of birth (or admission number).</p>");
+    try {
+      const r = await joinCall(body);
+      $('#fout').innerHTML = r.found
+        ? `<div class="note" style="margin-top:12px;border-color:#0B7A1F">The number registered with us is <b style="font-size:1.15em">${esc(r.masked)}</b>.<br>Please go back and use this number. If this number is not correct or you want to change it, please contact the office: ${esc(r.office)}.</div>`
+        : `<div class="note" style="margin-top:12px">We could not find your child with these details. Please call the campus office:<br>${JOIN_OFFICES}</div>`;
+    } catch (e) { $('#fout').innerHTML = `<p class="err">${esc(niceError(e))}</p>`; }
+  });
 }
 
 // ---------- invite: set PIN ----------
@@ -1373,7 +1443,10 @@ function paneOldStudent() {
     <div><label>Campus</label><select id="cc">${Object.entries(CAMPUSES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
     <div><label>Date of birth</label><input id="cd" type="date"></div><div></div>
     <div><label>Parent's name</label><input id="pn"></div><div><label>Parent's WhatsApp number</label><input id="pm" type="tel" inputmode="numeric" maxlength="14"></div></div>
-    <button class="btn block" id="save" style="margin-top:14px">Save student</button><div class="err" id="err"></div></div>`;
+    <button class="btn block" id="save" style="margin-top:14px">Save student</button><div class="err" id="err"></div></div>
+    ${S.profile.role === 'admin' ? `<div class="card"><h2>Import a list</h2><p class="muted small" style="margin:0">The checked Excel file (tab "Import"): one row per child. Children already in the app are matched by admission number, or by campus + name + date of birth, and updated – never added twice. Rows marked "Hold" are skipped. You see a preview first; nothing is saved until you press Import.</p>
+    <input type="file" id="impf" accept=".xlsx,.xls,.csv" style="margin-top:10px"><div id="impv"></div></div>` : ''}`;
+  if ($('#impf')) $('#impf').onchange = () => importExisting($('#impf').files[0], $('#impv'));
   $('#save').onclick = () => busy($('#save'), async () => {
     const an = $('#an').value.trim().toUpperCase().replace(/\s+/g, ''), pm = mobile10($('#pm').value), pn = $('#pn').value.trim(), cn = $('#cn').value.trim();
     if (!an || !cn || !pn || pm.length !== 10) return ($('#err').textContent = 'Please fill in admission number, child, parent and a 10-digit mobile.');
@@ -1392,6 +1465,83 @@ function paneOldStudent() {
       toast(`Saved ${cn} (${an}).`);
       paneOldStudent();
     } catch (e) { $('#err').textContent = niceError(e); }
+  });
+}
+
+// ---------- Import existing students from the checked Excel (Add existing student → Import a list) ----------
+const normName = (n) => String(n || '').toLowerCase().replace(/[^a-z]/g, '');
+function impDob(v) {
+  v = String(v || '').trim(); if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+  const m = /^(\d{1,2})[ /.-](\w{3}|\d{1,2})[ /.-](\d{4})$/.exec(v); if (!m) return '';
+  const mon = /^\d+$/.test(m[2]) ? Number(m[2]) : ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(m[2].toLowerCase()) + 1;
+  return mon ? `${m[3]}-${String(mon).padStart(2, '0')}-${m[1].padStart(2, '0')}` : '';
+}
+async function importExisting(file, box) {
+  if (!file) return;
+  box.innerHTML = '<p class="muted small">Reading the file…</p>';
+  let rows;
+  try { rows = await readTable(file, 'Import'); } catch (e) { box.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
+  const camp = (c) => (/star/i.test(c) ? 'STAR' : /smart/i.test(c) ? 'SMART' : '');
+  const grade = (g) => { g = String(g || '').trim(); const n = /(\d+)/.exec(g); return /lkg/i.test(g) ? 'LKG' : /ukg/i.test(g) ? 'UKG' : /pre/i.test(g) ? 'Pre-KG' : n ? 'Grade ' + Number(n[1]) : ''; };
+  const recs = [], skipped = [];
+  rows.forEach((r, i) => {
+    const x = {
+      admissionNo: pick(r, 'admno', 'admissionno', 'admissionnumber').toUpperCase().replace(/\s+/g, ''), name: pick(r, 'childname', 'studentname', 'name'),
+      gender: pick(r, 'gender'), dob: impDob(pick(r, 'dateofbirth', 'dob')), campus: camp(pick(r, 'campus')), grade: grade(pick(r, 'classnow', 'class')),
+      section: pick(r, 'section').toUpperCase().slice(0, 2), parentMobile: mobile10(pick(r, 'loginmobile', 'parentmobile', 'mobile')), parentName: pick(r, 'parentname', 'fathersname'),
+      otherMobile: mobile10(pick(r, 'othermobile')), otherName: pick(r, 'otherparent'), fatherName: pick(r, 'fathersname'), motherName: pick(r, 'mothersname'),
+      fatherMobile: mobile10(pick(r, 'fathersmobile')), motherMobile: mobile10(pick(r, 'mothersmobile')), extraMobile: mobile10(pick(r, 'extranumber')), email: pick(r, 'email'),
+      teacherNote: pick(r, 'teachernote'), admNoCheck: pick(r, 'admnotocheck'), checkNote: pick(r, 'problemstocheck'), hold: /hold/i.test(pick(r, 'import')), line: i + 2,
+    };
+    if (!x.name) return;
+    const why = x.hold ? 'marked Hold' : !x.campus ? 'campus missing' : !GRADES.includes(x.grade) ? 'class not recognised' : !/^[6-9]\d{9}$/.test(x.parentMobile) ? 'no valid login mobile' : x.admissionNo.includes('/') ? 'admission no. has "/"' : '';
+    if (why) skipped.push([x, why]); else recs.push(x);
+  });
+  box.innerHTML = '<p class="muted small">Checking against the app…</p>';
+  let studs = [], nos = {};
+  try {
+    studs = (await getDocs(query(collection(db, 'students'), limit(5000)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+    (await getDocs(query(collection(db, 'admissionNos'), limit(5000)))).docs.forEach((d) => (nos[d.id] = d.data().studentId));
+  } catch (e) { box.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
+  const seen = new Set(), plan = [];
+  recs.forEach((x) => {
+    const key = x.campus + normName(x.name) + x.dob;
+    if (seen.has(key)) { skipped.push([x, 'same child twice in the file']); return; } seen.add(key);
+    let cur = x.admissionNo && nos[x.admissionNo] ? studs.find((s) => s.id === nos[x.admissionNo]) : null;
+    if (!cur) cur = studs.find((s) => s.campus === x.campus && normName(s.name) === normName(x.name) && (s.dob || '') === x.dob && (s.existing || s.admissionNo));
+    if (x.admissionNo && nos[x.admissionNo] && cur && cur.id !== nos[x.admissionNo]) { skipped.push([x, `admission no. ${x.admissionNo} belongs to another child in the app`]); return; }
+    if (cur && !cur.existing) { skipped.push([x, 'already in the app as a NEW admission – check by hand']); return; }
+    plan.push({ x, cur });
+  });
+  const adds = plan.filter((p) => !p.cur), ups = plan.filter((p) => p.cur), fams = new Set(plan.map((p) => p.x.parentMobile));
+  const by = {}; plan.forEach(({ x }) => { const k = `${campusShort(x.campus)} · ${x.grade}`; by[k] = (by[k] || 0) + 1; });
+  box.innerHTML = `<div class="note" style="margin-top:10px"><b>${plan.length} children ready</b>: ${adds.length} new, ${ups.length} to update · ${fams.size} families (one login each) · ${plan.filter((p) => !p.x.admissionNo).length} without an admission number yet.
+    <div class="small muted" style="margin-top:4px">${Object.entries(by).sort().map(([k, v]) => `${esc(k)} ${v}`).join(' · ')}</div>
+    ${skipped.length ? `<details style="margin-top:8px"><summary><b>${skipped.length} not imported</b></summary><table style="font-size:12px">${skipped.map(([x, w]) => `<tr><td>Row ${x.line}</td><td>${esc(x.name)}</td><td>${esc(campusShort(x.campus))} ${esc(x.grade)}</td><td>${esc(w)}</td></tr>`).join('')}</table></details>` : ''}
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="impgo">Import ${plan.length} children</button></div><div id="impp" class="small muted" style="margin-top:6px"></div></div>`;
+  $('#impgo').onclick = () => busy($('#impgo'), async () => {
+    let done = 0;
+    try {
+      for (let k = 0; k < plan.length; k += 120) {
+        const b = writeBatch(db);
+        plan.slice(k, k + 120).forEach(({ x, cur }) => {
+          const data = { name: x.name, grade: x.grade, section: x.section || 'A', campus: x.campus, dob: x.dob, gender: x.gender, familyId: x.parentMobile, parentName: x.parentName, parentMobile: x.parentMobile,
+            otherMobile: x.otherMobile, otherName: x.otherName, fatherName: x.fatherName, motherName: x.motherName, fatherMobile: x.fatherMobile, motherMobile: x.motherMobile, extraMobile: x.extraMobile,
+            email: x.email, teacherNote: x.teacherNote, admNoCheck: x.admNoCheck, checkNote: x.checkNote, existing: true, imported: serverTimestamp() };
+          const ref = cur ? doc(db, 'students', cur.id) : doc(collection(db, 'students'));
+          if (x.admissionNo && (!cur || cur.admissionNo !== x.admissionNo)) {
+            data.admissionNo = x.admissionNo;
+            if (!nos[x.admissionNo]) b.set(doc(db, 'admissionNos', x.admissionNo), { studentId: ref.id, campus: x.campus, existing: true, at: serverTimestamp() });
+          }
+          if (cur) b.update(ref, { ...data, history: [...(cur.history || []), historyEntry('Details updated from the checked student list')] });
+          else b.set(ref, { ...data, admissionNo: x.admissionNo || '', status: 'Enrolment Confirmed', created: serverTimestamp(), history: [historyEntry(`Existing student imported${x.admissionNo ? ' · Admission No. ' + x.admissionNo : ''}`)] });
+          b.set(doc(db, 'families', x.parentMobile), { parentName: x.parentName, parentMobile: x.parentMobile, ...(x.otherMobile ? { otherMobile: x.otherMobile, otherName: x.otherName } : {}), ...(x.email ? { email: x.email } : {}), updated: serverTimestamp() }, { merge: true });
+        });
+        await b.commit(); done = Math.min(plan.length, k + 120); $('#impp').textContent = `Saved ${done} of ${plan.length}…`;
+      }
+      cacheClear(); $('#impp').innerHTML = `<b style="color:#0B7A1F">✓ ${done} children saved.</b> Next: Continue 2027–28 → send each family its login link, or share the common link ${esc(appLink('join'))}`;
+      $('#impgo').disabled = true;
+    } catch (e) { $('#impp').innerHTML = `<span class="err">Stopped after ${done}: ${esc(niceError(e))}. Run the import again – saved children are matched, not doubled.</span>`; }
   });
 }
 
