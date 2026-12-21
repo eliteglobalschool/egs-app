@@ -1635,7 +1635,9 @@ function paneSettings() {
     ${S.profile.role === 'admin' ? `<div class="note" style="margin-top:16px"><b>Cashfree keys</b> <span class="muted small">– paste from Cashfree → Developers → API Keys. They go straight to the school server (not stored in the app) and are checked at once.</span>
     <div class="grid2" style="margin-top:8px"><div><label for="ckm">Mode</label><select id="ckm"><option value="production">Live (real payments)</option><option value="sandbox">Test (sandbox)</option></select></div>
     <div><label for="cki">App ID (x-client-id)</label><input id="cki" autocomplete="off" spellcheck="false" placeholder="leave empty to keep the saved one"></div>
-    <div><label for="cks">Secret Key (x-client-secret)</label><input id="cks" type="password" autocomplete="new-password" spellcheck="false" placeholder="paste the Secret Key"></div></div>
+    <div><label for="cks">Secret Key (x-client-secret)</label><input id="cks" type="password" autocomplete="new-password" spellcheck="false" placeholder="paste the Secret Key"></div><div></div>
+    <div><label for="ckvs">Easy Split vendor ID – Smart Campus</label><input id="ckvs" autocomplete="off" spellcheck="false" placeholder="after Cashfree approves Easy Split"></div>
+    <div><label for="ckvt">Easy Split vendor ID – Star Campus</label><input id="ckvt" autocomplete="off" spellcheck="false" placeholder="after Cashfree approves Easy Split"></div></div>
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="cksave">Save &amp; check keys</button><button class="btn ghost" id="ckcheck">Check saved keys</button></div><div id="ckout" style="margin-top:8px"></div></div>` : ''}</div>
     <div class="card" data-fold style="display:none"><h2>₹500 payment by UPI (backup)</h2><p class="muted small" style="margin:0">Until Cashfree is approved, parents pay the ${esc(N('appFee'))} by UPI at the end of the form and type the 12-digit reference (UTR). Leave empty to show "pay at the campus office".</p>
     <div class="grid2"><div><label for="us">Smart Campus UPI ID</label><input id="us" value="${esc(S.app.upiSmart || '')}" placeholder="e.g. egsmadhavaram@sbi"></div><div><label for="ut">Star Campus UPI ID</label><input id="ut" value="${esc(S.app.upiStar || '')}" placeholder="e.g. egsvillivakkam@sbi"></div>
@@ -1790,17 +1792,18 @@ function paneSettings() {
     if (v.cashfree && !S.app.uploadUrl) return toast('First save the Apps Script address.');
     try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, ...v }); Object.assign(S.app, v); toast('Saved.'); } catch (e) { toast(niceError(e)); }
   });
-  const ckShow = (r) => { $('#ckout').innerHTML = `<div class="note" style="border-color:${r.accepted ? '#008a17' : '#B3261E'}"><b style="color:${r.accepted ? '#008a17' : '#B3261E'}">${r.accepted ? '✓ Keys accepted by Cashfree' : '✗ Cashfree did not accept these keys'}</b><br><span class="small">${esc(r.msg || '')}</span></div>`; };
+  const ckShow = (r) => { $('#ckout').innerHTML = `<div class="note" style="border-color:${r.accepted ? '#008a17' : '#B3261E'}"><b style="color:${r.accepted ? '#008a17' : '#B3261E'}">${r.accepted ? '✓ Keys accepted by Cashfree' : '✗ Cashfree did not accept these keys'}</b><br><span class="small">${esc(r.msg || '')}</span>${r.split ? `<br><span class="small"><b>Easy Split:</b> ${r.split.smart || r.split.star ? `Smart ${r.split.smart ? 'vendor ' + esc(r.split.smart) + ' ✓' : 'not set'} · Star ${r.split.star ? 'vendor ' + esc(r.split.star) + ' ✓' : 'not set'} – new payments are sent to each school's account` : 'not set yet – all payments settle to the main account, tagged Smart / Star in the app'}</span>` : ''}</div>`; };
   if ($('#cksave')) {
     $('#cksave').onclick = () => busy($('#cksave'), async () => {
       const clean = (v) => v.replace(/[\s\u00A0\u200B-\u200D\u2060\uFEFF"']/g, '');
       const mode = $('#ckm').value, id = clean($('#cki').value), sec = clean($('#cks').value);
-      if (!id && !sec) return toast('Paste the Secret Key (and the App ID if it changed).');
+      const vs = clean($('#ckvs').value), vt = clean($('#ckvt').value);
+      if (!id && !sec && !vs && !vt) return toast('Paste the Secret Key (and the App ID if it changed), or the Easy Split vendor IDs.');
       if (sec && !(mode === 'production' ? /^cfsk_ma_prod_/ : /^cfsk_ma_test_/).test(sec)) return toast(mode === 'production' ? 'This is not a Live Secret Key – it should start with cfsk_ma_prod_' : 'This is not a Test Secret Key – it should start with cfsk_ma_test_');
       if (id && mode === 'sandbox' && !/^TEST/i.test(id)) return toast('A Test App ID starts with TEST.');
       if (id && mode === 'production' && /^TEST/i.test(id)) return toast('This is a Test App ID – choose Mode "Test", or paste the Live App ID.');
       $('#ckout').innerHTML = 'Saving and asking Cashfree…';
-      try { const r = await callScript({ action: 'cfKeys', mode, appId: id, secret: sec }); $('#cki').value = ''; $('#cks').value = ''; ckShow(r); }
+      try { const r = await callScript({ action: 'cfKeys', mode, appId: id, secret: sec, vendorSmart: vs, vendorStar: vt }); ['#cki', '#cks', '#ckvs', '#ckvt'].forEach((x) => ($(x).value = '')); ckShow(r); }
       catch (e) { $('#ckout').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
     });
     $('#ckcheck').onclick = () => busy($('#ckcheck'), async () => {
