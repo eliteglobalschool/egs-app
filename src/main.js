@@ -2541,17 +2541,16 @@ function viewPayFirst(k) {
       <div class="pfs"><div class="pfn">4</div><div><h3>Book your ${esc(N('slot'))}</h3><p>A friendly visit to the campus for you and ${nm}. Please bring the original documents that day.</p></div></div>
     </section>
     <div class="pfhelp">🤝 <b>Need help at any step?</b> We're happy to guide you. Smart Campus <a href="tel:+919677792342">96777 92342</a> · Star Campus <a href="tel:+919498070404">94980 70404</a></div>
-    <label class="decl big" style="margin-top:12px"><input id="ack" type="checkbox"><span>I have read the steps above and accept the <a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>. Admission is given only on the basis of age, documents and seats.</span></label>
-    <button class="btn block" id="go" disabled style="margin-top:12px">I'm ready – continue to the ₹500 fee</button>
+    <button class="btn block" id="go" style="margin-top:14px">I'm ready – continue to the ₹500 fee</button>
     <button class="btn ghost block" id="office" style="margin-top:8px">I'd rather pay at the campus office</button>
     <div id="offmsg"></div>
     <button class="linkbtn" id="later" style="display:block;margin:10px auto 0">I'll do it later</button>
+    <p class="small muted" style="text-align:center;margin:18px 0 0">By continuing you accept the school's <a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>. Admission is given only on the basis of the child's age, documents and seat availability.</p>
   </div></div>`);
   bindOut();
-  $('#ack').onchange = () => ($('#go').disabled = !$('#ack').checked);
   $('#later').onclick = () => viewParent();
   $('#office').onclick = () => { $('#offmsg').innerHTML = `<div class="note" style="margin-top:10px">Please pay ₹500 at the ${esc(campusShort(camp))} office (cash, UPI or card) – call <a href="tel:+91${tel.replace(/\D/g, '')}">${tel}</a> for the timings. As soon as the office records it, the application form opens here in the app and you get the receipt on WhatsApp.</div>`; };
-  $('#go').onclick = () => $('#ack').checked && busy($('#go'), async () => {
+  $('#go').onclick = () => busy($('#go'), async () => {
     try { await updateDoc(doc(db, 'students', k.id), { 'application.payFirst': true }); } catch (e) { /* the flag only fixes the order; carry on */ }
     k.application = { ...(k.application || {}), payFirst: true };
     if (cfOn()) return cfPay(k, 'app').catch((e) => toast(e.message || niceError(e)));
