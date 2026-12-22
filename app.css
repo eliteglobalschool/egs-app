@@ -613,3 +613,33 @@ details.contcard:not([open]) .feesum::before{content:'▸ ';color:#C9A24B}
 .ytk{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#6B7390}
 .yt.next{background:#FFFBF2;border-color:#F1E2B9}.yt.next.ok{background:#EAF7EF;border-color:#BFE6CD}.yt.next.no{background:#F4F4F6}
 .yarrow{align-self:center;color:#C9A24B;font-weight:700;font-size:20px}
+/* home: next step first, greeting, child switcher */
+.yb-also{background:#fff;color:#18203A;border-radius:14px;padding:10px 14px;margin-top:16px}
+.todo1{margin-bottom:14px}
+.hello{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin:4px 2px 16px}
+.hello h2{margin:0;font-size:21px}.hello .hero-k{color:#6B7390}.hello .hero-q{margin:0}
+.ktabs{display:flex;gap:8px;overflow-x:auto;margin:0 0 10px;padding:2px}
+.ktab{display:flex;align-items:center;gap:8px;border:1.5px solid #E3E7F2;background:#fff;border-radius:14px;padding:6px 14px 6px 6px;cursor:pointer;font:inherit;color:inherit;white-space:nowrap}
+.ktab b{display:block;font-size:14px;line-height:1.2}.ktab small{color:#6B7390;font-size:12px}
+.ktab.on{border-color:#24336A;background:#24336A;color:#fff}.ktab.on small{color:#C9D2F0}
+.kidcard.khide{display:none}
+/* plans: sports by campus */
+.pl-sportcols{display:grid;grid-template-columns:1.6fr 1fr;gap:14px}
+@media(max-width:760px){.pl-sportcols{grid-template-columns:1fr}}
+.pl-spc{border-radius:18px;padding:14px;border:1px solid #EEF0F6;background:#fff}
+.pl-spc.smart{border:2px solid #2E9E66;background:#F3FBF6}
+.pl-free{background:linear-gradient(135deg,#1f7a4d,#2E9E66);color:#fff;border-radius:14px;padding:14px 16px;margin-bottom:12px;position:relative;overflow:hidden}
+.pl-free::after{content:'';position:absolute;right:-30px;top:-30px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.12)}
+.pl-freek{font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;opacity:.9}
+.pl-freev{font-size:40px;font-weight:800;letter-spacing:1px;line-height:1.05;margin:4px 0}
+.pl-frees{font-size:14px}.pl-free b{font-size:16px;background:rgba(255,255,255,.2);padding:1px 6px;border-radius:6px}
+.pl-paid{background:#F5F7FC;border-radius:14px;padding:14px 16px;margin-bottom:12px}
+.pl-paidv{font-size:28px;font-weight:800;color:#24336A;margin:4px 0}.pl-paidv small{font-size:14px;font-weight:600;color:#6B7390}
+.pl-spc .pl-sports{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.pl-spc .pl-sp{padding:10px 6px}.pl-spc .pl-sp i{width:42px;height:42px;font-size:21px}
+.pl-soon{margin-top:22px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:14px;border-radius:14px;background:#F5F7FC;font-size:13.5px}
+.pl-soon b{flex-basis:100%;font-size:14px}.pl-soon span{background:#fff;border:1px solid #E3E7F2;border-radius:999px;padding:5px 10px}
+/* continue: 3 steps */
+.steps3{display:flex;gap:6px;margin:0 0 12px}.steps3 span{flex:1;text-align:center;font-size:12.5px;font-weight:700;padding:8px 4px;border-radius:10px;background:#EEF1FA;color:#6B7390}
+.steps3 span.on{background:#24336A;color:#fff}
+.stepn{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#24336A;color:#fff;font-size:12px;font-weight:800;margin-right:6px;vertical-align:1px}

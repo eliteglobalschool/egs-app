@@ -554,12 +554,16 @@ function famHero(p, kids) {
     if (st === 'Admission Offered' && f.balance > 0) todo.push(`<li><span class="dot r"></span><span>Pay the balance fees for <b>${first(k.name)}</b></span><button class="linkbtn" ${go}>View</button></li>`);
   });
   const ck = kids.filter((k) => isContKid(k) && !k.cont2728 && contOpen());
-  if (ck.length) todo.unshift(`<li><span class="dot o"></span><span>Share your 2027–28 plans for <b>${ck.map((k) => first(k.name)).join(' and ')}</b> by <b>${esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, ''))}</b></span><button class="linkbtn" data-cont="${ck[0].id}">Open</button></li>`);
   const camp = (kids.find((k) => k.campus) || {}).campus, tel = camp === 'STAR' ? '919498070404' : '919677792342';
-  return `<section class="fhero"><div class="hero-l"><div class="hero-k">${hi}</div><h2>${esc(p.name || 'Parent')}</h2>
-      <div class="hero-kids">${kids.map((k) => `<button class="kchip" data-goto="${k.id}"><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span>${first(k.name)} <small>${esc(k.grade || '')}</small></button>`).join('')}</div>
-      <div class="hero-q"><button class="btn small gold" id="hq_pay">Payments &amp; receipts</button><button class="btn small ghost" id="hq_fam">My family</button><button class="btn small ghost" id="hq_help">Help &amp; FAQs</button><a class="btn small ghost" href="tel:+${tel}">Call the campus</a><a class="btn small ghost" href="https://wa.me/${tel}" target="_blank" rel="noopener">WhatsApp</a></div></div>
-    <div class="hero-r"><div class="hero-t">${todo.length ? `Needs your attention <b>${todo.length}</b>` : 'All up to date'}</div>${todo.length ? `<ul class="htodo">${todo.join('')}</ul>` : '<p class="muted small" style="margin:6px 0 0">Nothing is pending right now. We will let you know here and on WhatsApp when something needs you.</p>'}</div></section>`;
+  const names = (ks) => ks.map((k) => first(k.name)).join(' and ');
+  const top = ck.length
+    ? `<section class="yb"><div class="yb-art">${SKYLINE}</div><div class="yb-in"><div class="yb-k">Your next step · by ${esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, ''))}</div>
+        <h2>Share your 2027–28 plans</h2><p>See what's new at Elite next year, then tell us your plans for ${names(ck)}.</p>
+        <button class="btn gold" data-cont="${ck[0].id}">Open →</button>
+        ${todo.length ? `<div class="yb-also"><div class="hero-t">Also to do <b>${todo.length}</b></div><ul class="htodo">${todo.join('')}</ul></div>` : ''}</div></section>`
+    : todo.length ? `<section class="card todo1"><div class="hero-t">Needs your attention <b>${todo.length}</b></div><ul class="htodo">${todo.join('')}</ul></section>` : '';
+  return top + `<section class="hello"><div><div class="hero-k">${hi}</div><h2>${esc(p.name || 'Parent')}</h2></div>
+    <div class="hero-q"><button class="btn small gold" id="hq_pay">Payments &amp; receipts</button><button class="btn small ghost" id="hq_fam">My family</button><button class="btn small ghost" id="hq_help">Help &amp; FAQs</button><a class="btn small ghost" href="tel:+${tel}">Call the campus</a><a class="btn small ghost" href="https://wa.me/${tel}" target="_blank" rel="noopener">WhatsApp</a></div></section>`;
 }
 const initials = (n) => String(n || '').trim().split(/\s+/).filter((w) => w.length > 1).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 async function viewParent(pv) {
@@ -573,12 +577,14 @@ async function viewParent(pv) {
   try {
     const kids = pv ? pv.kids : (await getDocs(query(collection(db, 'students'), where('familyId', '==', p.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() }));
     if (!kids.length) { $('#kids').innerHTML = '<div class="card">No children are linked yet. Please contact the school office.</div>'; return; }
-    $('#kids').innerHTML = famHero(p, kids) + contBannerHtml(kids) + kids.map((k) => `<div class="card kidcard" id="kid-${k.id}">
+    $('#kids').innerHTML = famHero(p, kids) + (kids.length > 1 ? `<div class="ktabs" role="tablist">${kids.map((k, i) => `<button role="tab" class="ktab ${i ? '' : 'on'}" data-ktab="${k.id}"><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span><span><b>${esc(k.name.split(' ')[0])}</b><small>${esc(k.grade || '')}</small></span></button>`).join('')}</div>` : '') + kids.map((k, i) => `<div class="card kidcard ${i ? 'khide' : ''}" id="kid-${k.id}">
       <div class="row kidhead"><span class="av big ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span><div class="grow"><div style="font-size:18px;font-weight:700">${esc(k.name)}</div>
       <div class="muted small">${esc(k.grade)} · ${esc(CAMPUSES[k.campus] || '')}${k.admissionNo ? ` · Adm. No. <b>${esc(k.admissionNo)}</b>` : ''}</div></div>${statusPill(k)}</div>
       ${k.existing && !(contCardHtml(k) + paidListHtml(k)).trim() ? yearStripHtml(k) + '</div>' : kidBody(k)}`).join('') +
       `<div class="soon"><b>Coming soon in this app</b><span>🗓️ Attendance</span><span>📚 Homework</span><span>⏰ Timetable</span><span>📢 Circulars</span></div>`;
-    $$('[data-goto]').forEach((b) => (b.onclick = () => { const el = $('#kid-' + b.dataset.goto); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400); } }));
+    const showKid = (id) => { $$('.kidcard').forEach((c) => c.classList.toggle('khide', c.id !== 'kid-' + id)); $$('[data-ktab]').forEach((t) => t.classList.toggle('on', t.dataset.ktab === id)); };
+    $$('[data-ktab]').forEach((t) => (t.onclick = () => showKid(t.dataset.ktab)));
+    $$('[data-goto]').forEach((b) => (b.onclick = () => { showKid(b.dataset.goto); const el = $('#kid-' + b.dataset.goto); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400); } }));
     if ($('#hq_pay')) $('#hq_pay').onclick = () => (pv ? toast('Preview only.') : parentTab('pay'));
     if ($('#hq_fam')) $('#hq_fam').onclick = () => (pv ? toast('Preview only.') : parentTab('fam'));
     if ($('#hq_help')) $('#hq_help').onclick = () => (pv ? toast('Preview only.') : parentTab('help'));
@@ -3394,12 +3400,8 @@ async function viewContinue(k) {
   const cls = `${p.next}${p.star5 ? ' – Smart Campus, Madhavaram' : ''}`;
   const ln = (a, b, cls2 = '') => `<div class="ln ${cls2}"><span>${a}</span><span>${b}</span></div>`;
   render(`<div class="wrap mid">${topBar('2027–28', k.name)}<div class="body">
-  <div class="card"><div class="kicker" style="margin:0">Thank you for being part of the Elite family</div>
-    <h2 style="margin:6px 0 4px">What would you like to do in 2027–28?</h2>
-    <p class="muted" style="margin:0 0 10px">Next year ${esc(k.name.split(' ')[0])} moves to <b>${esc(cls)}</b>.</p>
-    <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn grow" id="cp_pickyes">Continue at Elite</button><button class="btn ghost grow" id="cp_no">We will not continue</button></div></div>
-  <div id="cp_yesbox" style="display:none">
-  <details class="card contcard" id="cp_fee"><summary class="feesum"><b>Step 1 · See ${esc(k.name.split(' ')[0])}'s 2027–28 fee</b><span class="small muted"> – what is included and what is not. Please open this before you confirm.</span></summary>
+  <div class="steps3"><span class="on" id="st1">1 · See the fee</span><span id="st2">2 · Your choice</span><span id="st3">3 · Details &amp; send</span></div>
+  <details class="card contcard" id="cp_fee"><summary class="feesum"><span class="stepn">1</span><b>See ${esc(k.name.split(' ')[0])}'s 2027–28 fee</b><span class="small muted"> – what is included and what is not. Tap to open.</span></summary>
     <h2 style="margin:10px 0 2px">${esc(k.name)} – ${esc(cls)}, 2027–28</h2><div class="muted small">${p.star5 ? 'Grade 6 onwards is at Smart Campus, Madhavaram. The campus-transfer benefit of ₹2,000 is included.' : esc(CAMPUSES[p.campus] || '')}</div>
     <div class="feecard">${ln(`2027–28 fee for ${esc(p.next)}`, p.newYear.toLocaleString('en-IN'))}
       ${p.benefit ? ln('Your Elite family benefit', '− ' + p.benefit.toLocaleString('en-IN'), 'g') : ''}
@@ -3415,10 +3417,16 @@ async function viewContinue(k) {
     <div class="note" style="margin-top:12px;font-size:13.5px"><b>Not included in the fee above – charged separately:</b><ul style="margin:6px 0 0 18px;padding:0">
       <li>School transport – by route and stop, for children who use the bus</li>
       ${p.campus === 'STAR' ? `<li>Evening sports at Star Campus – optional, ${rupees(SPORTS_FEE)} for ${SPORTS_SESSIONS} sessions a term</li>` : ''}
-      <li>Coaching programmes and the JEE / NEET foundation programme – optional; details and fees are shared before they begin</li>
+      ${['Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9'].includes(k.grade) ? '<li>JEE / NEET foundation (Grades 6–9) – optional; details and fees are shared before it begins</li>' : ''}
       <li>Optional costs, informed in advance: field trips, competition and Olympiad entry fees, event costumes, extra uniform sets, and replacing lost books or ID cards</li></ul></div>
     <details class="note" style="margin-top:10px;font-size:13.5px"><summary><b>Good to know before you confirm</b></summary><ul style="margin:6px 0 0 18px;padding:0">${GOOD_TO_KNOW().map((x) => `<li>${x}</li>`).join('')}</ul></details></details>
-  <div class="card"><h3 style="margin:0 0 8px">How would you like to pay?</h3>
+  <div class="card" id="cp_choice"><div class="kicker" style="margin:0"><span class="stepn">2</span> Your choice</div>
+    <h2 style="margin:6px 0 4px">What would you like to do in 2027–28?</h2>
+    <p class="muted" style="margin:0 0 10px">Next year ${esc(k.name.split(' ')[0])} moves to <b>${esc(cls)}</b>.</p>
+    <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn grow" id="cp_pickyes">Continue at Elite</button><button class="btn ghost grow" id="cp_no">We will not continue</button></div></div>
+  <div id="cp_yesbox" style="display:none">
+
+  <div class="card"><div class="kicker" style="margin:0 0 6px"><span class="stepn">3</span> A few details</div><h3 style="margin:0 0 8px">How would you like to pay?</h3>
     ${seg('cp_plan', ['Term 1 + Term 2', 'Full year (₹2,000 off)', 'Tell me about Big Savings'], c.plan || 'Term 1 + Term 2')}
     <div class="small muted" style="margin-top:6px">Big Savings: pay the term fees for 3, 5 or 7 years at today's rate and save 7%, 10% or 15%. Accounts will call you.</div>
     <h3 style="margin:16px 0 8px">School bus in 2027–28</h3>
@@ -3430,7 +3438,7 @@ async function viewContinue(k) {
     <label for="cp_addr">Home address</label><textarea id="cp_addr" rows="2">${esc(c.address || fam.address || (k.application || {}).address || '')}</textarea></div>
   <div class="card"><label class="chk" style="align-items:flex-start;margin:0 0 12px"><input type="checkbox" id="cp_ack" ${c.ack ? 'checked' : ''}> <span>I have read ${esc(k.name)}'s 2027–28 fee above. I understand that Term 1 is due by 5 Feb 2027 and Term 2 by ${esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''))}, and that transport and optional after-school programmes (evening classes, sports, extra-curricular activities) are charged separately.</span></label>
     <button class="btn block" id="cp_yes">Confirm – ${esc(k.name)} continues in 2027–28</button></div></div>
-  <div class="card" id="cp_nocard" style="display:none"><div id="cp_nobox" style="margin-top:4px"><label>Please tell us why</label>${seg('cp_why', CONT_REASONS, c.reason || '')}
+  <div class="card" id="cp_nocard" style="display:none"><div class="kicker" style="margin:0 0 6px"><span class="stepn">3</span> A few details</div><div id="cp_nobox" style="margin-top:4px"><label>Please tell us why</label>${seg('cp_why', CONT_REASONS, c.reason || '')}
       <label for="cp_note" style="margin-top:8px">Anything you would like us to know (optional)</label><textarea id="cp_note" rows="2">${esc(c.note || '')}</textarea>
       <label class="chk" style="margin-top:8px"><input type="checkbox" id="cp_tc" ${c.tc ? 'checked' : ''}> I will need the Transfer Certificate</label>
       <button class="btn block" id="cp_nogo" style="margin-top:10px;background:#5A6380">Send my answer</button></div></div>
@@ -3439,14 +3447,16 @@ async function viewContinue(k) {
   bindOut(); bottomNav();
   $$('input[name=cp_bus]').forEach((r) => r.addEventListener('change', () => { $('#cp_stopw').style.display = radio('cp_bus') === 'Yes, we need the bus' ? '' : 'none'; }));
   $('#cp_back').onclick = () => viewParent();
-  const pick = (yes) => { $('#cp_yesbox').style.display = yes ? '' : 'none'; $('#cp_nocard').style.display = yes ? 'none' : ''; $('#cp_pickyes').classList.toggle('ghost', !yes); $('#cp_no').classList.toggle('ghost', yes);
-    (yes ? $('#cp_fee') : $('#cp_nocard')).scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  let feeSeen = !!c.choice; const stp = (n) => [1, 2, 3].forEach((i) => $('#st' + i).classList.toggle('on', i <= n));
+  $('#cp_fee').addEventListener('toggle', () => { if ($('#cp_fee').open) { feeSeen = true; stp(Math.max(2, $('#cp_yesbox').style.display === '' || $('#cp_nocard').style.display === '' ? 3 : 2)); } });
+  const pick = (yes) => { if (!feeSeen) { $('#cp_fee').open = true; $('#cp_fee').scrollIntoView({ behavior: 'smooth', block: 'start' }); return toast('Please look at the 2027–28 fee first (step 1).'); } stp(3); $('#cp_yesbox').style.display = yes ? '' : 'none'; $('#cp_nocard').style.display = yes ? 'none' : ''; $('#cp_pickyes').classList.toggle('ghost', !yes); $('#cp_no').classList.toggle('ghost', yes);
+    (yes ? $('#cp_yesbox') : $('#cp_nocard')).scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   $('#cp_pickyes').onclick = () => pick(true);
   $('#cp_no').onclick = () => pick(false);
   if (c.choice === 'continue') { $('#cp_yesbox').style.display = ''; $('#cp_pickyes').classList.remove('ghost'); }
   else if (c.choice === 'discontinue') { $('#cp_nocard').style.display = ''; }
   else $('#cp_no').classList.add('ghost');
-  let feeSeen = !!c.ack; $('#cp_fee').addEventListener('toggle', () => { if ($('#cp_fee').open) feeSeen = true; });
+  if (c.choice) stp(3);
   const save = async (choice, btn) => {
     if (vaOn && vaOn()) return toast('View-as mode: nothing is saved.');
     const bus = radio('cp_bus');
@@ -3663,7 +3673,9 @@ const SKYLINE = (() => {
   r.push('<circle cx="430" cy="38" r="14" class="w"/>');
   return `<svg class="skyline" viewBox="0 0 500 202" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4">${r.join('')}</g></svg>`;
 })();
-const SPORT_ICON = { Karate: '🥋', Silambam: '🏑', Basketball: '🏀', Cricket: '🏏', Football: '⚽', 'Table tennis': '🏓', Throwball: '🤾', Volleyball: '🏐', 'Basic fitness': '💪' };
+const SILAMBAM_SVG = '<svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><g stroke-linecap="round"><line x1="5" y1="27" x2="27" y2="5" stroke="#8B5A2B" stroke-width="3"/><line x1="5" y1="5" x2="27" y2="27" stroke="#A86B32" stroke-width="3"/><g stroke="#E0A83A" stroke-width="3.6"><line x1="6.5" y1="25.5" x2="8.5" y2="23.5"/><line x1="23.5" y1="8.5" x2="25.5" y2="6.5"/><line x1="6.5" y1="6.5" x2="8.5" y2="8.5"/><line x1="23.5" y1="23.5" x2="25.5" y2="25.5"/></g></g></svg>';
+const STAR_SPORTS = ['Silambam', 'Karate', 'Football'];
+const SPORT_ICON = { Karate: '🥋', Silambam: SILAMBAM_SVG, Basketball: '🏀', Cricket: '🏏', Football: '⚽', 'Table tennis': '🏓', Throwball: '🤾', Volleyball: '🏐', 'Basic fitness': '💪' };
 // One family banner on Home (instead of a card under every child)
 function contBannerHtml(kids) {
   if (!contOpen()) return '';
@@ -3701,26 +3713,27 @@ function viewPlans(kids) {
 
     <div class="pl-h"><span>01</span><div><h2>Two campuses, one Elite family</h2><p>From the first day of school to Grade 9.</p></div></div>
     <div class="pl-camps">
-      ${camp('star', 'campus-star.jpg', 'Star Campus', 'Villivakkam', 'LKG – Grade 5', [feat('🏫', 'Caring primary classrooms, close to home'), feat('⚽', 'Evening sports – 9 sports'), feat('🤝', 'Remedial support classes'), feat('🚌', 'School transport')], '')}
-      ${camp('smart', 'campus-smart.jpg', 'Smart Campus', 'Madhavaram', 'Pre-KG – Grade 9', [feat('🌳', 'Big campus and playground'), feat('🔬', 'Modern lab facilities'), feat('🖥️', 'Smart classrooms'), feat('🏆', 'Professional sports training'), feat('🎯', 'JEE / NEET foundation'), feat('🍽️', 'Canteen and transport')], 'Bigger campus')}
+      ${camp('star', 'campus-star.jpg', 'Star Campus', 'Villivakkam', 'LKG – Grade 5', [feat('⚽', 'Evening sports – silambam, karate, football'), feat('🤝', 'Remedial support classes'), feat('🚌', 'School transport'), feat('🎓', 'Grade 6 onwards at Smart Campus')], '')}
+      ${camp('smart', 'campus-smart.jpg', 'Smart Campus', 'Madhavaram', 'Pre-KG – Grade 9', [feat('🌳', 'Big campus and playground'), feat('🔬', 'Modern lab facilities'), feat('🖥️', 'Smart classrooms'), feat('🏆', 'Evening sports – 9 sports'), feat('🎯', 'JEE / NEET foundation, Grades 6–9'), feat('🍽️', 'Canteen and transport')], 'Bigger campus')}
     </div>
     <div class="pl-visit">🏫 <span>Star Campus family? Many families choose to move to Smart Campus early for the bigger campus. <b>Talk to us – we would love to show you around.</b></span></div>
 
-    <div class="pl-h"><span>02</span><div><h2>Evening sports</h2><p>Coached sessions after school, at both campuses.</p></div></div>
-    <div class="pl-sports">${EVE_SPORTS.map((s) => `<div class="pl-sp"><i>${SPORT_ICON[s] || '🏅'}</i><span>${esc(s)}</span></div>`).join('')}</div>
-    <div class="pl-stats"><div><b>${SPORTS_SESSIONS}</b><span>sessions in Term 1</span></div><div><b>${SPORTS_SESSIONS}</b><span>sessions in Term 2</span></div><div><b>${EVE_SPORTS.length}</b><span>sports to choose from</span></div></div>
-    <div class="pl-price">
-      <div class="pl-pt smart"><div class="pl-ptk">Smart Campus</div><div class="pl-ptv">Included</div><div class="pl-pts">for every student in 2027–28<br><s>${rupees(SPORTS_FEE)}</s> a term – our gift to you</div></div>
-      <div class="pl-pt star"><div class="pl-ptk">Star Campus</div><div class="pl-ptv">${rupees(SPORTS_FEE)}</div><div class="pl-pts">a term for ${SPORTS_SESSIONS} coached sessions<br>optional – join any time</div></div></div>
+    <div class="pl-h"><span>02</span><div><h2>Evening sports</h2><p>Coached sessions after school.</p></div></div>
+    <div class="pl-sportcols">
+      <div class="pl-spc smart"><div class="pl-free"><div class="pl-freek">Smart Campus · 2027–28</div><div class="pl-freev">FREE</div><div class="pl-frees">for every Smart Campus student – worth <b>${rupees(SPORTS_FEE)}</b> a term</div></div>
+        <div class="pl-sports">${EVE_SPORTS.map((x) => `<div class="pl-sp"><i>${SPORT_ICON[x] || '🏅'}</i><span>${esc(x)}</span></div>`).join('')}</div></div>
+      <div class="pl-spc star"><div class="pl-paid"><div class="pl-freek">Star Campus</div><div class="pl-paidv">${rupees(SPORTS_FEE)} <small>a term</small></div><div class="pl-frees">optional – your child can join any time</div></div>
+        <div class="pl-sports">${STAR_SPORTS.map((x) => `<div class="pl-sp"><i>${SPORT_ICON[x] || '🏅'}</i><span>${esc(x)}</span></div>`).join('')}</div></div></div>
+    <p class="small muted" style="margin:8px 2px 0">${SPORTS_SESSIONS} coached sessions in each term.</p>
 
     <div class="pl-h"><span>03</span><div><h2>Evening classes</h2><p>Extra support, and a head start for the years ahead.</p></div></div>
     <div class="pl-classes">
-      <div class="pl-cl"><i>🤝</i><h4>Remedial classes</h4><p>Extra help for children who need it.</p><span class="pl-badge g">Free</span></div>
-      <div class="pl-cl"><i>🎯</i><h4>Coaching programmes</h4><p>With a leading coaching partner. Details before they begin.</p><span class="pl-badge">Optional</span></div>
-      <div class="pl-cl"><i>🔬</i><h4>JEE / NEET foundation</h4><p>For Grades 6–9 at Smart Campus.</p><span class="pl-badge o">Coming in 2027–28</span></div></div>
+      <div class="pl-cl"><i>🤝</i><h4>Remedial classes</h4><p>Extra help for children who need it, at both campuses.</p><span class="pl-badge g">Free</span></div>
+      <div class="pl-cl"><i>🔬</i><h4>JEE / NEET foundation</h4><p>A foundation programme for Grades 6–9 at Smart Campus.</p><span class="pl-badge o">Coming in 2027–28</span></div></div>
 
     <div class="pl-h"><span>04</span><div><h2>Grow the Elite family</h2><p>Know a family who would love Elite?</p></div></div>
     ${refCardHtml(k0.familyId || k0.parentMobile)}
+    <div class="pl-soon"><b>Before school reopens on 7 April 2027, we will share:</b><span>⏰ School timings</span><span>🗓️ Academic calendar</span><span>📚 Book and kit dates</span><span>👩‍🏫 Class sections and teachers</span></div>
 
     ${toAnswer.length && contOpen() ? `<section class="pl-cta"><div class="pl-h" style="margin:0 0 12px"><span>05</span><div><h2>Your plans for 2027–28</h2><p>Please tell us what you would like to do next year${toAnswer.length > 1 ? ', for each child' : ''}.</p></div></div>
       ${toAnswer.map((k) => { const p = contPlan(k) || {}; const done = k.cont2728; return `<button class="pl-ck ${done ? 'done' : ''}" data-plan="${esc(k.id)}"><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span>
@@ -3733,6 +3746,7 @@ function viewPlans(kids) {
 // pop-up once a day during the Reservation Period
 // Once a day until answered: the 2027–28 place and the family benefit, shown as a gift
 function contPopup(kids, force) {
+  if (!force) return false; // replaced by the 'Your next step' card on Home
   if (!contOpen()) return false;
   const ks = kids.filter((k) => isContKid(k) && !k.cont2728); if (!ks.length) return false;
   // Every 4 hours; on the last two days (deadline and the day before) every time the app is opened
