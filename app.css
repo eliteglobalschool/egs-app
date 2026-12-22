@@ -664,3 +664,5 @@ details.contcard:not([open]) .feesum::before{content:'▸ ';color:#C9A24B}
 .pl-cta h2{margin:4px 0 0}
 .pl-bar{position:sticky;bottom:calc(env(safe-area-inset-bottom) + 64px);z-index:5;max-width:860px;margin:10px auto 0;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#24336A;color:#fff;border-radius:16px;padding:10px 12px 10px 16px;box-shadow:0 10px 30px rgba(18,28,64,.3);font-weight:600;font-size:14px}
 @media(min-width:900px){.pl-bar{bottom:16px}}
+.pl-hifz{display:flex;gap:12px;align-items:center;margin-top:12px;padding:12px 14px;border-radius:14px;background:linear-gradient(90deg,#EAF6F0,#F7FCF9);border:1px solid #BFE6CD}
+.pl-hifz i{font-style:normal;font-size:24px}.pl-hifz b{display:block;font-size:14.5px}.pl-hifz span{font-size:13.5px;color:#3d5a4a}

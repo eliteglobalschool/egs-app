@@ -1492,7 +1492,7 @@ async function importExisting(file, box) {
       gender: pick(r, 'gender'), dob: impDob(pick(r, 'dateofbirth', 'dob')), campus: camp(pick(r, 'campus')), grade: grade(pick(r, 'classnow', 'class')),
       section: pick(r, 'section').toUpperCase().slice(0, 2), parentMobile: mobile10(pick(r, 'loginmobile', 'parentmobile', 'mobile')), parentName: pick(r, 'parentname', 'fathersname'),
       otherMobile: mobile10(pick(r, 'othermobile')), otherName: pick(r, 'otherparent'), fatherName: pick(r, 'fathersname'), motherName: pick(r, 'mothersname'),
-      fatherMobile: mobile10(pick(r, 'fathersmobile')), motherMobile: mobile10(pick(r, 'mothersmobile')), extraMobile: mobile10(pick(r, 'extranumber')), email: pick(r, 'email'),
+      fatherMobile: mobile10(pick(r, 'fathersmobile')), motherMobile: mobile10(pick(r, 'mothersmobile')), extraMobile: mobile10(pick(r, 'extranumber')), email: pick(r, 'email'), religion: pick(r, 'religion'),
       teacherNote: pick(r, 'teachernote'), admNoCheck: pick(r, 'admnotocheck'), checkNote: pick(r, 'problemstocheck'), hold: /hold/i.test(pick(r, 'import')), line: i + 2,
     };
     if (!x.name) return;
@@ -1529,7 +1529,7 @@ async function importExisting(file, box) {
         plan.slice(k, k + 120).forEach(({ x, cur }) => {
           const data = { name: x.name, grade: x.grade, section: x.section || 'A', campus: x.campus, dob: x.dob, gender: x.gender, familyId: x.parentMobile, parentName: x.parentName, parentMobile: x.parentMobile,
             otherMobile: x.otherMobile, otherName: x.otherName, fatherName: x.fatherName, motherName: x.motherName, fatherMobile: x.fatherMobile, motherMobile: x.motherMobile, extraMobile: x.extraMobile,
-            email: x.email, teacherNote: x.teacherNote, admNoCheck: x.admNoCheck, checkNote: x.checkNote, existing: true, imported: serverTimestamp() };
+            email: x.email, teacherNote: x.teacherNote, admNoCheck: x.admNoCheck, checkNote: x.checkNote, existing: true, imported: serverTimestamp(), ...(x.religion ? { religion: x.religion } : {}) };
           const ref = cur ? doc(db, 'students', cur.id) : doc(collection(db, 'students'));
           if (x.admissionNo && (!cur || cur.admissionNo !== x.admissionNo)) {
             data.admissionNo = x.admissionNo;
@@ -3705,6 +3705,7 @@ function refCardHtml(fam) {
 function bindRef(root) { $$('[data-copyref]', root).forEach((b) => (b.onclick = () => navigator.clipboard.writeText(b.dataset.copyref).then(() => toast('Link copied.')))); }
 const MARTIAL = ['Karate', 'Silambam'], GAMES = ['Basketball', 'Cricket', 'Football', 'Table tennis', 'Throwball', 'Volleyball', 'Basic fitness'];
 const SMART_SPORTS_FREE = 2 * SPORTS_FEE; // two sports a term at Smart Campus
+const isMuslim = (k) => /muslim|islam/i.test(k.religion || (k.application || {}).religion || '');
 const nextPlanKid = (kids, notId) => (kids || []).find((x) => isContKid(x) && !x.cont2728 && x.id !== notId);
 function viewPlans(kids) {
   kids = [].concat(kids).filter(Boolean); const k0 = kids[0]; if (!k0) return viewParent();
@@ -3716,6 +3717,7 @@ function viewPlans(kids) {
     <div class="pl-img" style="background-image:url('${imgUrl(img)}')"></div>
     <div class="pl-cb"><div class="pl-tag">${tag}</div><h3>${name} <span class="pl-place">· ${place}</span></h3><div class="pl-icons">${tiles.join('')}</div></div></article>`;
   const first = nextPlanKid(toAnswer) || toAnswer[0];
+  const hifz = kids.some(isMuslim), hz = hifz ? [tile('📖', 'Pre-Hifz programme')] : [];
   render(`<div class="wrap">${topBar('2027–28 at Elite', '')}<div class="body plpage">
     <section class="pl-hero"><div class="yb-art">${SKYLINE}</div><div class="yb-in">
       <div class="yb-k">Academic year 2027–28</div><h1>Growing together</h1>
@@ -3724,9 +3726,10 @@ function viewPlans(kids) {
 
     <div class="pl-h" id="pl-camps"><span>01</span><div><h2>Two campuses, one Elite family</h2><p>From the first day of school to Grade 9.</p></div></div>
     <div class="pl-camps">
-      ${camp('campus-star.jpg', 'Star Campus', 'Villivakkam', 'LKG – Grade 5', [tile('⚽', 'Evening sports'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('🤝', 'Remedial classes'), tile('🚌', 'School transport')])}
-      ${camp('campus-smart.jpg', 'Smart Campus', 'Madhavaram', 'Pre-KG – Grade 9', [tile('🌳', 'Big campus &amp; playground'), tile('🧲', 'Physics lab'), tile('⚗️', 'Chemistry lab'), tile('🧬', 'Biology lab'), tile('🔬', 'Composite lab'), tile('💻', 'Computer science lab'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('⚽', 'Evening sports'), tile('🤝', 'Remedial classes'), tile('🎯', 'JEE / NEET foundation · Grade 9'), tile('🍽️', 'Canteen'), tile('🚌', 'School transport')])}
+      ${camp('campus-star.jpg', 'Star Campus', 'Villivakkam', 'LKG – Grade 5', [tile('⚽', 'Evening sports'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('🤝', 'Remedial classes'), ...hz, tile('🚌', 'School transport')])}
+      ${camp('campus-smart.jpg', 'Smart Campus', 'Madhavaram', 'Pre-KG – Grade 9', [tile('🌳', 'Big campus &amp; playground'), tile('🧲', 'Physics lab'), tile('⚗️', 'Chemistry lab'), tile('🧬', 'Biology lab'), tile('🔬', 'Composite lab'), tile('💻', 'Computer science lab'), tile('🧠', 'AI &amp; computer science lab'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('⚽', 'Evening sports'), tile('🤝', 'Remedial classes'), ...hz, tile('🎯', 'JEE / NEET foundation · Grade 9'), tile('🍽️', 'Canteen'), tile('🚌', 'School transport')])}
     </div>
+    ${hifz ? `<div class="pl-hifz"><i>📖</i><div><b>Pre-Hifz programme · at both campuses</b><span>A gentle start to memorising the Qur'an, alongside regular studies. Details will be shared before reopening.</span></div></div>` : ''}
     <div class="pl-visit">🏫 <span>Smart Campus has a bigger campus and playground. Star Campus families are welcome to visit – <b>talk to us about moving early.</b></span></div>
 
     <div class="pl-h" id="pl-sports"><span>02</span><div><h2>Evening sports</h2><p>Coached sessions after school – 32 sessions a term for each sport.</p></div></div>
@@ -3745,7 +3748,7 @@ function viewPlans(kids) {
       <p class="muted" style="margin:4px 0 12px">${toAnswer.length > 1 ? `One short form for each child – ${toAnswer.map((k) => `${esc(k.name.split(' ')[0])}${k.cont2728 ? ' ✓' : ''}`).join(', ')}.` : 'One short form – about 2 minutes.'}</p>
       ${first ? `<button class="btn gold block" data-plan="${esc(first.id)}">${first.cont2728 ? 'See or change my answers' : `Start with ${esc(first.name.split(' ')[0])} →`}</button>` : ''}</section>` : ''}
     <button class="linkbtn" id="pl_back" style="display:block;margin:14px auto">← Back to home</button></div>
-    ${first && contOpen() ? `<div class="pl-bar"><span>Ready? Tell us your plans for 2027–28</span><button class="btn gold small" data-plan="${esc(first.id)}">Next →</button></div>` : ''}</div>`);
+</div>`);
   bindOut(); bottomNav(); bindRef(document);
   $$('.pl-jump a').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const el = $(a.getAttribute('href')); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
   $('#pl_back').onclick = () => viewParent();
