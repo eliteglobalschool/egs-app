@@ -1083,11 +1083,11 @@ function viewTeacher() {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['paper', 'Paper forms (₹300)'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['help', 'Help & FAQs']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'slots', 'paper', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'help'], accounts: ['pay', 'conc', 'reports', 'students', 'classes', 'help'], calldesk: ['dash', 'leads', 'enq', 'help'], hr: ['rec', 'qp', 'staff', 'help'] };
+const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['help', 'Help & FAQs']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'slots', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'help'], accounts: ['fees', 'pay', 'conc', 'reports', 'students', 'classes', 'help'], calldesk: ['dash', 'leads', 'enq', 'help'], hr: ['rec', 'qp', 'staff', 'help'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Reports', ['reports']], ['Admissions', ['dash', 'leads', 'enq', 'slots', 'paper']], ['Students', ['students', 'cont', 'classes', 'add', 'old']], ['Finance', ['pay', 'conc']], ['Recruitment', ['rec', 'qp']], ['School', ['staff', 'viewas', 'settings', 'help']]];
-const NAV_LABEL = { reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', cont: 'Continue 2027–28', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings', help: 'Help & FAQs' };
+const NAV_GROUPS = [['Reports', ['reports']], ['Admissions', ['dash', 'leads', 'enq', 'slots', 'paper']], ['Students', ['students', 'cont', 'classes', 'add', 'old']], ['Finance', ['fees', 'pay', 'conc']], ['Recruitment', ['rec', 'qp']], ['School', ['staff', 'viewas', 'settings', 'help']]];
+const NAV_LABEL = { fees: 'Fees (student-wise)', reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', cont: 'Continue 2027–28', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings', help: 'Help & FAQs' };
 const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const NAV_ICON = {
   help: ic('<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>'),
@@ -1102,6 +1102,7 @@ const NAV_ICON = {
   dash: ic('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
   leads: ic('<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>'),
   enq: ic('<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>'),
+  fees: ic('<path d="M6 3h12M6 8h12M6 3c6 0 6 10 0 10l9 8"/>'),
   pay: ic('<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>'),
   students: ic('<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'),
   classes: ic('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'),
@@ -1127,7 +1128,7 @@ function viewAdmin() {
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button[data-t]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
   $$('.side .sgh').forEach((h) => (h.onclick = () => { const g = h.closest('.sg'), shut = g.classList.toggle('shut'); h.setAttribute('aria-expanded', String(!shut)); const list = navShut().filter((x) => x !== h.dataset.g); if (shut) list.push(h.dataset.g); try { localStorage.setItem('egs_navshut', JSON.stringify(list)); } catch (e) { /* ignore */ } }));
-  ({ reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, help: paneHelp, cont: paneContinue, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, fees: paneFees, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, students: paneStudents, help: paneHelp, cont: paneContinue, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 const navShut = () => { try { return JSON.parse(localStorage.getItem('egs_navshut') || '[]'); } catch (e) { return []; } };
@@ -4494,6 +4495,155 @@ async function newReceiptNo(campus) {
   const n = await runTransaction(db, async (tx) => { const c = await tx.get(ref); const v = (c.exists() ? c.data().n || 0 : 0) + 1; tx.set(ref, { n: v }); return v; });
   return `${pre}/R/${yr}/${String(n).padStart(4, '0')}`;
 }
+// ---------- Fees: student-wise dues and collection (Accounts, Admin office, Management) ----------
+const FEE_YEARS = ['2026–27', '2027–28'];
+const feeKey = (y) => y.replace('–', '-');
+const campShort = (c) => (c === 'STAR' ? 'Star' : 'Smart');
+// What a child owes for a year: 2026–27 comes from the SchoolBridge import; 2027–28 from the approved fee structure
+function feeRow(s, y) {
+  const pays = (s.feePays || []).filter((p) => p.year === y && !p.void);
+  const inApp = pays.reduce((t, p) => t + (Number(p.amount) || 0), 0);
+  if (y === '2026–27') {
+    const f = s.fees2627; if (!f) return null;
+    const total = Number(f.total) || 0, disc = Number(f.discount) || 0, paid = (Number(f.paid) || 0) + inApp, overdue = Number(f.overdue) || 0;
+    const base = f.pending !== undefined && f.pending !== '' ? Number(f.pending) : total - disc - (Number(f.paid) || 0);
+    return { total, disc, paid, pending: Math.max(0, base - inApp), overdue, t1: 0 };
+  }
+  let total = 0, disc = 0, t1 = 0;
+  if (s.existing) {
+    const p = contPlan(s); if (!p || (s.cont2728 || {}).choice === 'discontinue') return null;
+    total = p.newYear; disc = p.benefit + ((s.cont2728 || {}).plan === 'Full year (₹2,000 off)' ? 2000 : 0); t1 = p.t1;
+  } else {
+    if (!['Admission Offered', 'Enrolment Confirmed'].includes(s.status)) return null;
+    const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? 40000 : 0); if (!t) return null;
+    total = t + KIT_FEE_2728; t1 = Math.round(t * 0.6) + KIT_FEE_2728;
+  }
+  disc += Number((s.feeConc || {})[feeKey(y)] || 0);
+  return { total, disc, paid: inApp, pending: Math.max(0, total - disc - inApp), overdue: 0, t1 };
+}
+function feeStatus(r, y) {
+  if (r.pending <= 0) return ['Paid', 'g'];
+  if (y === '2026–27') return r.paid > 0 ? ['Part paid', 'y'] : ['Pending', 'r'];
+  if (todayIso() > '2027-02-05' && r.paid < r.t1) return ['Overdue', 'r'];
+  return r.paid > 0 ? ['Part paid', 'y'] : ['Pending', ''];
+}
+async function paneFees() {
+  const pane = $('#pane'); pane.innerHTML = '<div class="card muted">Loading…</div>';
+  let studs = [];
+  try { studs = await loadStudents(); } catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
+  const camp = myCampus(), canImport = ['admin', 'accounts'].includes(myRole());
+  const F = { y: S.feeYear || '2027–28', q: '', c: '', g: '', sec: '', st: '', n: 50 };
+  const all = () => studs.filter((s) => s.status !== 'Withdrawn' && (camp === 'BOTH' || s.campus === camp)).map((s) => ({ s, r: feeRow(s, F.y) })).filter((x) => x.r);
+  const cls = (s) => `${s.grade || ''}${s.section ? ' – ' + s.section : ''}`;
+  pane.innerHTML = `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Fees</h2>
+      <label for="fy" class="small muted" style="margin:0">Academic year</label><select id="fy" style="width:auto">${FEE_YEARS.map((y) => `<option ${y === F.y ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
+      <div id="ftot" class="row" style="gap:12px;margin-top:12px"></div></div>
+    <div class="card filters"><div class="row"><input id="fq" class="grow" style="min-width:200px" placeholder="Search name, admission no., father or mobile">
+      ${camp === 'BOTH' ? `<select id="fc" style="width:auto"><option value="">Both campuses</option><option value="SMART">Smart</option><option value="STAR">Star</option></select>` : ''}
+      <select id="fg" style="width:auto"><option value="">All classes</option>${GRADES.map((g) => `<option>${g}</option>`).join('')}</select>
+      <select id="fs" style="width:auto"><option value="">All sections</option>${['A', 'B', 'C', 'D'].map((x) => `<option>${x}</option>`).join('')}</select>
+      <select id="fst" style="width:auto"><option value="">All status</option><option>Pending</option><option>Part paid</option><option>Overdue</option><option>Paid</option></select>
+      <button class="btn ghost small" id="fdl">Download (Excel / CSV)</button></div></div>
+    <div class="card"><div id="flist" class="scroll"></div></div>
+    ${canImport ? `<div class="card" data-fold data-key="fees-imp"><h2>Import 2026–27 fee details (SchoolBridge)</h2>
+      <p class="muted small" style="margin:0 0 8px">SchoolBridge → Fees → Fees Report → export to Excel, for each campus. One row per child with Admission No and the fee columns (Total Fee, Collected / Paid, Discount, Pending, Last Year Overdue). Children are matched by admission number (or by name and class). Nothing is saved until you press Import; importing again replaces the earlier figures.</p>
+      <input type="file" id="fimp" accept=".xlsx,.xls,.csv"><div id="fimpv"></div></div>` : ''}`;
+  const draw = () => {
+    let rows = all().filter(({ s }) => !F.c || s.campus === F.c);
+    const tot = rows.reduce((t, x) => ({ total: t.total + x.r.total, paid: t.paid + x.r.paid, disc: t.disc + x.r.disc, pending: t.pending + x.r.pending, overdue: t.overdue + x.r.overdue }), { total: 0, paid: 0, disc: 0, pending: 0, overdue: 0 });
+    rows = rows.filter(({ s, r }) => {
+      const t = [s.name, s.admissionNo, s.fatherName, s.parentName, s.parentMobile].join(' ').toLowerCase();
+      return (!F.q || t.includes(F.q)) && (!F.g || s.grade === F.g) && (!F.sec || s.section === F.sec) && (!F.st || feeStatus(r, F.y)[0] === F.st);
+    }).sort((a, b) => GRADES.indexOf(a.s.grade) - GRADES.indexOf(b.s.grade) || String(a.s.section || '').localeCompare(String(b.s.section || '')) || String(a.s.name).localeCompare(String(b.s.name)));
+    const box = (l, v, c) => `<div class="note" style="flex:1;min-width:150px;margin:0"><div class="small muted">${l}</div><div style="font-size:20px;font-weight:700;${c ? 'color:' + c : ''}">${rupees(v)}</div></div>`;
+    $('#ftot').innerHTML = box('Total fee', tot.total) + box('Collected', tot.paid, '#0B7A1F') + box('Concessions / benefit', tot.disc) + box('Pending', tot.pending, '#B3261E') + (F.y === '2026–27' ? box('Last year overdue', tot.overdue) : '');
+    const none = F.y === '2026–27' && !studs.some((s) => s.fees2627);
+    $('#flist').innerHTML = none ? `<p class="muted">No 2026–27 fee data yet${canImport ? ' – import the SchoolBridge Fees Report below' : ''}.</p>` : `<div class="small muted" style="margin-bottom:6px">${rows.length} children</div>
+      <table><tr><th>Adm. No.</th><th>Name</th><th>Father</th><th>Class</th><th>Campus</th>${F.y === '2026–27' ? '<th>Last year overdue</th>' : ''}<th>Fee (after concession)</th><th>Paid</th><th>Pending</th><th>Status</th><th></th></tr>
+      ${rows.slice(0, F.n).map(({ s, r }) => { const st = feeStatus(r, F.y); return `<tr><td>${esc(s.admissionNo || '–')}</td><td><b>${esc(s.name)}</b></td><td class="small">${esc(s.fatherName || s.parentName || '')}</td><td>${esc(cls(s))}</td><td class="small">${campShort(s.campus)}</td>
+        ${F.y === '2026–27' ? `<td>${rupees(r.overdue)}</td>` : ''}<td>${rupees(r.total - r.disc)}</td><td>${rupees(r.paid)}</td><td><b>${rupees(r.pending)}</b></td><td><span class="pill ${st[1]}">${st[0]}</span></td>
+        <td style="white-space:nowrap">${r.pending > 0 ? `<button class="btn small" data-col="${esc(s.id)}">Collect fee</button> <a class="btn ghost small" target="_blank" rel="noopener" href="https://wa.me/91${esc(mobile10(s.parentMobile))}?text=${encodeURIComponent(feeReminder(s, r, F.y))}">Remind</a> ` : ''}<button class="btn ghost small" data-vw="${esc(s.id)}">View</button></td></tr>`; }).join('')}</table>
+      ${rows.length > F.n ? `<div style="text-align:center;margin-top:8px"><button class="btn ghost small" id="fmore">Show ${Math.min(50, rows.length - F.n)} more</button></div>` : ''}`;
+    $$('[data-col]').forEach((b) => (b.onclick = () => collectFee(studs.find((x) => x.id === b.dataset.col), F.y, () => paneFees())));
+    $$('[data-vw]').forEach((b) => (b.onclick = () => studentDetail(studs.find((x) => x.id === b.dataset.vw))));
+    if ($('#fmore')) $('#fmore').onclick = () => { F.n += 50; draw(); };
+    $('#fdl').onclick = () => downloadCsv(`Fees ${F.y} ${todayIso()}.csv`, [['Adm No', 'Name', 'Father', 'Class', 'Section', 'Campus', 'Mobile', 'Total', 'Concession / benefit', 'Paid', 'Pending', 'Last year overdue', 'Status'],
+      ...rows.map(({ s, r }) => [s.admissionNo, s.name, s.fatherName || s.parentName, s.grade, s.section, campShort(s.campus), s.parentMobile, r.total, r.disc, r.paid, r.pending, r.overdue, feeStatus(r, F.y)[0]])]);
+  };
+  $('#fy').onchange = () => { F.y = S.feeYear = $('#fy').value; F.n = 50; draw(); };
+  [['#fq', 'q'], ['#fc', 'c'], ['#fg', 'g'], ['#fs', 'sec'], ['#fst', 'st']].forEach(([id, k]) => { const el = $(id); if (el) el.oninput = el.onchange = () => { F[k] = k === 'q' ? el.value.trim().toLowerCase() : el.value; F.n = 50; draw(); }; });
+  if ($('#fimp')) $('#fimp').onchange = () => importFees2627($('#fimp').files[0], $('#fimpv'), studs, () => { cacheClear(); paneFees(); });
+  foldCards(pane); draw();
+}
+function feeReminder(s, r, y) {
+  const c = s.campus === 'STAR' ? 'Star Campus, Villivakkam – 94980 70404' : 'Smart Campus, Madhavaram – 96777 92342';
+  return `Assalamu Alaikum ${s.parentName || ''},\n\nThis is a gentle reminder from Elite Global School. The ${y} fee balance for ${s.name} (${s.grade}) is ${rupees(r.pending)}.` +
+    (y === '2027–28' ? ' Term 1 is due by 5 February 2027.' : ' Please clear it at the earliest, and in any case by 5 February 2027.') +
+    `\n\nYou can pay at the campus office. If already paid, please ignore this message.\n\n— Accounts, ${c}`;
+}
+function collectFee(s, y, done) {
+  const r = feeRow(s, y) || { pending: 0 };
+  const FOR = y === '2027–28' ? ['Term 1 fee (with learning kit)', 'Term 2 fee', 'Full year fee', 'Transport', 'Other'] : ['2026–27 fee balance', 'Transport', 'Other'];
+  const m = modalBox(`Collect fee – ${esc(s.name)}`, `<p class="small muted">${esc(s.grade || '')} · ${campShort(s.campus)} Campus · Adm. No. ${esc(s.admissionNo || '–')} · ${y} pending <b>${rupees(r.pending)}</b></p>
+    <div class="grid2"><div><label for="cfor">For</label><select id="cfor">${FOR.map((x) => `<option>${x}</option>`).join('')}</select></div>
+    <div><label for="camt">Amount (₹)</label><input id="camt" type="number" min="1" value="${r.pending || ''}"></div>
+    <div><label for="cmode">Mode</label><select id="cmode">${['Cash', 'UPI', 'Card', 'Cheque', 'Bank transfer'].map((x) => `<option>${x}</option>`).join('')}</select></div>
+    <div><label for="cref">Reference (UPI / cheque no.)</label><input id="cref"></div>
+    <div><label for="cday">Date received</label><input id="cday" type="date" value="${todayIso()}"></div></div>
+    <button class="btn block" id="csave2" style="margin-top:12px">Save and make receipt</button>`);
+  $('#csave2', m).onclick = () => busy($('#csave2', m), async () => {
+    const amount = Number($('#camt', m).value);
+    if (!(amount > 0)) return toast('Enter the amount.');
+    if (['Cheque', 'Bank transfer', 'UPI'].includes($('#cmode', m).value) && !$('#cref', m).value.trim()) return toast('Enter the reference number.');
+    try {
+      const rno = await newReceiptNo(s.campus);
+      const rec = { amount, mode: $('#cmode', m).value, ref: $('#cref', m).value.trim(), at: $('#cday', m).value + 'T' + new Date().toTimeString().slice(0, 8), by: S.profile.name || S.profile.mobile, for: $('#cfor', m).value, year: y, rno };
+      const b = writeBatch(db);
+      b.update(doc(db, 'students', s.id), { feePays: arrayUnion(rec), updated: serverTimestamp(), history: arrayUnion(historyEntry(`${rec.for} (${y}) ${rupees(amount)} received (${rec.mode}${rec.ref ? ', ' + rec.ref : ''}) – receipt ${rno}`)) });
+      b.set(doc(db, 'receipts', rno.replace(/\//g, '-')), receiptDoc(s, 'fee', rec));
+      await b.commit(); cacheClear(); m.remove(); toast(`Saved – receipt ${rno}`); done && done();
+    } catch (e) { toast(niceError(e)); }
+  });
+}
+// SchoolBridge Fees Report → s.fees2627 = { total, paid, discount, pending, overdue }
+async function importFees2627(file, box, studs, done) {
+  if (!file) return;
+  box.innerHTML = '<p class="muted small">Reading the file…</p>';
+  let rows; try { rows = await readTable(file); } catch (e) { box.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
+  const num = (v) => Number(String(v || '').replace(/[^0-9.-]/g, '')) || 0;
+  const col = (r, re, not) => { const k = Object.keys(r).find((h) => re.test(h) && !(not && not.test(h))); return k ? r[k] : ''; };
+  const words = (x) => String(x || '').toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter((w) => w.length > 2);
+  const like = (a, b) => { const A = words(a), B = words(b); return A.length > 0 && B.length > 0 && A.filter((w) => B.some((v) => v.startsWith(w.slice(0, 4)) || w.startsWith(v.slice(0, 4)))).length / Math.min(A.length, B.length) >= 0.5; };
+  const ROM = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9 };
+  const grade = (g) => { g = String(g || '').trim().toLowerCase(); if (/pre/.test(g)) return 'Pre-KG'; if (/lkg/.test(g)) return 'LKG'; if (/ukg/.test(g)) return 'UKG'; const n = ROM[g.replace(/^(std|grade|class)\s*/, '')] || Number((g.match(/\d+/) || [])[0]); return n ? 'Grade ' + n : ''; };
+  const plan = [], miss = [], used = new Set();
+  rows.forEach((r, i) => {
+    const adm = col(r, /^adm|admission/).toUpperCase().replace(/\s+/g, ''), name = col(r, /name/, /father|mother|guardian|class|section|user/), g = grade(col(r, /^class|classname|grade|^std/));
+    if (!adm && !name) return;
+    const x = { total: num(col(r, /total/)), paid: num(col(r, /collect|paid|received/)), discount: num(col(r, /discount|concession/)), pending: num(col(r, /pending|balance|^due/, /overdue|last/)), overdue: num(col(r, /overdue|lastyear/)) };
+    let s = adm ? studs.filter((k) => String(k.admissionNo || '').toUpperCase().replace(/\s+/g, '') === adm && !used.has(k.id)) : [];
+    if (name && s.length && !s.some((k) => like(k.name, name))) s = [];
+    if (s.length > 1) s = s.filter((k) => like(k.name, name));
+    if (!s.length && name) s = studs.filter((k) => !used.has(k.id) && k.existing && (!g || k.grade === g) && like(k.name, name));
+    if (s.length !== 1) { miss.push({ i: i + 2, adm, name, g, why: s.length ? 'more than one child matches' : 'no child found' }); return; }
+    used.add(s[0].id); plan.push({ s: s[0], x });
+  });
+  const sum = (k) => plan.reduce((t, p) => t + p.x[k], 0);
+  box.innerHTML = `<div class="note" style="margin-top:10px"><b>${plan.length} children matched</b> · Total ${rupees(sum('total'))} · Paid ${rupees(sum('paid'))} · Discount ${rupees(sum('discount'))} · Pending ${rupees(sum('pending'))} · Last year overdue ${rupees(sum('overdue'))}
+    ${miss.length ? `<details style="margin-top:6px"><summary><b>${miss.length} rows not matched</b> (not imported)</summary><table style="font-size:12px">${miss.map((m) => `<tr><td>Row ${m.i}</td><td>${esc(m.adm)}</td><td>${esc(m.name)}</td><td>${esc(m.g)}</td><td>${m.why}</td></tr>`).join('')}</table></details>` : ''}
+    <div class="row" style="margin-top:10px"><button class="btn" id="fgo">Import ${plan.length}</button></div><div id="fgop" class="small muted"></div></div>`;
+  $('#fgo').onclick = () => busy($('#fgo'), async () => {
+    try {
+      for (let k = 0; k < plan.length; k += 200) {
+        const b = writeBatch(db);
+        plan.slice(k, k + 200).forEach(({ s, x }) => b.update(doc(db, 'students', s.id), { fees2627: { ...x, source: 'SchoolBridge', file: file.name, at: new Date().toISOString(), by: S.profile.name || '' } }));
+        await b.commit(); $('#fgop').textContent = `Saved ${Math.min(plan.length, k + 200)} of ${plan.length}…`;
+      }
+      toast(`${plan.length} children's 2026–27 fees imported.`); done && done();
+    } catch (e) { $('#fgop').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
+  });
+}
+
 // ---------- Payments & receipts (Accounts, Admin office, Management) ----------
 async function panePayments() {
   const pane = $('#pane');
@@ -4786,7 +4936,7 @@ async function recordPayment(s, kind, rec, extra = {}) {
 function receiptDoc(s, kind, r) {
   const a = s.application || {};
   return { rno: r.rno, key: `${s.id}|${kind}|${r.ref || r.at}`, studentId: s.id, familyId: s.familyId || '', name: a.childName || s.name, grade: a.grade || s.grade || '', campus: a.campus || s.campus,
-    parentName: s.parentName || '', mobile: s.parentMobile || '', admissionNo: s.admissionNo || '', appSlNo: s.appSlNo || '', kind, feeName: KIND_NAME(kind),
+    parentName: s.parentName || '', mobile: s.parentMobile || '', admissionNo: s.admissionNo || '', appSlNo: s.appSlNo || '', kind, feeName: r.for || KIND_NAME(kind), year: r.year || '2027–28',
     amount: Number(r.amount), mode: r.mode || '', ref: r.ref || '', at: r.at || new Date().toISOString(), by: r.by || '', created: serverTimestamp() };
 }
 function receiptHtml(r) {
@@ -4798,7 +4948,7 @@ function receiptHtml(r) {
       <tr><td>Student</td><td colspan="3"><b>${esc(r.name)}</b></td></tr>
       <tr><td>Class</td><td>${esc(r.grade)}</td><td>${r.admissionNo ? 'Admission No.' : 'Application No.'}</td><td>${esc(r.admissionNo || r.appSlNo || '–')}</td></tr>
       <tr><td>Parent</td><td>${esc(r.parentName)}</td><td>Mobile</td><td>${esc(r.mobile)}</td></tr></table>
-    <table class="rcf"><tr><th>Particulars</th><th style="text-align:right">Amount (₹)</th></tr><tr><td>${esc(r.feeName)} – Academic year 2027–28</td><td style="text-align:right">${Number(r.amount).toLocaleString('en-IN')}.00</td></tr>
+    <table class="rcf"><tr><th>Particulars</th><th style="text-align:right">Amount (₹)</th></tr><tr><td>${esc(r.feeName)} – Academic year ${esc(r.year || '2027–28')}</td><td style="text-align:right">${Number(r.amount).toLocaleString('en-IN')}.00</td></tr>
       <tr><td><b>Total</b></td><td style="text-align:right"><b>${Number(r.amount).toLocaleString('en-IN')}.00</b></td></tr></table>
     <p>Rupees <b>${esc(inWords(r.amount))} Only</b></p>
     <p>Paid by: <b>${esc(prettyMode(r.mode))}</b>${r.ref ? ` · Ref.: ${esc(r.ref)}` : ''}${r.by && r.by !== 'Cashfree' ? ` · Received by: ${esc(r.by)}` : ''}</p>

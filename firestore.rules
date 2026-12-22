@@ -128,7 +128,7 @@ service cloud.firestore {
       // call desk: may only record that the family was told about the age rule
       allow update: if hasRole('calldesk') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ageInformed']);
       allow update: if hasRole('accounts') && request.resource.data.diff(resource.data).affectedKeys()
-        .hasOnly(['appFee', 'advanceFee', 'payments', 'history', 'status', 'appSlNo', 'updated', 'appSubmitted', 'appSubmittedAt']);
+        .hasOnly(['appFee', 'advanceFee', 'payments', 'feePays', 'fees2627', 'history', 'status', 'appSlNo', 'updated', 'appSubmitted', 'appSubmittedAt']);
       // Parents may: fill in the application (until documents are verified), report a UPI payment, and book their Interaction Slot
       // The Apps Script server login records online (Cashfree) payments, after checking them with Cashfree
       allow update: if isBackup() && request.resource.data.diff(resource.data).affectedKeys()
