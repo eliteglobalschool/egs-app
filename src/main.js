@@ -546,7 +546,6 @@ function famHero(p, kids) {
   const todo = [];
   kids.forEach((k) => {
     const st = k.status || 'Enquiry', go = `data-goto="${k.id}"`;
-    if (isContKid(k) && !k.cont2728 && contOpen()) todo.push(`<li><span class="dot o"></span><span>Confirm <b>${first(k.name)}</b>'s place for 2027–28 by <b>${esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, ''))}</b></span><button class="linkbtn" data-cont="${k.id}">Confirm</button></li>`);
     if (k.existing) return;
     let f = {}; try { f = feeInfo(k); } catch (e) { /* ignore */ }
     if (st === 'Enquiry') todo.push(`<li><span class="dot o"></span><span>Finish <b>${first(k.name)}</b>'s application form</span><button class="linkbtn" ${go}>Open</button></li>`);
@@ -554,6 +553,8 @@ function famHero(p, kids) {
     if (st === 'Application submitted') todo.push(`<li><span class="dot o"></span><span>Choose an Interaction Slot for <b>${first(k.name)}</b></span><button class="linkbtn" ${go}>Choose</button></li>`);
     if (st === 'Admission Offered' && f.balance > 0) todo.push(`<li><span class="dot r"></span><span>Pay the balance fees for <b>${first(k.name)}</b></span><button class="linkbtn" ${go}>View</button></li>`);
   });
+  const ck = kids.filter((k) => isContKid(k) && !k.cont2728 && contOpen());
+  if (ck.length) todo.unshift(`<li><span class="dot o"></span><span>Share your 2027–28 plans for <b>${ck.map((k) => first(k.name)).join(' and ')}</b> by <b>${esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, ''))}</b></span><button class="linkbtn" data-cont="${ck[0].id}">Open</button></li>`);
   const camp = (kids.find((k) => k.campus) || {}).campus, tel = camp === 'STAR' ? '919498070404' : '919677792342';
   return `<section class="fhero"><div class="hero-l"><div class="hero-k">${hi}</div><h2>${esc(p.name || 'Parent')}</h2>
       <div class="hero-kids">${kids.map((k) => `<button class="kchip" data-goto="${k.id}"><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span>${first(k.name)} <small>${esc(k.grade || '')}</small></button>`).join('')}</div>
@@ -572,7 +573,7 @@ async function viewParent(pv) {
   try {
     const kids = pv ? pv.kids : (await getDocs(query(collection(db, 'students'), where('familyId', '==', p.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() }));
     if (!kids.length) { $('#kids').innerHTML = '<div class="card">No children are linked yet. Please contact the school office.</div>'; return; }
-    $('#kids').innerHTML = famHero(p, kids) + kids.map((k) => `<div class="card kidcard" id="kid-${k.id}">
+    $('#kids').innerHTML = famHero(p, kids) + contBannerHtml(kids) + kids.map((k) => `<div class="card kidcard" id="kid-${k.id}">
       <div class="row kidhead"><span class="av big ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span><div class="grow"><div style="font-size:18px;font-weight:700">${esc(k.name)}</div>
       <div class="muted small">${esc(k.grade)} · ${esc(CAMPUSES[k.campus] || '')}${k.admissionNo ? ` · Adm. No. <b>${esc(k.admissionNo)}</b>` : ''}</div></div>${statusPill(k)}</div>
       <div class="kidgrid"><div class="kidmain">
@@ -3386,7 +3387,7 @@ function contCardHtml(k) {
   const c = k.cont2728, p = contPlan(k), cls = `${p.next}${p.star5 ? ' at Smart Campus, Madhavaram' : ''}`;
   if (c && c.choice === 'continue') return `<div class="note agegood" style="margin-top:12px">✅ <b>${esc(k.name)} is confirmed for ${esc(c.nextClass || cls)}, 2027–28.</b> Term 1: <b>${rupees(c.fee?.t1 || p.t1)}</b> by 5 Feb 2027 (includes the learning kit) · Term 2: <b>${rupees(c.fee?.t2 || p.t2)}</b> by ${esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''))}.${contOpen() ? ` <button class="linkbtn small" data-cont="${k.id}">Change my answer</button>` : ''}</div>`;
   if (c && c.choice === 'discontinue') return `<div class="note" style="margin-top:12px">You told us ${esc(k.name)} will not continue in 2027–28. The campus office will call you. ${contOpen() ? `<button class="linkbtn small" data-cont="${k.id}">Change my answer</button>` : ''}</div>`;
-  if (!contOpen()) return '';
+  return '';
   return `<div class="note adv" style="margin-top:12px"><b>2027–28 is coming!</b> See what's new at Elite next year and tell us your plans for ${esc(k.name.split(' ')[0])}.
     <button class="btn block" data-cont="${k.id}" style="margin-top:10px">See 2027–28 at Elite</button></div>`;
 }
@@ -3639,54 +3640,82 @@ const REF_RULES = [
   'There is <b>no limit</b> on the number of referrals.',
   'Each new child can be referred by one family only – the first valid referral counts. Brothers and sisters of current students are covered by the sibling concession instead.',
   'The school may change or end the scheme with notice; referrals already made are honoured. The school\'s decision on a referral is final.'];
+// Line drawing of a school front (gold lines on navy) – used in the 2027–28 headers instead of a photo
+const SKYLINE = (() => {
+  const r = [];
+  const bld = (x, w, h, cols, rows) => {
+    const y = 200 - h; r.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2"/>`);
+    const cw = (w - 12) / cols, rh = (h - 24) / rows;
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) r.push(`<rect x="${(x + 6 + i * cw + 2).toFixed(1)}" y="${(y + 10 + j * rh + 2).toFixed(1)}" width="${(cw - 4).toFixed(1)}" height="${(rh - 5).toFixed(1)}" rx="1" class="w"/>`);
+  };
+  bld(20, 90, 120, 3, 4); bld(118, 150, 165, 5, 6); bld(276, 70, 95, 2, 3); bld(352, 120, 140, 4, 5);
+  r.push('<path d="M150 35 L193 12 L236 35" /><line x1="0" y1="200" x2="500" y2="200"/>');
+  r.push('<circle cx="430" cy="38" r="14" class="w"/>');
+  return `<svg class="skyline" viewBox="0 0 500 202" preserveAspectRatio="xMaxYMax meet" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4">${r.join('')}</g></svg>`;
+})();
+const SPORT_ICON = { Karate: '🥋', Silambam: '🏑', Basketball: '🏀', Cricket: '🏏', Football: '⚽', 'Table tennis': '🏓', Throwball: '🤾', Volleyball: '🏐', 'Basic fitness': '💪' };
+// One family banner on Home (instead of a card under every child)
+function contBannerHtml(kids) {
+  if (!contOpen()) return '';
+  const ks = kids.filter((k) => isContKid(k) && !k.cont2728); if (!ks.length) return '';
+  return `<section class="yb"><div class="yb-art">${SKYLINE}</div><div class="yb-in">
+    <div class="yb-k">Academic year 2027–28</div><h2>Growing together at Elite</h2>
+    <p>New evening sports, evening classes and more at both our campuses. Take a look and tell us your plans for ${esc(ks.map((k) => k.name.split(' ')[0]).join(' and '))}.</p>
+    <div class="yb-f"><span>⚽ Evening sports</span><span>📚 Evening classes</span><span>🎁 Refer a family</span></div>
+    <button class="btn gold" data-cont="${ks[0].id}">See 2027–28 at Elite →</button></div></section>`;
+}
 function refCardHtml(fam) {
   const code = famCode(fam), link = appLink('form=enquiry&ref=' + encodeURIComponent(code));
   const msg = `Assalamu Alaikum! Our children study at Elite Global School and we are very happy with the school. Admissions for 2027–28 are open – you can enquire here: ${link}\n(Referral code: ${code})`;
-  return `<div class="card plref"><div class="kicker" style="margin:0">Elite Family Referral</div>
-    <h3 style="margin:4px 0 6px">Bring a family you trust – receive ₹5,000 for every child who joins</h3>
-    <div class="row" style="align-items:center;gap:10px;flex-wrap:wrap"><div class="refcode">${esc(code)}</div>
-      <a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">Share on WhatsApp</a>
-      <button class="btn ghost small" data-copyref="${esc(link)}">Copy link</button></div>
-    <details style="margin-top:10px"><summary><b>Rules of the referral scheme</b></summary><ol style="margin:6px 0 0 18px;padding:0">${REF_RULES.map((r) => `<li style="margin:4px 0">${r}</li>`).join('')}</ol></details></div>`;
+  return `<section class="pl-ref"><div class="pl-refl"><div class="pl-gift">🎁</div><div class="pl-refamt">₹5,000</div><div class="pl-refsub">for every child<br>who joins</div></div>
+    <div class="pl-refr"><div class="pl-k">Elite Family Referral</div><h3>Bring a family you trust</h3>
+      <p>Share your code with friends and relatives. When their child joins Elite, ₹5,000 goes towards your children's fees.</p>
+      <div class="pl-code"><span>Your code</span><b>${esc(code)}</b></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">Share on WhatsApp</a><button class="btn ghost small" data-copyref="${esc(link)}">Copy link</button></div>
+      <details class="pl-rules"><summary>How the referral works</summary><ol>${REF_RULES.map((r) => `<li>${r}</li>`).join('')}</ol></details></div></section>`;
 }
 function bindRef(root) { $$('[data-copyref]', root).forEach((b) => (b.onclick = () => navigator.clipboard.writeText(b.dataset.copyref).then(() => toast('Link copied.')))); }
 function viewPlans(kids) {
   kids = [].concat(kids).filter(Boolean); const k0 = kids[0]; if (!k0) return viewParent();
   document.body.dataset.view = 'parent'; window.scrollTo(0, 0);
   const toAnswer = kids.filter((k) => isContKid(k));
-  const camp = (c, img, title, sub, items, note) => `<div class="plcamp"><div class="plimg" style="background-image:url('${imgUrl(img)}')"><span>${title}</span></div>
-    <div class="plbody"><div class="small muted">${sub}</div><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>${note ? `<div class="small plnote">${note}</div>` : ''}</div></div>`;
-  render(`<div class="wrap">${topBar('2027–28 at Elite', '')}<div class="body">
-    <div class="plhero" style="background-image:linear-gradient(180deg,rgba(18,28,64,.15),rgba(18,28,64,.85)),url('${imgUrl('campus-smart.jpg')}')">
-      <div class="kicker" style="color:#F2C46B;margin:0">Academic year 2027–28</div>
-      <h1>Growing together – what's coming at Elite</h1>
-      <p>Two campuses, one Elite family. Here is what we are building for ${esc(kids.map((k) => k.name.split(' ')[0]).join(' and '))} next year.</p></div>
-    <div class="plgrid">
-      ${camp('STAR', 'campus-star.jpg', 'Star Campus · Villivakkam', 'LKG to Grade 5 · a warm, close-knit primary school', [
-        'Caring early-years and primary classrooms, close to home',
-        `Evening sports – ${EVE_SPORTS.length} sports, ${SPORTS_SESSIONS} coached sessions every term`,
-        'Remedial support classes for children who need extra help',
-        'School transport across nearby areas'], 'Grade 6 onwards continues at Smart Campus, Madhavaram.')}
-      ${camp('SMART', 'campus-smart.jpg', 'Smart Campus · Madhavaram', 'Pre-KG to Grade 9 · a large, modern campus', [
-        'Spacious campus with a big playground and open green spaces',
-        'Modern lab facilities and smart classrooms',
-        'Professional sports training – evening sports <b>at no extra cost in 2027–28</b>',
-        'JEE / NEET foundation programme planned for Grades 6–9',
-        'Canteen and transport facilities'], 'Many Star Campus families choose to move to Smart Campus early to enjoy the bigger campus. If you would like to know more, talk to us – we will be happy to show you around.')}
+  const feat = (ic, t) => `<li><i>${ic}</i><span>${t}</span></li>`;
+  const camp = (cls, img, name, place, tag, items, ribbon) => `<article class="pl-camp ${cls}">${ribbon ? `<span class="pl-rib">${ribbon}</span>` : ''}
+    <div class="pl-img" style="background-image:url('${imgUrl(img)}')"></div>
+    <div class="pl-cb"><div class="pl-tag">${tag}</div><h3>${name}</h3><div class="pl-place">${place}</div><ul class="pl-feat">${items.join('')}</ul></div></article>`;
+  render(`<div class="wrap">${topBar('2027–28 at Elite', '')}<div class="body plpage">
+    <section class="pl-hero"><div class="yb-art">${SKYLINE}</div><div class="yb-in">
+      <div class="yb-k">Academic year 2027–28</div><h1>Growing together</h1>
+      <p>Two campuses, one Elite family. Here is what we are building for next year.</p>
+      <div class="pl-kids">${toAnswer.map((k) => { const p = contPlan(k) || {}; return `<span class="pl-kid"><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span><span><b>${esc(k.name.split(' ')[0])}</b><small>${esc(k.grade)} → ${esc(p.next || '')}</small></span></span>`; }).join('')}</div></div></section>
+
+    <div class="pl-h"><span>01</span><div><h2>Two campuses, one Elite family</h2><p>From the first day of school to Grade 9.</p></div></div>
+    <div class="pl-camps">
+      ${camp('star', 'campus-star.jpg', 'Star Campus', 'Villivakkam', 'LKG – Grade 5', [feat('🏫', 'Caring primary classrooms, close to home'), feat('⚽', 'Evening sports – 9 sports'), feat('🤝', 'Remedial support classes'), feat('🚌', 'School transport')], '')}
+      ${camp('smart', 'campus-smart.jpg', 'Smart Campus', 'Madhavaram', 'Pre-KG – Grade 9', [feat('🌳', 'Big campus and playground'), feat('🔬', 'Modern lab facilities'), feat('🖥️', 'Smart classrooms'), feat('🏆', 'Professional sports training'), feat('🎯', 'JEE / NEET foundation'), feat('🍽️', 'Canteen and transport')], 'Bigger campus')}
     </div>
-    <div class="card"><h2 style="margin:0 0 6px">Evening sports</h2>
-      <div class="chips">${EVE_SPORTS.map((s) => `<span class="pill">${esc(s)}</span>`).join(' ')}</div>
-      <p style="margin:10px 0 0">Coached sessions after school – <b>${SPORTS_SESSIONS} sessions in Term 1 and ${SPORTS_SESSIONS} in Term 2</b>.</p>
-      <ul style="margin:6px 0 0 18px;padding:0"><li><b>Smart Campus:</b> included for every student in 2027–28 – a benefit worth ${rupees(SPORTS_FEE)} a term.</li>
-        <li><b>Star Campus:</b> optional, ${rupees(SPORTS_FEE)} for ${SPORTS_SESSIONS} sessions a term.</li></ul></div>
-    <div class="card"><h2 style="margin:0 0 6px">Evening classes</h2>
-      <ul style="margin:0 0 0 18px;padding:0"><li><b>Remedial classes</b> – extra support for children who need it, at no charge.</li>
-        <li><b>Coaching programmes</b> with a leading coaching partner – optional; details and fees will be shared before they begin.</li>
-        <li><b>JEE / NEET foundation</b> for Grades 6–9 at Smart Campus – planned for 2027–28; details will follow.</li></ul></div>
+    <div class="pl-visit">🏫 <span>Star Campus family? Many families choose to move to Smart Campus early for the bigger campus. <b>Talk to us – we would love to show you around.</b></span></div>
+
+    <div class="pl-h"><span>02</span><div><h2>Evening sports</h2><p>Coached sessions after school, at both campuses.</p></div></div>
+    <div class="pl-sports">${EVE_SPORTS.map((s) => `<div class="pl-sp"><i>${SPORT_ICON[s] || '🏅'}</i><span>${esc(s)}</span></div>`).join('')}</div>
+    <div class="pl-stats"><div><b>${SPORTS_SESSIONS}</b><span>sessions in Term 1</span></div><div><b>${SPORTS_SESSIONS}</b><span>sessions in Term 2</span></div><div><b>${EVE_SPORTS.length}</b><span>sports to choose from</span></div></div>
+    <div class="pl-price">
+      <div class="pl-pt smart"><div class="pl-ptk">Smart Campus</div><div class="pl-ptv">Included</div><div class="pl-pts">for every student in 2027–28<br><s>${rupees(SPORTS_FEE)}</s> a term – our gift to you</div></div>
+      <div class="pl-pt star"><div class="pl-ptk">Star Campus</div><div class="pl-ptv">${rupees(SPORTS_FEE)}</div><div class="pl-pts">a term for ${SPORTS_SESSIONS} coached sessions<br>optional – join any time</div></div></div>
+
+    <div class="pl-h"><span>03</span><div><h2>Evening classes</h2><p>Extra support, and a head start for the years ahead.</p></div></div>
+    <div class="pl-classes">
+      <div class="pl-cl"><i>🤝</i><h4>Remedial classes</h4><p>Extra help for children who need it.</p><span class="pl-badge g">Free</span></div>
+      <div class="pl-cl"><i>🎯</i><h4>Coaching programmes</h4><p>With a leading coaching partner. Details before they begin.</p><span class="pl-badge">Optional</span></div>
+      <div class="pl-cl"><i>🔬</i><h4>JEE / NEET foundation</h4><p>For Grades 6–9 at Smart Campus.</p><span class="pl-badge o">Coming in 2027–28</span></div></div>
+
+    <div class="pl-h"><span>04</span><div><h2>Grow the Elite family</h2><p>Know a family who would love Elite?</p></div></div>
     ${refCardHtml(k0.familyId || k0.parentMobile)}
-    ${toAnswer.length && contOpen() ? `<div class="card plcta"><h2 style="margin:0 0 4px">Your plans for 2027–28</h2><p class="muted" style="margin:0 0 10px">Please tell us what you would like to do next year${toAnswer.length > 1 ? ', for each child' : ''}.</p>
-      ${toAnswer.map((k) => `<button class="btn block" data-plan="${esc(k.id)}" style="margin-top:8px">${k.cont2728 ? '✓ ' : ''}${esc(k.name)} – ${k.cont2728 ? 'see or change my answer' : 'tell us your plan'}</button>`).join('')}</div>` : ''}
-    <button class="linkbtn" id="pl_back">← Back to home</button></div></div>`);
+
+    ${toAnswer.length && contOpen() ? `<section class="pl-cta"><div class="pl-h" style="margin:0 0 12px"><span>05</span><div><h2>Your plans for 2027–28</h2><p>Please tell us what you would like to do next year${toAnswer.length > 1 ? ', for each child' : ''}.</p></div></div>
+      ${toAnswer.map((k) => { const p = contPlan(k) || {}; const done = k.cont2728; return `<button class="pl-ck ${done ? 'done' : ''}" data-plan="${esc(k.id)}"><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span>
+        <span class="grow"><b>${esc(k.name)}</b><small>${esc(k.grade)} → ${esc(p.next || '')}${p.star5 ? ' · Smart Campus' : ''}</small></span><span class="pl-go">${done ? '✓ Answered · change' : 'Tell us your plan →'}</span></button>`; }).join('')}</section>` : ''}
+    <button class="linkbtn" id="pl_back" style="display:block;margin:14px auto">← Back to home</button></div></div>`);
   bindOut(); bottomNav(); bindRef(document);
   $('#pl_back').onclick = () => viewParent();
   $$('[data-plan]').forEach((b) => (b.onclick = () => viewContinue(kids.find((x) => x.id === b.dataset.plan))));
@@ -3706,7 +3735,7 @@ function contPopup(kids, force) {
   } catch (e) { /* ignore */ }
   const names = ks.map((k) => esc(k.name.split(' ')[0]));
   const m = document.createElement('div'); m.className = 'modal';
-  m.innerHTML = `<div class="mbox giftbox"><div class="gifthead welhead" style="background-image:linear-gradient(180deg,rgba(18,28,64,.25),rgba(18,28,64,.9)),url('${imgUrl('campus-smart.jpg')}')">
+  m.innerHTML = `<div class="mbox giftbox"><div class="gifthead welhead"><div class="yb-art">${SKYLINE}</div>
       <div class="kicker" style="margin:0;color:#F2C46B">Elite Global School · 2027–28</div>
       <h2>Assalamu Alaikum, ${esc((ks[0].parentName || '').split(' ')[0] || 'dear parent')}!</h2></div>
     <div class="giftbody"><p style="margin:0 0 8px">Thank you for being part of the Elite family. It has been a joy to see ${names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.slice(-1) : names[0]} learn and grow with us this year.</p>
