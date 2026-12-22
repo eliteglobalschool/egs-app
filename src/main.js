@@ -576,11 +576,7 @@ async function viewParent(pv) {
     $('#kids').innerHTML = famHero(p, kids) + contBannerHtml(kids) + kids.map((k) => `<div class="card kidcard" id="kid-${k.id}">
       <div class="row kidhead"><span class="av big ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span><div class="grow"><div style="font-size:18px;font-weight:700">${esc(k.name)}</div>
       <div class="muted small">${esc(k.grade)} · ${esc(CAMPUSES[k.campus] || '')}${k.admissionNo ? ` · Adm. No. <b>${esc(k.admissionNo)}</b>` : ''}</div></div>${statusPill(k)}</div>
-      <div class="kidgrid"><div class="kidmain">
-      ${k.existing || ['Withdrawn', 'Admission could not be offered', 'Enquiry', 'Enrolment Confirmed'].includes(k.status) ? '' : '<div class="kicker nextk">Your next step</div>'}
-      ${k.reuploadNote && ['Application submitted', 'Slot booked'].includes(k.status) ? `<div class="note" style="margin-top:12px"><b>Please upload again:</b> ${esc(k.reuploadNote)} <button class="btn ghost small" data-app="${k.id}" data-form="1">Open form</button></div>` : ''}
-      ${contCardHtml(k)}${k.existing ? '' : parentNext(k)}${paidListHtml(k)}</div>
-      ${['Withdrawn', 'Admission could not be offered'].includes(k.status) ? '' : `<aside class="kidside">${k.existing ? yearBoxHtml(k) : stepsHtml(k)}</aside>`}</div></div>`).join('') +
+      ${k.existing && !(contCardHtml(k) + paidListHtml(k)).trim() ? yearStripHtml(k) + '</div>' : kidBody(k)}`).join('') +
       `<div class="soon"><b>Coming soon in this app</b><span>🗓️ Attendance</span><span>📚 Homework</span><span>⏰ Timetable</span><span>📢 Circulars</span></div>`;
     $$('[data-goto]').forEach((b) => (b.onclick = () => { const el = $('#kid-' + b.dataset.goto); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400); } }));
     if ($('#hq_pay')) $('#hq_pay').onclick = () => (pv ? toast('Preview only.') : parentTab('pay'));
@@ -3540,6 +3536,20 @@ const STEP_KEYS = [
   ['Enrolment Confirmed', () => `Balance fees · ${N('confirmed')}`]
 ];
 // Progress tracker – shows where the family is; it is not a menu (nothing here is tapped)
+function kidBody(k) {
+  return `<div class="kidgrid"><div class="kidmain">
+      ${k.existing || ['Withdrawn', 'Admission could not be offered', 'Enquiry', 'Enrolment Confirmed'].includes(k.status) ? '' : '<div class="kicker nextk">Your next step</div>'}
+      ${k.reuploadNote && ['Application submitted', 'Slot booked'].includes(k.status) ? `<div class="note" style="margin-top:12px"><b>Please upload again:</b> ${esc(k.reuploadNote)} <button class="btn ghost small" data-app="${k.id}" data-form="1">Open form</button></div>` : ''}
+      ${contCardHtml(k)}${k.existing ? '' : parentNext(k)}${paidListHtml(k)}</div>
+      ${['Withdrawn', 'Admission could not be offered'].includes(k.status) ? '' : `<aside class="kidside">${k.existing ? yearBoxHtml(k) : stepsHtml(k)}</aside>`}</div></div>`;
+}
+// Current student with nothing to do: this year and next year side by side
+function yearStripHtml(k) {
+  const c = k.cont2728 || {}, p = contPlan(k), nx = p ? `${p.next}${p.campus !== k.campus ? ' · ' + (CAMPUSES[p.campus] || '') : ''}` : '';
+  const st = c.choice === 'continue' ? ['ok', 'Confirmed'] : c.choice === 'discontinue' ? ['no', 'Not continuing'] : ['wait', 'Plans to share'];
+  return `<div class="ystrip"><div class="yt now"><span class="ytk">2026–27 · now</span><b>${esc(k.grade)}</b><small>${esc(CAMPUSES[k.campus] || '')}</small></div>
+    <div class="yarrow">→</div><div class="yt next ${st[0]}"><span class="ytk">2027–28</span><b>${esc(nx || '–')}</b><small>${st[1]}</small></div></div>`;
+}
 function yearBoxHtml(k) {
   const c = k.cont2728 || {}, p = contPlan(k), nx = p ? `${p.next}${p.campus !== k.campus ? ' · ' + (CAMPUSES[p.campus] || '') : ''}` : '';
   const row = (a, b, cls = '') => `<li class="${cls}"><span class="jd">${cls === 'done' ? '✓' : '•'}</span><span class="jl"><b>${a}</b><br>${b}</span></li>`;

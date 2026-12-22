@@ -607,3 +607,9 @@ body[data-view=parent] #helpb{display:inline-flex}
 .feesum{cursor:pointer;list-style:none}.feesum::-webkit-details-marker{display:none}
 details.contcard:not([open]){border:2px solid #C9A24B;background:#FFFBF2}
 details.contcard:not([open]) .feesum::before{content:'▸ ';color:#C9A24B}
+.ystrip{display:flex;align-items:stretch;gap:10px;margin-top:14px}
+.yt{flex:1;border-radius:14px;padding:12px 14px;background:#F5F7FC;border:1px solid #E3E7F2;min-width:0}
+.yt b{display:block;font-size:16px;margin:2px 0}.yt small{color:#6B7390;font-size:12.5px}
+.ytk{font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#6B7390}
+.yt.next{background:#FFFBF2;border-color:#F1E2B9}.yt.next.ok{background:#EAF7EF;border-color:#BFE6CD}.yt.next.no{background:#F4F4F6}
+.yarrow{align-self:center;color:#C9A24B;font-weight:700;font-size:20px}
