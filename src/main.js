@@ -922,7 +922,7 @@ const STAFF_FAQ = () => [
   ['Leads and enquiries', ['office', 'calldesk'], [
     ['A new lead came in. What do I do?', '<b>Leads &amp; calls</b> → call the parent → <b>Record a call</b>. If they are interested, choose "Interested – send form link": the enquiry form goes to them on WhatsApp automatically.'],
     ['The parent filled the enquiry form but has no login.', 'Usually the login link goes by itself within 5 minutes. If not, open <b>Enquiries &amp; follow-up</b> and press <b>Give app login</b> (one family or all).'],
-    ['Who should I call today?', '<b>Enquiries &amp; follow-up</b> lists everyone waiting: new enquiries, form not filled, no login, login not used, application not finished, ₹500 not paid. Filter by campus, caller and days waiting.'],
+    ['Who should I call today?', '<b>Enquiries &amp; follow-up</b> lists everyone waiting: new enquiries, form not filled, no login, login not used, ₹500 not paid, ₹500 paid but form not submitted. Filter by campus, caller and days waiting.'],
     ['The age check shows ⚠️ or ⛔.', 'On the Follow-up page, the <b>Age check</b> card lists these children. Send the ready WhatsApp message or call, and explain the class that fits. 4 years for LKG is the NEP 2020 age; 3 years 8 months is only on an undertaking letter.'],
   ]],
   ['Paper forms and payments', ['office', 'accounts'], [
@@ -2478,7 +2478,10 @@ async function paneEnquiries() {
   const g2 = leads.filter((l) => l.appLogin && !hasLogin.has(l.mobile)).map((l) => ({ l, since: l.appLogin }));
   // 3. signed in, application not finished / 4. submitted, ₹500 not paid
   const live = studs.filter((s) => !s.existing && (camp === 'BOTH' || s.campus === camp));
-  const g3 = live.filter((s) => s.status === 'Enquiry' && !s.appSubmitted && hasLogin.has(s.parentMobile)).map((s) => ({ s, l: leadBy[s.parentMobile], since: (s.appUpdated && tsIso(s.appUpdated)) || tsIso(s.created) }));
+  // pay-first order: signed in → ₹500 → form. A child whose ₹500 is in is never shown as "not paid".
+  const g3 = live.filter((s) => s.status === 'Enquiry' && !s.appSubmitted && !s.appFee && hasLogin.has(s.parentMobile)).map((s) => ({ s, l: leadBy[s.parentMobile], since: (s.appUpdated && tsIso(s.appUpdated)) || tsIso(s.created) }));
+  const g3b = live.filter((s) => !s.appSubmitted && s.appFee && !['Withdrawn', 'Admission could not be offered'].includes(s.status)).map((s) => ({ s, l: leadBy[s.parentMobile], since: tsIso(s.appFee?.at) || tsIso(s.created),
+    note: `${esc(N('appFee'))} paid${s.appFee?.receiptNo ? ' (' + esc(s.appFee.receiptNo) + ')' : ''} – <b>application form not submitted yet</b>` }));
   const g4 = live.filter((s) => s.appSubmitted && !s.appFee).map((s) => ({ s, l: leadBy[s.parentMobile], since: tsIso(s.appSubmittedAt) || tsIso(s.created) }));
   // After the ₹500 – follow up until the child is confirmed AND has a class section
   const paidOn = (s) => tsIso(s.appFee?.at) || tsIso(s.created);
@@ -2509,7 +2512,7 @@ async function paneEnquiries() {
   const shown = {};
   const row = (r, extra) => {
     const l = r.l, s = r.s, m = s ? s.parentMobile : l.mobile, name = (s && s.parentName) || (l && l.parentName) || 'Parent';
-    const kids = s ? `${esc(s.name)} · ${esc(s.grade || '')}${s.application ? ' · <span class="pill y">form started</span>' : ' · <span class="pill">form not started</span>'}` : (l.children || []).map((k) => `${esc(k.name || '?')} · ${esc(k.grade || '')}`).join(', ');
+    const kids = s ? `${esc(s.name)} · ${esc(s.grade || '')}${s.appFee ? ' · <span class="pill g">₹500 paid</span>' : ' · <span class="pill">₹500 not paid</span>'}${s.appSubmitted ? ' · <span class="pill g">form submitted</span>' : s.application ? ' · <span class="pill y">form started</span>' : ' · <span class="pill">form not started</span>'}` : (l.children || []).map((k) => `${esc(k.name || '?')} · ${esc(k.grade || '')}`).join(', ');
     return `<div class="item fu" data-m="${esc(m)}" data-s="${s ? esc(s.id) : ''}"><div class="grow">${l ? refsHtml(l) + ' ' : ''}<b>${esc(name)}</b> · ${esc(m)}<div class="small muted">${kids}${l?.area ? ' · ' + esc(l.area) : ''}</div>
       ${r.note ? `<div class="small">${r.note}</div>` : ''}<div class="small">Waiting <b>${esc(days(r.since))}</b> · Last call: ${esc(lastCall(l))}${l?.nextCall ? ` · Next call: <b>${esc(shortDay(l.nextCall))}</b>` : ''}</div></div>
       <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(m)}" onclick="event.stopPropagation()">Call</a>${extra || ''}<button class="btn small" data-open>${l ? 'Record call' : 'Open'}</button></div></div>`;
@@ -2559,8 +2562,9 @@ async function paneEnquiries() {
     ${sec('f1', '1 · Form link sent – enquiry not filled', 'The caller sent the enquiry form link, but the parent has not filled it yet. Call and help them fill it, or send the link again (older families got the old form link, so send them the new one).', g1, (r) => `<button class="btn ghost small" data-form>${r.l?.formSentAt ? 'Send form link again' : 'Send form link'}</button>${r.l ? `<a class="btn ghost small" data-wa target="_blank" rel="noopener" href="${esc(waFormLink(r.l))}">WhatsApp from my phone</a>` : ''}`)}
     ${sec('f0', '1b · Enquiry received – no app login yet', 'These families filled the enquiry form but have not been given a parent login. Press "Give app login" for one family, or the button below for everyone shown – each parent gets the login link on WhatsApp.', g0, () => '<button class="btn ghost small" data-again>Give app login</button>')}
     ${sec('f2', '2 · Login link sent – parent has not signed in', 'The parent got the login link but has not set a PIN yet. Call them, or send the link again.', g2, () => '<button class="btn ghost small" data-again>Send link again</button>')}
-    ${sec('f3', '3 · Signed in – application not finished', 'The parent has a login but has not submitted the application form.', g3)}
-    ${sec('f4', '4 · Application submitted – ₹500 not paid', 'The form is submitted but the application fee has not come in.', g4)}
+    ${sec('f3', '3 · Signed in – ₹500 not paid yet', 'The parent has a login but has not paid the ₹500 Application & Registration Fee. Paying comes first; the application form opens after it.', g3)}
+    ${sec('f3b', '4 · ₹500 paid – application form not submitted', 'The fee is in. Help the parent finish and submit the form for each child (or fill it with them at the office).', g3b)}
+    ${g4.length ? sec('f4', '4b · Form submitted – ₹500 not paid (old order)', 'Families who started before pay-first: the form is submitted but the fee has not come in.', g4) : ''}
     ${sec('f5', '5 · ₹500 paid – Interaction Slot not booked', 'Help the parent choose a date and time in the app (or book it for them from the office).', g5)}
     ${sec('f6', '6 · Reservation Period running – ₹10,000 not paid', 'Remind the parent: paying the Advance Enrolment Fee before the date saves ₹5,000.', g6)}
     ${sec('f7', '7 · Interaction Slot – today, in the next 2 days, or missed', 'Remind them to come with the original documents; call anyone who missed the slot to rebook.', g7)}
