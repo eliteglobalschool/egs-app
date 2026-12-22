@@ -1444,7 +1444,7 @@ function paneOldStudent() {
     <div><label>Date of birth</label><input id="cd" type="date"></div><div></div>
     <div><label>Parent's name</label><input id="pn"></div><div><label>Parent's WhatsApp number</label><input id="pm" type="tel" inputmode="numeric" maxlength="14"></div></div>
     <button class="btn block" id="save" style="margin-top:14px">Save student</button><div class="err" id="err"></div></div>
-    ${S.profile.role === 'admin' ? `<div class="card"><h2>Import a list</h2><p class="muted small" style="margin:0">The checked Excel file (tab "Import"): one row per child. Children already in the app are matched by admission number, or by campus + name + date of birth, and updated – never added twice. Rows marked "Hold" are skipped. You see a preview first; nothing is saved until you press Import.</p>
+    ${S.profile.role === 'admin' ? `<div class="card"><h2>Import a list</h2><p class="muted small" style="margin:0">The checked Excel file (tab "All students"): one row per child. Children already in the app are matched by admission number, or by campus + name + date of birth, and updated – never added twice. Rows marked "Hold" are skipped. You see a preview first; nothing is saved until you press Import.</p>
     <input type="file" id="impf" accept=".xlsx,.xls,.csv" style="margin-top:10px"><div id="impv"></div></div>` : ''}`;
   if ($('#impf')) $('#impf').onchange = () => importExisting($('#impf').files[0], $('#impv'));
   $('#save').onclick = () => busy($('#save'), async () => {
@@ -1480,7 +1480,7 @@ async function importExisting(file, box) {
   if (!file) return;
   box.innerHTML = '<p class="muted small">Reading the file…</p>';
   let rows;
-  try { rows = await readTable(file, 'Import'); } catch (e) { box.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
+  try { rows = await readTable(file, ['All students', 'Import']); } catch (e) { box.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
   const camp = (c) => (/star/i.test(c) ? 'STAR' : /smart/i.test(c) ? 'SMART' : '');
   const grade = (g) => { g = String(g || '').trim(); const n = /(\d+)/.exec(g); return /lkg/i.test(g) ? 'LKG' : /ukg/i.test(g) ? 'UKG' : /pre/i.test(g) ? 'Pre-KG' : n ? 'Grade ' + Number(n[1]) : ''; };
   const recs = [], skipped = [];
@@ -1566,7 +1566,8 @@ async function readTable(file, sheetHint) {
   if (/\.xlsx?$/i.test(file.name)) {
     await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
     const wb = window.XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: false });
-    const name = wb.SheetNames.find((n) => sheetHint && n.toLowerCase() === sheetHint.toLowerCase()) || wb.SheetNames[0];
+    const hints = [].concat(sheetHint || []).map((h) => h.toLowerCase());
+    const name = hints.map((h) => wb.SheetNames.find((n) => n.toLowerCase() === h)).find(Boolean) || wb.SheetNames[0];
     rows = window.XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: '' });
   } else rows = parseCsv(await file.text());
   const hi = rows.findIndex((r) => r.filter((c) => String(c).trim()).length >= 3);
