@@ -3654,11 +3654,12 @@ const imgUrl = (f) => location.origin + location.pathname.replace(/[^/]*$/, '') 
 const famCode = (m) => { let x = 5381; for (const ch of String(m || '')) x = ((x * 33) ^ ch.charCodeAt(0)) >>> 0; return 'ELITE-' + x.toString(36).toUpperCase().padStart(6, '0').slice(-6); };
 const REF_RULES = [
   'You receive <b>₹5,000 for every new child</b> who joins Elite Global School through your referral, for the 2027–28 academic year.',
+  'Only <b>new families</b> count – not a family that had already enquired or applied before your referral, not a former Elite student rejoining, and not children of school staff.',
   'The new family must give <b>your referral code</b> (or your name and mobile number) when they first enquire or apply. It cannot be added after the admission is offered.',
   'The benefit is earned when the new child\'s admission is <b>confirmed and their Term 1 fee is paid</b>.',
-  'It is credited against the <b>Elite school fees of your own children</b>, for a child of your choice. It is not paid in cash and <b>cannot be transferred</b> to another family.',
-  'There is <b>no limit</b> on the number of referrals.',
-  'Each new child can be referred by one family only – the first valid referral counts. Brothers and sisters of current students are covered by the sibling concession instead.',
+  'It is credited against the <b>Elite school fees of your own children</b>. It is not paid in cash and <b>cannot be transferred</b> to another family.',
+  'In a year, your referral benefit can be <b>up to the tuition fee of one of your children</b> for that year.',
+  'Each new child can be referred by one family only – the first valid referral counts. Brothers and sisters of current students get the sibling concession instead.',
   'The school may change or end the scheme with notice; referrals already made are honoured. The school\'s decision on a referral is final.'];
 // Line drawing of a school front (gold lines on navy) – used in the 2027–28 headers instead of a photo
 const SKYLINE = (() => {
