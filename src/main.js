@@ -2507,6 +2507,48 @@ async function paneEnquiries() {
     return (!F.q || text.includes(F.q)) && (!F.camp || (s ? s.campus : l?.campus) === F.camp) && (!F.caller || l?.telecaller === F.caller) && (!F.wait || w >= Number(F.wait))
       && (!F.res || (F.res === 'notlost' ? res !== 'lost' : res === F.res));
   };
+  // ---------- Today's calls: one list in priority order, so the caller just works down it ----------
+  const plus2 = plus(td, 2);
+  const called = (l) => (l?.calls || []).some((c) => (c.at || '').slice(0, 10) === td);
+  const naRun = (l) => { let n = 0; for (const c of (l?.calls || []).slice().reverse()) { if (/not answered/i.test(c.outcome || '')) n++; else break; } return n; };
+  const TIERS = [
+    ['Deadline', 'r', [...g6.filter((r) => feeInfo(r.s).resEnd && feeInfo(r.s).resEnd <= plus2), ...g7, ...g8], 'Remind them of the date and what they save or need to bring. Offer to help on the phone right now.'],
+    ['New enquiry', 'g', g0.filter((r) => !r.since || r.since >= plus(td, -2)), 'Thank them for the enquiry, answer questions, and give the app login today.'],
+    ['Paid – stuck', 'g', [...g3b, ...g5], 'They have paid ₹500. Help them submit the form or book the Interaction Slot while you are on the call.'],
+    ['Promised call', 'y', leads.filter((l) => l.nextCall && l.nextCall <= td && !['Lost', 'Junk', 'Applied'].includes(l.stage)).map((l) => ({ l, s: studs.find((x) => x.parentMobile === l.mobile && !x.existing), since: l.nextCall, note: `Call back promised for <b>${esc(dmy(l.nextCall))}</b>` })), 'You promised to call back today – start with what they asked last time.'],
+    ['₹500 not paid', '', [...g3, ...g6.filter((r) => !(feeInfo(r.s).resEnd && feeInfo(r.s).resEnd <= plus2))], 'Explain the ₹500 and that the form opens right after it. Offer UPI now or payment at the office.'],
+    ['Login not used', '', g2, 'Ask if the link opened. Help them set the PIN on the call, or send the link again.'],
+    ['Form not filled', '', [...g1, ...g0.filter((r) => r.since && r.since < plus(td, -2))], 'Ask if they still want to visit or apply. Fill the enquiry with them on the phone if they agree.'],
+  ];
+  const seenQ = new Set(), queue = [], waOnly = [], doneToday = [];
+  TIERS.forEach(([tag, col, rows, script], ti) => {
+    rows.map((r) => ({ ...r, l: r.l || leadBy[r.s?.parentMobile] })).sort((a, b) => (resOf(b.l) === 'int') - (resOf(a.l) === 'int') || ((b.s?.campus || b.l?.campus) === 'SMART') - ((a.s?.campus || a.l?.campus) === 'SMART') || old(a) - old(b)).forEach((r) => {
+      const m = r.s ? r.s.parentMobile : r.l?.mobile; if (!m || seenQ.has(m)) return;
+      if (r.l && ['lost'].includes(resOf(r.l))) return;
+      seenQ.add(m);
+      const item = { ...r, ti, note: `<span class="pill ${col}">${ti + 1} · ${esc(tag)}</span> ${r.note || ''}<div class="small muted" style="margin-top:2px">💬 ${esc(script)}</div>` };
+      if (called(r.l)) doneToday.push(item); else if (naRun(r.l) >= 3) waOnly.push(item); else queue.push(item);
+    });
+  });
+  const me = S.profile.name || S.profile.mobile;
+  const allCalls = leads.flatMap((l) => (l.calls || []).map((c) => ({ ...c, m: l.mobile })));
+  const myToday = allCalls.filter((c) => (c.at || '').slice(0, 10) === td && c.by === me).length;
+  const teamToday = allCalls.filter((c) => (c.at || '').slice(0, 10) === td).length;
+  const target = Number(S.app.callTarget) || 25;
+  const weekAgo = plus(td, -6);
+  const wins = (by) => { let n = 0; const first = {};
+    allCalls.filter((c) => (c.at || '').slice(0, 10) >= weekAgo && (!by || c.by === by)).forEach((c) => { const d = (c.at || '').slice(0, 10); if (!first[c.m] || d < first[c.m]) first[c.m] = d; });
+    Object.entries(first).forEach(([m, d]) => studs.filter((x) => x.parentMobile === m && !x.existing).forEach((x) => {
+      [tsIso(x.appFee?.at), tsIso(x.appSubmittedAt), (x.slot?.at || '').slice(0, 10), tsIso(x.advanceFee?.at)].forEach((t) => { if (t && t >= d) n++; }); }));
+    return n; };
+  const myWins = wins(me), teamWins = wins();
+  const pct = Math.min(100, Math.round((myToday / target) * 100));
+  const todayCard = `<div class="card" style="border-left:4px solid var(--orange,#E8A33D)"><div class="row" style="align-items:center;gap:16px;flex-wrap:wrap">
+      <div class="grow" style="min-width:220px"><h2 style="margin:0 0 4px">Today's calls</h2><div class="small muted">Work down the list from the top – it is already in the best order. Families you called today move to "Done today".</div></div>
+      <div style="min-width:220px"><div class="small"><b>${myToday}</b> of ${target} calls today${myToday >= target ? ' 🎉' : ''}</div><div style="height:10px;background:#EEF0F5;border-radius:6px;overflow:hidden;margin:4px 0"><div style="width:${pct}%;height:100%;background:${pct >= 100 ? '#0B7A1F' : '#E8A33D'}"></div></div>
+        <div class="small muted">Team today: ${teamToday} calls</div></div>
+      <div style="min-width:170px;text-align:center"><div style="font-size:28px;font-weight:700;color:#0B7A1F">${myWins}</div><div class="small">families moved forward after your calls (7 days)</div><div class="small muted">Team: ${teamWins}</div></div></div>
+    <div class="small muted" style="margin-top:8px">Order: 1 Deadline in 2 days · 2 New enquiry · 3 Paid ₹500 but stuck · 4 Promised call back · 5 ₹500 not paid · 6 Login not used · 7 Form not filled. Inside each: "Interested" first, Smart Campus first, longest waiting first.</div></div>`;
   const SORTS = { oldest: (a, b) => old(a) - old(b), newest: (a, b) => old(b) - old(a), next: (a, b) => (a.l?.nextCall || '9999').localeCompare(b.l?.nextCall || '9999'),
     name: (a, b) => ((a.s?.parentName || a.l?.parentName || '')).localeCompare(b.s?.parentName || b.l?.parentName || ''), calls: (a, b) => (a.l?.callsMade || 0) - (b.l?.callsMade || 0) };
   const shown = {};
@@ -2518,7 +2560,7 @@ async function paneEnquiries() {
       <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(m)}" onclick="event.stopPropagation()">Call</a>${extra || ''}<button class="btn small" data-open>${l ? 'Record call' : 'Open'}</button></div></div>`;
   };
   const SECS = [];
-  const sec = (id, title, help, rows, extra) => { SECS.push({ id, rows, extra }); return `<div class="card" data-fold data-key="fu-${id}"><h2>${title} <span class="pill ${rows.length ? 'y' : ''}" id="${id}n">${rows.length}</span></h2><p class="muted small" style="margin:0 0 8px">${help}</p>
+  const sec = (id, title, help, rows, extra, keep) => { SECS.push({ id, rows, extra, keep }); return `<div class="card" data-fold="${id === 'fq' ? 'open' : ''}" data-key="fu-${id}"><h2>${title} <span class="pill ${rows.length ? 'y' : ''}" id="${id}n">${rows.length}</span></h2><p class="muted small" style="margin:0 0 8px">${help}</p>
     ${id === 'f0' ? '<div class="row" style="margin:0 0 8px"><button class="btn small" id="f0bulk">Give app login on WhatsApp to everyone shown</button><span class="small muted" id="f0bulko"></span></div>' : ''}
     ${id === 'f1' ? `<div class="row" style="margin:0 0 8px"><button class="btn small" id="fbulk">Send the form link on WhatsApp to everyone shown (Not interested are skipped)</button><span class="small muted" id="fbulko"></span></div>` : ''}
     <div class="list" id="${id}"></div></div>`; };
@@ -2552,6 +2594,10 @@ async function paneEnquiries() {
       <select id="ew" style="width:auto"><option value="">Waiting: any</option><option value="2">Waiting 2+ days</option><option value="7">Waiting 7+ days</option><option value="14">Waiting 14+ days</option></select>
       <select id="eo" style="width:auto"><option value="">Last call: any result</option><option value="int">Interested</option><option value="notlost">Everyone except Not interested</option><option value="cb">Call back later</option><option value="na">Not answered</option><option value="none">No call yet</option><option value="lost">Not interested / lost / wrong number</option></select>
       <select id="es" style="width:auto"><option value="oldest">Sort: Waiting longest first</option><option value="newest">Sort: Newest first</option><option value="next">Sort: Next call date</option><option value="calls">Sort: Fewest calls</option><option value="name">Sort: Name A–Z</option></select></div></div>
+    ${todayCard}
+    ${sec('fq', 'Call next', 'Top of the list = call first. After the call, press Record call – the family leaves this list for today.', queue, null, true)}
+    ${waOnly.length ? sec('fw', 'No answer 3 times – send WhatsApp instead', 'These families did not pick up the last 3 calls. Send a WhatsApp message (Record call → WhatsApp) instead of calling again today.', waOnly, null, true) : ''}
+    ${doneToday.length ? sec('fd', 'Done today ✓', 'Already called today – well done.', doneToday, null, true) : ''}
     <div class="card"><div class="row"><div class="grow"><b>Online enquiry form</b><div class="small muted" style="word-break:break-all">${esc(formLink)}</div></div>
       <button class="btn ghost small" id="cpf">Copy link</button><button class="btn ghost small" id="qrf">QR code</button><a class="btn ghost small" href="${esc(formLink)}" target="_blank" rel="noopener">Open</a></div></div>
     <div class="card" data-fold="${fresh.length ? 'open' : ''}" data-key="fu-new"><h2>New online enquiries <span class="pill ${fresh.length ? 'y' : ''}">${fresh.length}</span></h2><p class="muted small" style="margin:0 0 8px">Just filled in on the online form. Within 5 minutes the app adds them to Leads & calls and sends the login link by itself. You can also press <b>Accept + login link</b> now.</p>
@@ -2576,7 +2622,7 @@ async function paneEnquiries() {
     updateDoc(doc(db, x.kind, x.id), { ageInformed: v }).then(() => { x.done = v; a.classList.add('ghost'); a.closest('.item').querySelector('.muted').insertAdjacentHTML('beforeend', ` · <span class="ok">told now</span>`); }).catch(() => {}); }));
   freezeBar(pane);
   const drawSecs = () => SECS.forEach((x) => {
-    const rows = x.rows.filter(ok).sort(SORTS[F.sort]), n = shown[x.id] || 20;
+    const rows = x.keep ? x.rows.filter(ok) : x.rows.filter(ok).sort(SORTS[F.sort]), n = shown[x.id] || (x.keep ? 15 : 20);
     $('#' + x.id + 'n').textContent = rows.length === x.rows.length ? rows.length : `${rows.length} of ${x.rows.length}`;
     $('#' + x.id).innerHTML = rows.length ? rows.slice(0, n).map((r) => row(r, x.extra && x.extra(r))).join('') + (rows.length > n ? `<div style="text-align:center;margin-top:8px"><button class="btn ghost small" data-more="${x.id}">Show ${Math.min(20, rows.length - n)} more (${rows.length - n} left)</button></div>` : '') : '<div class="muted">Nobody here.</div>';
     bindRows($('#' + x.id));
