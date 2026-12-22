@@ -260,7 +260,19 @@ const isStaffRole = () => STAFF_ROLES.includes(S.profile?.role);
 const canSwitch = () => isStaffRole() && !!S.profile?.familyId;
 function route() {
   const mode = sessionStorage.getItem('egs_mode');
+  if (params.has('apply') && S.profile?.familyId && !S.applyDone) { S.applyDone = true; history.replaceState(null, '', location.pathname); return openApplyLink(); }
   if (isStaffRole() && !(canSwitch() && mode === 'parent')) return S.profile.role === 'teacher' ? viewTeacher() : viewAdmin();
+  return viewParent();
+}
+// ?apply – straight to the application form: the child whose ₹500 is paid and whose form is not sent yet
+async function openApplyLink() {
+  let kids = [];
+  try { kids = (await getDocs(query(collection(db, 'students'), where('familyId', '==', S.profile.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) { return viewParent(); }
+  const open = kids.filter((k) => (k.status || 'Enquiry') === 'Enquiry' && !k.appSubmitted);
+  const ready = open.filter((k) => !payFirst(k) || appFeeIn(k));
+  if (ready.length === 1) return viewApplication(ready[0]);
+  if (!ready.length && open.length === 1) return payFirst(open[0]) ? viewPayFirst(open[0]) : viewAppIntro(open[0]);
+  if (!open.length) toast('There is no application form waiting – your form has been sent.');
   return viewParent();
 }
 function switchTo(mode) { sessionStorage.setItem('egs_mode', mode); route(); }
