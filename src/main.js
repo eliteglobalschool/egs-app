@@ -1466,13 +1466,24 @@ async function saveScores(s) {
   const sc = { m, total: t, filled: n, band: scBand(t, n), note: (s.scorecard || {}).note || '', at: new Date().toISOString(), by: S.profile.name || S.profile.mobile };
   await setDoc(doc(db, 'profiles', s.id), { ...sc, studentId: s.id, name: s.name || '', grade: s.grade || '', campus: s.campus || '' }); s.scorecard = sc;
 }
+// Frozen strip on a child's page: name, class, status, and where the child stands (horizontal)
+function stuStrip(s, R) {
+  const st = s.status || 'Enquiry', i = STATUS.indexOf(st), f = (() => { try { return feeInfo(s); } catch (e) { return {}; } })();
+  const steps = s.existing ? [] : [
+    ['Application + ₹500', !!(s.appSubmitted && s.appFee), 'acts'], ['Slot', !!s.slot, 'acts'], ['Documents', i >= 3, 'nextstep'],
+    ['Interaction', !!((R.inter || {}).at) || i >= 4, 'rcard'], ['Vice Principal', !!((R.vp || {}).at), 'rcard'], ['Principal', !!s.prinSigned, 'rcard'],
+    ['Fees explained', !!((R.office || {}).at), 'rcard'], ['Offered', i >= 6, 'nextstep'], ['Fees paid', i >= 6 && !f.balance, 'nextstep'], ['Confirmed', st === 'Enrolment Confirmed', 'nextstep']];
+  const cur = steps.findIndex((x) => !x[1]);
+  return `<div class="stustrip"><div class="row" style="align-items:center;gap:10px"><div class="grow"><b>${esc(s.name)}</b> <span class="small muted">· ${esc((s.application || {}).grade || s.grade)} · ${campShort(s.campus)}${s.admissionNo ? ' · ' + esc(s.admissionNo) : ''}</span></div>${statusPill(st)}</div>
+    ${steps.length ? `<div class="hsteps">${steps.map(([l, done, go], k) => `<button class="hs ${done ? 'done' : ''} ${k === cur ? 'cur' : ''}" data-go="${go}"><i>${done ? '✓' : k + 1}</i><span>${esc(l)}</span></button>`).join('')}</div>` : ''}</div>`;
+}
 function roundsCard(s, R) {
   if (s.existing || !ROUND_STAGES.includes(s.status || 'Enquiry') || !['admin', 'office'].includes(S.profile.role)) return '';
   const I = R.inter || {}, V = R.vp || {}, P = R.prin || {}, O = R.office || {}, FR = R.fam || (V.famTags ? { tags: V.famTags, by: V.by, at: V.at } : {}), isMgmt = S.profile.role === 'admin', canI = isMgmt || S.profile.role === 'office';
   const gradeOpts = (v) => `<option value="">Same as applied (${esc((s.application || {}).grade || s.grade)})</option>` + GRADES.filter((g) => gradesFor(s.campus).includes(g)).map((g) => `<option ${v === g ? 'selected' : ''}>${esc(g)}</option>`).join('');
   const tick = (x) => (x && x.at ? '✓' : '–');
   const ta = (id, v, ph, dis) => `<textarea id="${id}" rows="3" placeholder="${esc(ph)}" ${dis ? 'disabled' : ''}>${esc(v || '')}</textarea>`;
-  return `<div class="card" id="rcard"><h2 style="margin:0 0 2px">Admission rounds</h2>
+  return `<div class="card" id="rcard" data-fold="open"><h2 style="margin:0 0 2px">Admission rounds</h2>
     <p class="small muted" style="margin:0 0 10px">For placement and support only – the Interaction and the Parents Meeting do not decide admission. Visible only to Management and the admin office, never to parents.</p>
     ${isMgmt ? `<p class="small" style="margin:0 0 8px">${scLine(s)}</p>` : ''}
     <div class="rsteps4"><span class="${I.at ? 'on' : ''}">${tick(I)} 1 · Student Interaction</span><span class="${V.at ? 'on' : ''}">${tick(V)} 2 · Vice Principal</span><span class="${P.signed ? 'on' : ''}">${P.signed ? '✓' : '–'} 3 · Principal</span><span class="${O.at ? 'on' : ''}">${O.at ? '✓' : '–'} 4 · Admission office</span></div>
@@ -1608,7 +1619,7 @@ async function studentDetail(s) {
   const R = !s.existing && ROUND_STAGES.includes(s.status || 'Enquiry') && ['admin', 'office'].includes(S.profile.role) ? await getRounds(s.id, s.familyId) : {};
   const hist = (s.history || []).slice().reverse().map((h) => `<tr><td>${esc(fmtDate(h.at))}</td><td>${esc(h.what)}</td><td class="muted">${esc(h.by || '')}</td></tr>`).join('');
   const st = s.status || 'Enquiry';
-  pane.innerHTML = `<div><button class="btn ghost small" id="back">← All students</button></div>
+  pane.innerHTML = `<div><button class="btn ghost small" id="back">← All students</button></div>${stuStrip(s, R)}
   <div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(s.name)}</h2><div class="muted">${esc(s.grade)} · ${esc(CAMPUSES[s.campus])}${s.dob ? ` · Born ${esc(fmtDob(s.dob))}` : ''}</div></div>${statusPill(s)}</div>
   ${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}
   ${(() => { const dob = s.dob || (s.application || {}).dob, gr = (s.application || {}).grade || s.grade, r = ageCheck(dob, gr, s.ageOk); if (!r || s.existing) return '';
@@ -1649,6 +1660,8 @@ async function studentDetail(s) {
   if (s.existing) { if ($('#cf_go')) $('#cf_go').onclick = () => collectFee(s, '2027–28', reload); } else bindOfficeSteps(s, reload);
   bindRefStaff(s, reload);
   bindRounds(s, R, reload);
+  $$('.hsteps [data-go]').forEach((b) => (b.onclick = () => { const id = b.dataset.go, el = id === 'nextstep' ? [...$$('#pane .card')].find((c) => /Next step/.test((c.querySelector('h2') || {}).textContent || '')) : $('#' + id); if (!el) return; el.classList.remove('closed'); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+  { const c = $('.hs.cur'); if (c) c.scrollIntoView({ block: 'nearest', inline: 'center' }); }
   if ($('#mrg')) $('#mrg').onclick = () => mergeDialog(s, sibs);
   if ($('#fixst')) $('#fixst').onclick = () => {
     const opts = [...STATUS, 'Admission could not be offered', 'Withdrawn'].filter((x) => x !== (s.status || 'Enquiry'));

@@ -627,3 +627,10 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .vguide{margin:4px 0 6px}.vguide summary{cursor:pointer;color:#24336A}
 .othin{margin-top:6px;max-width:420px}
 .rpts{display:inline-block;font-size:12px;font-weight:800;background:#24336A;color:#fff;border-radius:999px;padding:2px 9px;margin-left:6px;vertical-align:1px}
+/* child page: frozen strip with the horizontal progress */
+.stustrip{position:sticky;top:var(--toph,0px);z-index:14;background:#fff;border:1px solid #E3E7F2;border-radius:14px;padding:10px 14px;margin:10px 0;box-shadow:0 6px 16px rgba(36,51,106,.10)}
+.hsteps{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding-bottom:4px;scrollbar-width:thin}
+.hs{flex:0 0 auto;display:flex;align-items:center;gap:6px;border:1px solid #E3E7F2;background:#F5F7FC;color:#6B7390;border-radius:999px;padding:5px 12px 5px 5px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.hs i{font-style:normal;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#fff;border:1px solid #D6DCEB;font-size:11.5px}
+.hs.done{background:#E3F5EA;border-color:#BFE6CD;color:#1f7a4d}.hs.done i{background:#1f7a4d;color:#fff;border-color:#1f7a4d}
+.hs.cur{background:#24336A;border-color:#24336A;color:#fff}.hs.cur i{background:#F2C46B;color:#24336A;border-color:#F2C46B}
