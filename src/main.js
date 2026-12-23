@@ -488,7 +488,7 @@ function joinKeyFields(p) {
     <p class="small muted" style="margin:4px 0 0">or, if you know it,</p><label for="${p}a">Admission number</label><input id="${p}a" placeholder="e.g. 26517" autocomplete="off">`;
 }
 function viewJoin() {
-  render(loginShell('Welcome to the Elite Parent App', 'Assalamu Alaikum and warm greetings.', `
+  render(loginShell('Welcome to the Elite Parent App', 'Assalamu Alaikum WRWB and Warm Greetings.', `
     <div class="jn-intro"><b>First time here? Set up your login in three steps:</b>
       <ol><li>Enter the <b>mobile number registered with the school</b>.</li><li>Enter your child's <b>date of birth</b> (or admission number) so we can find your child.</li><li><b>Choose your own 4-digit PIN.</b> Keep it private – the school will never ask for it.</li></ol>
       <span>Next time, just sign in with your mobile number and PIN.</span></div>
@@ -770,11 +770,11 @@ async function viewParent(pv) {
           <div class="wl2-hero plain"><div class="wl2-art">${SKYLINE}</div>
             <img src="logo-full.png" alt="Elite Global School" class="wl2-logo">
             <div class="wl2-k">Official app of Elite Global School</div>
-            <h1>Assalamu Alaikum and warm greetings, ${esc(String(p.name || '').split(' ')[0] || 'dear parent')}</h1>
+            <h1>Assalamu Alaikum WRWB and Warm Greetings, ${esc(String(p.name || '').split(' ')[0] || 'dear parent')}</h1>
             <p>Welcome to the Elite Global School app. From now on, the school will communicate with you through this app – circulars, updates, fees and your child's information will all be shared here, rather than on WhatsApp or Telegram.</p></div>
           <div class="wl2-body">
             <div class="wl2-row">
-              <div class="wl2-tip"><span>${I.home}</span><div><b>Please install or bookmark this app</b><small>${ios ? 'On iPhone: in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>.' : 'On Android: in Chrome, tap <b>⋮</b> and choose <b>Add to Home screen</b> (or <b>Install app</b>). On a computer: bookmark this page.'}</small>${installBtn().replace('id="inst"', 'id="inst" class="btn ghost small"')}</div></div>
+              <div class="wl2-tip"><span>${I.home}</span><div><b>Please install or bookmark this app</b><small class="wl2-how"><span>🍎 <b>iPhone:</b> open in <b>Safari</b> → tap <b>Share</b> (□↑) → <b>Add to Home Screen</b> → <b>Add</b>.</span><span>🤖 <b>Android:</b> in <b>Chrome</b> → tap <b>⋮</b> → <b>Add to Home screen</b> (or <b>Install app</b>).</span><span>💻 <b>Computer:</b> bookmark this page (Ctrl + D).</span></small>${installBtn().replace('id="inst"', 'id="inst" class="btn ghost small"')}</div></div>
               <div class="wl2-tip"><span>${I.bell}</span><div><b>Allow notifications</b><small>So that important messages from the school reach your phone straight away.</small></div></div></div>
             <button class="btn gold block wl2-go" id="wl_go">Continue</button></div></section>`
       : `<section class="kdhero ${k.campus === 'STAR' ? 'star' : 'smart'}"><div class="kdav">${esc(initials(k.name))}</div>
@@ -2862,7 +2862,7 @@ async function giveAppLogin(l, out) {
 const admYear = (iso) => { const y = Number(iso.slice(0, 4)), m = Number(iso.slice(5, 7)), s = m >= 6 ? y + 1 : y; return `${s}-${String(s + 1).slice(2)}`; };
 const callKidRow = (k) => `<div class="ckid grid2" style="margin-bottom:6px"><input class="ckn" placeholder="Child's name" value="${esc(k.name && k.name !== '?' ? k.name : '')}"><select class="ckg"><option value="">Class</option>${GRADES.map((g) => `<option ${g === k.grade ? 'selected' : ''}>${g}</option>`).join('')}</select></div>`;
 // WhatsApp opened on the caller's own phone with the new enquiry form link already typed (like the old portal)
-const waFormLink = (l) => `https://wa.me/91${mobile10(l.mobile)}?text=${encodeURIComponent(`Assalamu Alaikum and warm greetings, ${l.parentName || ''},\n\nThank you for your interest in Elite Global School. Please fill in this short enquiry form and we will contact you for the next steps:\n${appLink('form=enquiry&m=' + mobile10(l.mobile))}\n\n— Elite Global School`)}`;
+const waFormLink = (l) => `https://wa.me/91${mobile10(l.mobile)}?text=${encodeURIComponent(`Assalamu Alaikum WRWB and Warm Greetings, ${l.parentName || ''},\n\nThank you for your interest in Elite Global School. Please fill in this short enquiry form and we will contact you for the next steps:\n${appLink('form=enquiry&m=' + mobile10(l.mobile))}\n\n— Elite Global School`)}`;
 async function markFormSent(l, how) {
   const ch = { formSentAt: new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 19), formSentBy: `${S.profile.name || S.profile.mobile || ''}${how ? ' (' + how + ')' : ''}`, updated: serverTimestamp() };
   if (['New', 'Not answered', 'Call back', 'Lost', ''].includes(l.stage || '')) ch.stage = 'Form sent';
@@ -2967,7 +2967,7 @@ async function makePinReset(u, out) {
   await setDoc(doc(db, 'pinResets', tok), { uid: u.id, mobile: u.mobile || '', name: u.name || '', role: u.role || '', by: S.profile.name || S.profile.mobile, byId: S.profile.id, at: new Date().toISOString(), exp: new Date(Date.now() + 24 * 3600e3).toISOString(), used: false });
   try { if (u.familyId) await updateDoc(doc(db, 'families', u.familyId), { history: arrayUnion(historyEntry(`PIN reset link made for ${u.name || u.mobile}`)) }); } catch (e) { /* history only */ }
   const link = appLink(`pinreset=${tok}`), m = mobile10(u.mobile || '');
-  const msg = `Assalamu Alaikum and warm greetings from Elite Global School. Here is your link to set a new 4-digit PIN for the school app (it works once, for 24 hours): ${link}`;
+  const msg = `Assalamu Alaikum WRWB and Warm Greetings from Elite Global School. Here is your link to set a new 4-digit PIN for the school app (it works once, for 24 hours): ${link}`;
   out.innerHTML = `<div class="note" style="margin-top:8px"><b>PIN reset link ready</b> for ${esc(u.name || m)} – works once, for 24 hours. Send it only to ${esc(m)}.
     <div class="row" style="gap:8px;margin-top:8px">${m ? `<a class="btn small" target="_blank" rel="noopener" href="https://wa.me/91${m}?text=${encodeURIComponent(msg)}">Send on WhatsApp</a>` : ''}<button class="btn ghost small" data-cp>Copy link</button></div></div>`;
   out.querySelector('[data-cp]').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch (e) { await askText('Copy this link:', link); } };
@@ -3270,7 +3270,7 @@ async function paneEnquiries() {
     return out.sort((a, b) => (!!a.done - !!b.done) || (a.r.ok - b.r.ok));
   })();
   const ageMsg = (x) => { const c = x.campus === 'STAR' ? 'STAR' : 'SMART', ph = (SCHOOL_HEAD[c] || {}).ph || '', nm = x.child || 'your child', cut = niceDay(x.r.cutoff).replace(/^\w+, /, '');
-    return `Assalamu Alaikum and warm greetings, ${x.parent || ''},\n\nThank you for choosing Elite Global School for ${nm}.\n\nFor 2027–28 the school goes by the child's age on ${cut}. ${nm} will be ${ymTxt(x.r.age)} on that date.\n\n` +
+    return `Assalamu Alaikum WRWB and Warm Greetings, ${x.parent || ''},\n\nThank you for choosing Elite Global School for ${nm}.\n\nFor 2027–28 the school goes by the child's age on ${cut}. ${nm} will be ${ymTxt(x.r.age)} on that date.\n\n` +
       (x.r.ok ? `The required age for ${x.grade} is ${ymTxt(x.r.need)}. As ${nm} will be ${ymTxt(x.r.age)}, the admission can be considered on an undertaking letter from the parent (a tick box in the application form, and the signed letter on the Interaction Slot day). Please note this is only a request for consideration – the final decision rests with the school.`
         : `${x.grade} needs at least ${ymTxt(x.r.low)}, so ${nm} is eligible for ${x.r.fits || 'a class next year'}${!x.r.fits ? '' : gradesFor(c).includes(x.r.fits) ? '. We will gladly take the application for ' + x.r.fits + ' – please reply YES and we will change it for you' : ', which is at our Smart Campus, Madhavaram. Please reply YES if you would like us to move the application there'}.`) +
       `\n\nFor any question please call us on ${ph}.\n\n— Admissions Office, ${c === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram'}`; };
@@ -4189,7 +4189,7 @@ async function paneContinue() {
   const hasLogin = new Set(users.map((u) => u.familyId || u.mobile));
   const st = (s) => (s.cont2728 ? s.cont2728.choice : 'none');
   const cnt = (f) => studs.filter(f).length;
-  const msg = (s) => { const p = contPlan(s); return `Assalamu Alaikum and warm greetings, ${s.parentName || ''},\n\n${s.name}'s place in ${p.next}${p.star5 ? ' (Smart Campus, Madhavaram)' : ''} for 2027–28 is ready.\nAs part of the Elite family, ${s.name} gets a benefit of ₹${p.benefit.toLocaleString('en-IN')} on the 2027–28 fee – a saving of ₹${p.saving.toLocaleString('en-IN')} compared with a new admission.\n\nPlease open the Elite Global School app and confirm by ${niceDay(CONT_DEADLINE())}:\n${appLink('').replace(/\?$/, '')}\n\n— ${s.campus === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram'}`; };
+  const msg = (s) => { const p = contPlan(s); return `Assalamu Alaikum WRWB and Warm Greetings, ${s.parentName || ''},\n\n${s.name}'s place in ${p.next}${p.star5 ? ' (Smart Campus, Madhavaram)' : ''} for 2027–28 is ready.\nAs part of the Elite family, ${s.name} gets a benefit of ₹${p.benefit.toLocaleString('en-IN')} on the 2027–28 fee – a saving of ₹${p.saving.toLocaleString('en-IN')} compared with a new admission.\n\nPlease open the Elite Global School app and confirm by ${niceDay(CONT_DEADLINE())}:\n${appLink('').replace(/\?$/, '')}\n\n— ${s.campus === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram'}`; };
   const byClass = {}; studs.forEach((s) => { const k = `${campusShort(s.campus)} · ${s.grade}`; const b = (byClass[k] = byClass[k] || { c: 0, d: 0, n: 0 }); b[st(s) === 'continue' ? 'c' : st(s) === 'discontinue' ? 'd' : 'n']++; });
   pane.innerHTML = `<div class="card"><h2 style="margin:0">Continue 2027–28</h2><p class="muted small" style="margin:4px 0 10px">Existing students only (added with "Add existing student"). Parents answer in the app until ${esc(niceDay(CONT_DEADLINE()))}.</p>
     <div class="rkpis"><div><span>Students</span><b>${studs.length}</b></div><div><span>Continue</span><b style="color:#0B7A1F">${cnt((s) => st(s) === 'continue')}</b></div><div><span>Not continuing</span><b style="color:#B3261E">${cnt((s) => st(s) === 'discontinue')}</b></div><div><span>No answer yet</span><b>${cnt((s) => st(s) === 'none')}</b></div><div><span>Parent has no app login</span><b>${cnt((s) => !hasLogin.has(s.familyId))}</b></div></div></div>
@@ -4518,7 +4518,7 @@ async function bindRefStaff(s, reload) {
   try { codes = (await getDocs(query(collection(db, 'refcodes'), where('newStudentId', '==', s.id)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) { /* ignore */ }
   const fr = feeRow(s, '2027–28'), t1Paid = fr && fr.paid >= Math.max(0, fr.t1 - fr.disc);
   const fam = await getDoc(doc(db, 'families', s.familyId)), pm = mobile10((fam.data() || {}).parentMobile || s.parentMobile || s.familyId), pn = (fam.data() || {}).parentName || s.parentName || '';
-  const wa = (c) => `https://wa.me/91${pm}?text=${encodeURIComponent(`Assalamu Alaikum and warm greetings, ${pn},\n\nThank you for joining the Elite family! You were referred to us by ${r.name}.\n\nPlease share this referral code with them, so they can receive their referral benefit for 2027–28:\n\n*${c}*\n\nElite Global School`)}`;
+  const wa = (c) => `https://wa.me/91${pm}?text=${encodeURIComponent(`Assalamu Alaikum WRWB and Warm Greetings, ${pn},\n\nThank you for joining the Elite family! You were referred to us by ${r.name}.\n\nPlease share this referral code with them, so they can receive their referral benefit for 2027–28:\n\n*${c}*\n\nElite Global School`)}`;
   const c = codes[0];
   if (c) {
     out.innerHTML = `<div class="note ${c.status === 'cancelled' ? 'agebad' : 'agegood'}">Referral code <b>${esc(c.id)}</b> – ${c.status === 'redeemed' ? `✓ used by ${esc(c.referrerName || '')} for ${esc(c.childName || '')}` : c.status === 'cancelled' ? 'cancelled' : 'not used yet'}.
@@ -5585,7 +5585,7 @@ async function paneFees() {
 }
 function feeReminder(s, r, y) {
   const c = s.campus === 'STAR' ? 'Star Campus, Villivakkam – 94980 70404' : 'Smart Campus, Madhavaram – 96777 92342';
-  return `Assalamu Alaikum and warm greetings, ${s.parentName || ''},\n\nThis is a gentle reminder from Elite Global School. The ${y} fee balance for ${s.name} (${s.grade}) is ${rupees(r.pending)}.` +
+  return `Assalamu Alaikum WRWB and Warm Greetings, ${s.parentName || ''},\n\nThis is a gentle reminder from Elite Global School. The ${y} fee balance for ${s.name} (${s.grade}) is ${rupees(r.pending)}.` +
     (y === '2027–28' ? ' Term 1 is due by 5 February 2027.' : ' Please clear it at the earliest, and in any case by 5 February 2027.') +
     `\n\nYou can pay at the campus office. If already paid, please ignore this message.\n\n— Accounts, ${c}`;
 }

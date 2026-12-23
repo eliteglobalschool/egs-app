@@ -786,3 +786,4 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .pl-icons{gap:5px;margin-top:6px}.pl-ic{padding:5px 8px;gap:8px;border-radius:10px}.pl-ic i{width:26px;height:26px;font-size:14px;border-radius:8px}
 .pl-ic span{font-size:12.5px!important;font-weight:600}
 .pl-camps .pl-camp:first-child .pl-icons{grid-template-columns:repeat(2,minmax(0,1fr))}
+.wl2-how{display:flex;flex-direction:column;gap:3px}.wl2-how span{display:block}
