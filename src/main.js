@@ -1372,9 +1372,12 @@ const isMoney = () => ['admin', 'office', 'accounts'].includes(S.profile?.role);
 // For placement and support only: the Interaction and the Parents Meeting do not decide admission.
 const ROUND_STAGES = ['Enquiry', 'Application submitted', 'Slot booked', 'Documents verified', 'Interaction done', 'Parents Meeting done', 'Admission Offered', 'Enrolment Confirmed'];
 const READY = ['Settling in well', 'Needs a little time', 'Needs support'];
-async function getRounds(sid, fid) {
+async function getRounds(sid, fid, sibs = []) {
   let r = {}; try { const d = await getDoc(doc(db, 'rounds', sid)); r = d.exists() ? d.data() : {}; } catch (e) { /* not yet */ }
   if (fid) { try { const f = await getDoc(doc(db, 'famRounds', fid)); if (f.exists()) r.fam = f.data(); } catch (e) { /* not yet */ } }
+  if (!r.fam && !(r.vp || {}).famTags) { // not done for this child yet: take it from a brother or sister
+    for (const x of sibs) { try { const d = await getDoc(doc(db, 'rounds', x.id)); const v = d.exists() ? (d.data().vp || {}) : {}; if (v.famTags) { r.fam = { tags: v.famTags, by: v.by, at: v.at, from: x.name }; break; } } catch (e) { /* skip */ } }
+  }
   return r;
 }
 const rWho = (x) => (x && x.by ? `${esc(x.by)} · ${esc(fmtDate(x.at))}` : '');
@@ -1498,7 +1501,7 @@ function roundsCard(s, R) {
     <details class="rnd" ${I.at && !V.at ? 'open' : ''}><summary><b>2 · Vice Principal's round</b> ${isMgmt ? roundPts(s, 'vp') : ''} <span class="small muted">${rWho(V)}</span></summary>
       <p class="small muted" style="margin:4px 0 6px">Tap what applies – no typing needed. Fees are explained by the Admin Manager in step 4.</p>
       <details class="vguide"><summary class="small"><b>Questions to ask (guide)</b></summary>${askList([...VP_FAM_Q, ...VP_KID_Q].flatMap((q) => q[3].slice(0, 2)).concat(['How long does the child use a screen each day, and on what?']))}</details>
-      <h4 style="margin:8px 0 2px">The family <span class="small muted" style="font-weight:400">${FR.at ? '· ' + rWho(FR) + ' · shared with brothers and sisters' : '· once for brothers and sisters'}</span></h4>
+      <h4 style="margin:8px 0 2px">The family <span class="small muted" style="font-weight:400">${FR.from ? `· copied from ${esc(FR.from.split(' ')[0])}'s round – change only what is different` : FR.at ? '· ' + rWho(FR) + ' · shared with brothers and sisters' : '· once for brothers and sisters'}</span></h4>
       ${VP_FAM_TAGS.map(([l, o]) => tagRow('data-vft', l, o, (FR.tags || []), !isMgmt)).join('')}
       <h4 style="margin:10px 0 2px">${esc(s.name.split(' ')[0])}</h4>
       ${VP_KID_TAGS.map(([l, o]) => tagRow('data-vkt', l, o, (V.tags || []), !isMgmt)).join('')}
@@ -1593,9 +1596,10 @@ async function paneRounds() {
       const started = [R.inter, R.vp, R.prin].some((x) => x && String(x.at || '').slice(0, 10) === td);
       if (q) return `${s.name} ${s.parentName || ''} ${s.parentMobile || ''}`.toLowerCase().includes(q);
       return w === 'all' || (w === 'today' && (d === td || started)) || (w === 'week' && d >= td && d <= addDaysIso(td, 7)) || (w === 'wait' && s.slot && !(R.prin || {}).signed) || (w === 'noslot' && !s.slot); })
-      .sort((a, b) => String((a.slot || {}).date || '').localeCompare(String((b.slot || {}).date || '')) || String((a.slot || {}).time || '').localeCompare(String((b.slot || {}).time || '')));
+      .sort((a, b) => String((a.slot || {}).date || '').localeCompare(String((b.slot || {}).date || '')) || String((a.slot || {}).time || '').localeCompare(String((b.slot || {}).time || '')) || String(a.familyId).localeCompare(String(b.familyId)));
+    const sibOf = (s) => studs.filter((y) => y.familyId === s.familyId && y.id !== s.id).map((y) => y.name.split(' ')[0]);
     $('#rdl').innerHTML = l.length ? l.map((s) => { const R = rounds[s.id] || {}; return `<div class="item"><div class="grow"><b>${esc(s.name)}</b> <span class="small muted">· ${esc((s.application || {}).grade || s.grade)} · ${campShort(s.campus)} · ${esc(s.status)}</span><br>
-      <span class="small">${s.slot ? `${esc(niceDay(s.slot.date))}, ${esc(s.slot.time || '')}` : 'No slot'} · ${esc(s.parentName || '')}</span><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${chip((R.inter || {}).at, 'Interaction')}${chip((R.vp || {}).at, 'Vice Principal')}${chip((R.prin || {}).signed, 'Principal')}</div></div>
+      <span class="small">${s.slot ? `${esc(niceDay(s.slot.date))}, ${esc(s.slot.time || '')}` : 'No slot'} · ${esc(s.parentName || '')}${sibOf(s).length ? ` · <b>with ${esc(sibOf(s).join(', '))}</b>` : ''}</span><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${chip((R.inter || {}).at, 'Interaction')}${chip((R.vp || {}).at, 'Vice Principal')}${chip((R.prin || {}).signed, 'Principal')}</div></div>
       <button class="btn small" data-rdo="${esc(s.id)}">Open</button></div>`; }).join('') : '<p class="muted">Nobody here.</p>';
     $$('[data-rdo]').forEach((b) => (b.onclick = () => { const s = studs.find((x) => x.id === b.dataset.rdo); studentDetail(s).then(() => $('#rcard') && $('#rcard').scrollIntoView({ block: 'start' })); }));
   };
@@ -1616,7 +1620,7 @@ async function studentDetail(s) {
   let sibs = [];
   try { sibs = (await getDocs(query(collection(db, 'students'), where('familyId', '==', s.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => x.id !== s.id); } catch (e) { /* ignore */ }
   if (S.profile.role === 'admin') { try { const pr = await getDoc(doc(db, 'profiles', s.id)); s.scorecard = pr.exists() ? pr.data() : null; } catch (e) { s.scorecard = null; } }
-  const R = !s.existing && ROUND_STAGES.includes(s.status || 'Enquiry') && ['admin', 'office'].includes(S.profile.role) ? await getRounds(s.id, s.familyId) : {};
+  const R = !s.existing && ROUND_STAGES.includes(s.status || 'Enquiry') && ['admin', 'office'].includes(S.profile.role) ? await getRounds(s.id, s.familyId, sibs.filter((x) => !x.existing)) : {};
   const hist = (s.history || []).slice().reverse().map((h) => `<tr><td>${esc(fmtDate(h.at))}</td><td>${esc(h.what)}</td><td class="muted">${esc(h.by || '')}</td></tr>`).join('');
   const st = s.status || 'Enquiry';
   pane.innerHTML = `<div><button class="btn ghost small" id="back">← All students</button></div>${stuStrip(s, R)}
@@ -4935,12 +4939,16 @@ async function viewSlots(k) {
   try { (await getDocs(collection(db, 'slotCounts'))).docs.forEach((d) => (counts[d.id] = d.data().n || 0)); } catch (e) { /* ignore */ }
   const today = isoDay(new Date());
   const open = slots.filter((x) => x.date > today);
+  let sibsWaiting = [];
+  try { sibsWaiting = (await getDocs(query(collection(db, 'students'), where('familyId', '==', k.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() }))
+    .filter((x) => x.id !== k.id && !x.existing && x.campus === k.campus && ['Application submitted', 'Slot booked'].includes(x.status || '') && (!x.slot || x.slot.id !== k.slot?.id)); } catch (e) { /* none */ }
   document.body.dataset.view = 'parent';
   render(`<div class="wrap">${topBar(N('slot'), `${k.name} · ${campusShort(k.campus)}`)}<div class="body">
     <section class="card"><h2><span class="n">1</span>Choose a date and time</h2>
     <p class="small muted" style="margin:0 0 10px">Please come at your arrival time and plan to stay about ${esc(String(Math.round(stayMins(slotPlan()) / 30) / 2).replace('.5', '½'))} hours: the ${esc(N('assessment'))} (it is not an entrance test and does not decide admission), then the ${esc(N('parentsMeeting'))} with the Vice Principal and the Principal, and the admission office. You can change the slot once.</p>
     ${open.length ? `<div class="slots">${open.map((x) => { const full = (counts[x.id] || 0) >= x.cap; return `<label class="${full ? 'full' : ''}"><input type="radio" name="sl" value="${x.id}" ${full ? 'disabled' : ''} ${k.slot?.id === x.id ? 'checked' : ''}><b>${esc(niceDay(x.date))}</b><span>${esc(x.time)}${full ? ' · Full' : x.cap > 1 ? ` · ${Math.max(0, x.cap - (counts[x.id] || 0))} places left` : ''}</span></label>`; }).join('')}</div>`
       : '<p class="muted">The school has not opened slots yet. You will get a WhatsApp message when they open.</p>'}
+    ${sibsWaiting.length ? `<div class="note agegood" style="margin-top:12px"><b>Brothers and sisters can come together.</b> Book the same time for:${sibsWaiting.map((x) => `<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin-top:6px"><input type="checkbox" data-sib="${esc(x.id)}" checked style="width:18px;min-height:18px"> ${esc(x.name)} <span class="small muted" style="font-weight:400">(${esc((x.application || {}).grade || x.grade)})</span></label>`).join('')}<div class="small muted" style="margin-top:4px">Each child takes one place in the slot.</div></div>` : ''}
     <p class="small" style="margin:12px 0 0">Please bring the originals of the documents you uploaded, with one photocopy each.</p>
     <div class="err" id="err"></div>
     <div class="navrow"><button class="btn ghost" id="back">Back</button>${open.length ? '<button class="btn grow" id="book">Book this slot</button>' : ''}</div></section></div></div>`);
@@ -4950,8 +4958,13 @@ async function viewSlots(k) {
   $('#book').onclick = () => busy($('#book'), async () => {
     const id = radio('sl'); const x = open.find((s) => s.id === id);
     if (!x) return ($('#err').textContent = 'Please choose a slot.');
-    if (k.slot?.id === id) return viewParent();
-    try { await bookSlot(k, x); toast('Slot booked.'); viewParent(); } catch (e) { $('#err').textContent = e.message || niceError(e); }
+    const also = $$('[data-sib]').filter((c) => c.checked).map((c) => sibsWaiting.find((y) => y.id === c.dataset.sib)).filter(Boolean);
+    if ((counts[id] || 0) + 1 + also.length > x.cap) return ($('#err').textContent = `This slot has room for ${Math.max(0, x.cap - (counts[id] || 0))} more ${x.cap - (counts[id] || 0) === 1 ? 'child' : 'children'}. Please choose another time for everyone to come together.`);
+    try {
+      if (k.slot?.id !== id) await bookSlot(k, x);
+      for (const y of also) await bookSlot(y, x);
+      toast(also.length ? `Slot booked for ${[k, ...also].map((y) => y.name.split(' ')[0]).join(' and ')}.` : 'Slot booked.'); viewParent();
+    } catch (e) { $('#err').textContent = e.message || niceError(e); }
   });
 }
 
