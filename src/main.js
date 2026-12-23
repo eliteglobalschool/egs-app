@@ -5107,7 +5107,7 @@ async function panePayments() {
   const drawPage = () => {
     const q = $('#pq').value.trim().toLowerCase(), f = $('#pf').value, t = $('#pt').value, c = $('#pc').value, k = $('#pk').value, m = $('#pm').value;
     rows = rcs.filter((r) => (!f || day(r) >= f) && (!t || day(r) <= t) && (!c || r.campus === c) && (!k || r.kind === k) && (!m || (r.mode || '').replace(/^Online.*/, 'Online') === m)
-      && (!q || [r.name, r.parentName, r.mobile, r.rno, r.ref, r.admissionNo, r.appSlNo].join(' ').toLowerCase().includes(q)));
+      && (!q || [r.name, r.parentName, r.mobile, r.rno, r.ref, r.cfTxn, r.cfOrder, r.admissionNo, r.appSlNo].join(' ').toLowerCase().includes(q)));
     const SO = { new: (a, b) => String(b.at).localeCompare(String(a.at)), old: (a, b) => String(a.at).localeCompare(String(b.at)), amt: (a, b) => b.amount - a.amount, rno: (a, b) => a.rno.localeCompare(b.rno) };
     rows.sort(SO[$('#ps').value]);
     const live = rows.filter((r) => !r.void), tot = live.reduce((a, r) => a + r.amount, 0);
@@ -5115,7 +5115,7 @@ async function panePayments() {
     $('#ptot').innerHTML = `<b>${live.length}</b> receipts · Total <b>${rupees(tot)}</b> · ${Object.entries(byK).map(([a, v]) => `${esc(a)}: ${rupees(v)}`).join(' · ')} <span class="muted">| ${Object.entries(byM).map(([a, v]) => `${esc(a)}: ${rupees(v)}`).join(' · ')}</span>`;
     $('#pl').innerHTML = rows.length ? `<tr><th>Receipt No.</th><th>Date</th><th>Student</th><th>Class</th><th>Campus</th><th>Fee</th><th style="text-align:right">Amount</th><th>Mode · Ref.</th><th></th></tr>` + pg.slice(rows).map((r) => `<tr>
       <td class="nowrap"><b>${esc(r.rno)}</b>${r.void ? ' <span class="pill r">Cancelled</span>' : ''}</td><td class="nowrap">${esc(fmtDate(r.at))}</td><td><b>${esc(r.name)}</b><div class="small muted">${esc(r.parentName)} · ${esc(r.mobile)}</div></td><td>${esc(r.grade)}</td><td>${campusName(r.campus)}</td>
-      <td class="small">${esc(r.feeName)}</td><td style="text-align:right"><b>${Number(r.amount).toLocaleString('en-IN')}</b></td><td class="small">${esc(prettyMode(r.mode))}${r.ref ? '<br>' + esc(r.ref) : ''}</td>
+      <td class="small">${esc(r.feeName)}</td><td style="text-align:right"><b>${Number(r.amount).toLocaleString('en-IN')}</b></td><td class="small">${esc(prettyMode(r.mode))}${r.cfTxn ? '<br>Cashfree txn <b>' + esc(r.cfTxn) + '</b>' : ''}${r.ref ? '<br><span class="muted">' + esc(r.ref) + '</span>' : ''}</td>
       <td class="nowrap"><button class="btn ghost small" data-rp="${esc(r._id)}">Receipt</button>${myRole() === 'admin' && !r.void ? ` <button class="linkbtn small" data-rv="${esc(r._id)}">Cancel</button>` : ''}</td></tr>`).join('') : '<tr><td class="muted">No receipts for these filters.</td></tr>';
     $$('[data-rp]').forEach((b) => (b.onclick = () => openReceipts([rcs.find((r) => r._id === b.dataset.rp)])));
     $$('[data-rv]').forEach((b) => (b.onclick = () => busy(b, async () => {
@@ -5125,8 +5125,8 @@ async function panePayments() {
     })));
   };
   ['#pq', '#pf', '#pt', '#pc', '#pk', '#pm', '#ps'].forEach((k) => ($(k).oninput = $(k).onchange = draw));
-  $('#pdl').onclick = () => downloadCsv(`EGS receipts ${$('#pf').value} to ${$('#pt').value}.csv`, [['Receipt No.', 'Date', 'Student', 'Class', 'Campus', 'Admission / Application No.', 'Parent', 'Mobile', 'Fee', 'Amount', 'Mode', 'Reference', 'Received by', 'Cancelled'],
-    ...rows.map((r) => [r.rno, day(r), r.name, r.grade, campusName(r.campus), r.admissionNo || r.appSlNo, r.parentName, r.mobile, r.feeName, r.amount, r.mode, r.ref, r.by, r.void ? 'Yes – ' + (r.voidWhy || '') : ''])]);
+  $('#pdl').onclick = () => downloadCsv(`EGS receipts ${$('#pf').value} to ${$('#pt').value}.csv`, [['Receipt No.', 'Date', 'Student', 'Class', 'Campus', 'Admission / Application No.', 'Parent', 'Mobile', 'Fee', 'Amount', 'Mode', 'Reference', 'Cashfree transaction ID', 'Cashfree order ID', 'Received by', 'Cancelled'],
+    ...rows.map((r) => [r.rno, day(r), r.name, r.grade, campusName(r.campus), r.admissionNo || r.appSlNo, r.parentName, r.mobile, r.feeName, r.amount, r.mode, r.ref, r.cfTxn || '', r.cfOrder || '', r.by, r.void ? 'Yes – ' + (r.voidWhy || '') : ''])]);
   $('#pprint').onclick = () => (rows.length > 200 ? toast('Please narrow the filters to 200 receipts or fewer.') : openReceipts(rows));
   const fx = $('#pfix');
   if (fx) fx.onclick = () => busy(fx, async () => {
