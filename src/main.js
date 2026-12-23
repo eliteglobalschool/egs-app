@@ -1365,6 +1365,15 @@ async function paneClasses() {
   draw();
 }
 
+// Current students: no admission steps – just this year's and next year's fee
+function curFeeCard(s) {
+  const c = s.cont2728 || {}, d = feeDues(s), p = contPlan(s);
+  const ans = c.choice === 'continue' ? `Continuing in 2027–28 (${esc(c.nextClass || (p ? p.next : ''))})` : c.choice === 'discontinue' ? 'Not continuing in 2027–28' : '2027–28 plans not shared yet';
+  return `<div class="card" data-fold><h2>Fees <span class="fsum">${ans}</span></h2>
+    ${d ? `<div class="grid2" style="margin-top:4px"><div><div class="small muted">2027–28 Term 1 due</div><b>${rupees(d.t1)}</b></div><div><div class="small muted">2027–28 Term 2 due</div><b>${rupees(d.t2)}</b></div></div>` : `<p class="small muted" style="margin:0">${c.choice === 'discontinue' ? 'No 2027–28 fee – the parent said the child will not continue.' : 'The 2027–28 fee shows here once the parent confirms.'}</p>`}
+    ${s.fees2627 ? `<p class="small" style="margin:8px 0 0">2026–27 pending: <b>${rupees((feeRow(s, '2026–27') || {}).pending || 0)}</b></p>` : ''}
+    ${isMoney() && d ? '<button class="btn small" id="cf_go" style="margin-top:10px">Collect fee</button>' : ''}</div>`;
+}
 async function studentDetail(s) {
   const pane = $('#pane');
   const fam = s.familyId ? (await getDoc(doc(db, 'families', s.familyId))).data() || {} : {};
@@ -1380,7 +1389,7 @@ async function studentDetail(s) {
     const dc = (s.application || {}).ageDeclared; return `<div class="${!r.ok ? 'note agebad' : r.warn ? 'note adv' : 'note agegood'}" style="margin-top:10px;font-size:13.5px"><b>Age:</b> ${ageLine(r, s.name, gr, true)}${r.warn ? (dc && dc.grade === gr ? ` <b>Undertaking ticked in the form</b> ${esc(fmtDate(dc.at))} – collect the signed request letter on the Interaction Slot day.` : ' <b>Undertaking not given yet.</b>') : ''}${r.warn ? `<div style="margin-top:8px"><button class="btn ghost small" data-undert="${esc(s.id)}">Print request letter</button></div>` : ''}${r.relaxed ? ` <span class="small muted">(${esc(s.ageOk.by || '')}${s.ageOk.note ? ': ' + esc(s.ageOk.note) : ''})</span>` : ''}
       ${S.profile.role === 'admin' && !r.ok ? `<div class="row" style="gap:6px;margin-top:8px;align-items:center"><input id="agen" placeholder="Reason (e.g. Principal approved, sibling, transfer)" style="flex:1;min-width:180px"><button class="btn small" data-ageok="${esc(s.id)}" data-g="${esc(gr)}">Allow ${esc(gr)} (age relaxation)</button></div>` : ''}
       ${S.profile.role === 'admin' && r.relaxed ? `<button class="linkbtn small" data-ageno="${esc(s.id)}">Remove the relaxation</button>` : ''}</div>`; })()}
-  <p style="margin:10px 0 0">Application SL. No.: <b>${esc(s.appSlNo || (s.appFee ? '–' : 'After ₹500 is paid'))}</b> · Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
+  <p style="margin:10px 0 0">${s.existing ? '' : `Application SL. No.: <b>${esc(s.appSlNo || (s.appFee ? '–' : 'After ₹500 is paid'))}</b> · `}Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
   <div class="row" style="margin-top:12px" id="acts">
     ${!['Withdrawn', 'Admission could not be offered'].includes(st) && canAdm(s.campus) ? '<button class="btn ghost small" data-w="withdraw">Mark withdrawn (parent withdrew)</button>' : ''}
     ${S.profile.role === 'admin' && (!s.admissionNo || s.existing || /^TR(IA|AI)L/i.test(s.admissionNo)) ? '<button class="btn ghost small" id="delstu" style="color:#B3261E;border-color:#B3261E">Delete (test / duplicate)</button>' : ''}
@@ -1390,8 +1399,7 @@ async function studentDetail(s) {
   ${fam.email || fam.address || fam.otherMobile ? `<p class="small" style="margin:6px 0 0">${fam.email ? `✉️ ${esc(fam.email)}${(await emailVerified(fam.email)) ? ' <span style="color:#1f7a4d">✓ verified</span>' : ' <span class="muted">(not verified)</span>'}` : ''}${fam.address ? `<br>🏠 ${esc(fam.address)}` : ''}${fam.otherMobile ? `<br>👤 ${esc(fam.otherRelation || 'Other parent')}: ${esc(fam.otherName || '')} · ${esc(fam.otherMobile)}` : ''}${fam.parentUpdated ? `<br><span class="muted">Updated by the parent on ${esc(fmtDate(fam.parentUpdated))}</span>` : ''}</p>` : ''}
   ${sibs.length ? `<p class="muted small">Brothers and sisters: ${sibs.map((x) => `${esc(x.name)} (${esc(x.grade)}, ${x.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')}</p>` : ''}
   <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button>${S.profile.role === 'admin' ? ' <button class="btn ghost small" id="pvs">See what the parent sees</button>' : ''}</div><div id="invout"></div></div>
-  ${officeSteps(s)}
-  ${adminAppCard(s)}
+  ${s.existing ? curFeeCard(s) : officeSteps(s) + adminAppCard(s)}
   ${scorecardCard(s)}
   ${concCardHtml(s)}
   ${refStaffCard(s)}
@@ -1411,7 +1419,7 @@ async function studentDetail(s) {
   if ($('#pvs')) $('#pvs').onclick = () => startViewAs({ kind: 'family', id: s.familyId, name: fam.parentName || s.parentName || 'Parent', mobile: fam.parentMobile || s.parentMobile || s.familyId, role: 'parent', familyId: s.familyId });
   $('#inv').onclick = () => busy($('#inv'), () => makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: fam.parentMobile || s.parentMobile, familyId: s.familyId }, $('#invout'), [s.name, ...sibs.map((x) => x.name)].join(' & ')));
   const reload = async () => { const fresh = await getDoc(doc(db, 'students', s.id)); studentDetail({ id: s.id, ...fresh.data() }); };
-  bindOfficeSteps(s, reload);
+  if (s.existing) { if ($('#cf_go')) $('#cf_go').onclick = () => collectFee(s, '2027–28', reload); } else bindOfficeSteps(s, reload);
   bindRefStaff(s, reload);
   if ($('#mrg')) $('#mrg').onclick = () => mergeDialog(s, sibs);
   if ($('#delstu')) $('#delstu').onclick = () => busy($('#delstu'), async () => {
