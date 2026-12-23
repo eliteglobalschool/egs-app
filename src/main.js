@@ -5,7 +5,7 @@ import { initializeApp } from 'firebase/app';
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
   signOut, setPersistence, browserLocalPersistence, browserSessionPersistence,
-  sendPasswordResetEmail, sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink, reauthenticateWithCredential, EmailAuthProvider, updatePassword, verifyBeforeUpdateEmail
+  sendPasswordResetEmail, verifyPasswordResetCode, confirmPasswordReset, applyActionCode, checkActionCode, sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink, reauthenticateWithCredential, EmailAuthProvider, updatePassword, verifyBeforeUpdateEmail
 } from 'firebase/auth';
 import { deleteField,
   getFirestore, doc, getDoc, getDocs, setDoc as fsSetDoc, updateDoc as fsUpdateDoc, collection, query, where, orderBy,
@@ -43,6 +43,39 @@ async function emailVerified(e) { e = normEmail(e); if (!e) return false; try { 
 async function sendEmailCheck(e) {
   e = normEmail(e); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new Error('Please enter a valid email address.');
   await sendSignInLinkToEmail(authV, e, { url: appLink('ve=1&em=' + encodeURIComponent(e)), handleCodeInApp: true });
+}
+// Our own page for the links in Firebase emails (Templates → Customize action URL = this app's address)
+function viewAuthAction() {
+  const mode = params.get('mode'), code = params.get('oobCode');
+  if (mode === 'signIn') { // email check link: the email is inside the continue address
+    try { const cu = new URL(params.get('continueUrl') || ''); if (!params.get('em')) params.set('em', cu.searchParams.get('em') || ''); } catch (e) { /* ignore */ }
+    return viewEmailCheck();
+  }
+  const done = (title, msg, ok = true) => render(loginShell(title, '', `<div class="${ok ? 'note agegood' : 'note agebad'}" style="font-size:15px">${msg}</div><a class="btn block" href="${esc(location.pathname)}" style="margin-top:14px">Open the app</a>`));
+  render(loginShell('One moment…', '', '<p class="muted">Checking your link…</p>'));
+  const bad = (e) => done('This link has expired', /expired|invalid/i.test(String(e.code || e)) ? 'This link has expired or has already been used. Please ask for a new one.' : esc(niceError(e)), false);
+  if (mode === 'verifyEmail' || mode === 'verifyAndChangeEmail') {
+    checkActionCode(auth, code).then((info) => applyActionCode(auth, code).then(() => {
+      const em = (info.data || {}).email || '';
+      done('✓ Email verified', `<b>${esc(em)}</b> is now verified${mode === 'verifyAndChangeEmail' ? ' and linked to your login' : ''}.${mode === 'verifyAndChangeEmail' ? '<br>From now on, sign in with <b>Administrator? Sign in with email and password</b>.' : ''}`);
+    })).catch(bad);
+    return;
+  }
+  if (mode === 'recoverEmail') { checkActionCode(auth, code).then(() => applyActionCode(auth, code)).then(() => done('Email change undone', 'Your login email has been changed back. If you did not ask for the change, please reset your password now.')).catch(bad); return; }
+  if (mode === 'resetPassword') {
+    verifyPasswordResetCode(auth, code).then((em) => {
+      render(loginShell('Choose a new password', esc(em), `<label for="np1">New password <span class="small muted">(at least 8 characters, or a number of 6 digits or more)</span></label><input id="np1" type="password" autocomplete="new-password">
+        <label for="np2">New password again</label><input id="np2" type="password" autocomplete="new-password"><button class="btn block" id="npgo" style="margin-top:12px">Save new password</button><div class="err" id="err"></div>`));
+      $('#npgo').onclick = () => busy($('#npgo'), async () => {
+        const a = $('#np1').value, b = $('#np2').value;
+        if (!(/^\d{6,}$/.test(a) || (a.length >= 8 && !/^\d+$/.test(a)))) return ($('#err').textContent = 'Use at least 8 characters, or a number of 6 digits or more.');
+        if (a !== b) return ($('#err').textContent = 'The two passwords are not the same.');
+        try { await confirmPasswordReset(auth, code, a); done('✓ Password changed', 'Your new password is saved. Sign in with <b>Administrator? Sign in with email and password</b>.'); } catch (e) { bad(e); }
+      });
+    }).catch(bad);
+    return;
+  }
+  done('Unknown link', 'This link is not recognised.', false);
 }
 async function viewEmailCheck() {
   const e = normEmail(params.get('em'));
@@ -247,6 +280,7 @@ async function loadSettings() {
 const params = new URLSearchParams(location.search);
 
 onAuthStateChanged(auth, async (user) => {
+  if (params.get('mode') && params.get('oobCode')) return viewAuthAction();
   if (params.has('ve')) return viewEmailCheck();
   if (params.get('form') === 'enquiry') return viewEnquiryForm();
   if (params.get('invite')) return viewInvite(params.get('invite'));
