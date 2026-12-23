@@ -4359,7 +4359,7 @@ async function panePaperForms() {
     <p class="muted small" style="margin:0 0 8px">For families who bought the printed application form at the school (₹300) before the app. Each one gets a receipt and an application number; nothing more is due for the application. Fill one form at a time.</p>
     <div class="grid2">
       <div><label>Parent's name *</label><input id="pfp"></div><div><label>Parent's mobile (WhatsApp) *</label><input id="pfm" inputmode="numeric" maxlength="10"></div>
-      <div><label>Child's name *</label><input id="pfc"><div id="pfkw" style="display:none;margin-top:6px"><label for="pfk" style="margin:0">This family already has children in the app – which child is this? *</label><select id="pfk"></select></div></div><div><label>Class applied for *</label><select id="pfg"><option value="">Choose</option>${GRADES.map((g) => `<option>${g}</option>`).join('')}</select></div>
+      <div><label>Child's name *</label><input id="pfc"><div id="pfkw" style="display:none;margin-top:6px"><div id="pfkcur" class="small" style="margin:0 0 6px"></div><label for="pfk" style="margin:0">Is this form for a child already in the app (an enquiry)? *</label><select id="pfk"></select></div></div><div><label>Class applied for *</label><select id="pfg"><option value="">Choose</option>${GRADES.map((g) => `<option>${g}</option>`).join('')}</select></div>
       <div><label>Campus *</label><select id="pfx"><option value="">Choose</option><option value="SMART">Smart Campus, Madhavaram</option><option value="STAR">Star Campus, Villivakkam</option></select></div><div><label>Area</label><input id="pfa"></div>
       <div><label>Paper form number *</label><input id="pfn" placeholder="Printed number on the form"></div><div><label>Date the money was received *</label><input type="date" id="pfd" value="${todayIso()}"></div>
       <div><label>Amount received (₹) *</label><input type="number" id="pfr" value="300" min="0"></div><div><label>Paid by</label><select id="pfy"><option>Cash</option><option>UPI</option><option>Card</option><option>Cheque</option></select></div>
@@ -4379,17 +4379,22 @@ async function panePaperForms() {
   let famKids = [];
   const showKids = async () => {
     const m = mobile10($('#pfm').value); famKids = [];
-    if (m.length === 10) { try { famKids = (await getDocs(query(collection(db, 'students'), where('familyId', '==', m)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) { /* none */ } }
-    $('#pfkw').style.display = famKids.length ? '' : 'none';
+    let fam = [];
+    if (m.length === 10) { try { fam = (await getDocs(query(collection(db, 'students'), where('familyId', '==', m)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) { /* none */ } }
+    // current students and children already paid can never take a new form – only enquiries without the fee
+    const cur = fam.filter((k) => k.existing || k.admissionNo || k.appFee);
+    famKids = fam.filter((k) => !cur.includes(k));
+    $('#pfkw').style.display = fam.length ? '' : 'none';
+    $('#pfkcur').innerHTML = cur.length ? `Brother / sister already with us: <b>${cur.map((k) => esc(k.name) + ' (' + esc(k.grade || '') + ')').join(', ')}</b>. This form is for a <b>new</b> child.` : '';
     const guess = famKids.find((k) => nameKey(k.name) === nameKey($('#pfc').value));
-    $('#pfk').innerHTML = '<option value="">Choose</option>' + famKids.map((k) => `<option value="${esc(k.id)}" ${guess && guess.id === k.id ? 'selected' : ''}>${esc(k.name)} · ${esc(k.grade || '')} · ${esc(campusShort(k.campus))}${k.appFee ? ' (fee already paid)' : ''}</option>`).join('') + '<option value="new">A new child (not in this list)</option>';
+    $('#pfk').innerHTML = '<option value="new">No – a new child (the name typed above)</option>' + famKids.map((k) => `<option value="${esc(k.id)}" ${guess && guess.id === k.id ? 'selected' : ''}>${esc(k.name)} · ${esc(k.grade || '')} · ${esc(campusShort(k.campus))}${k.appFee ? ' (fee already paid)' : ''}</option>`).join('') + '<option value="new">A new child (not in this list)</option>';
   };
   $('#pfm').addEventListener('change', showKids); $('#pfm').addEventListener('input', () => { if (mobile10($('#pfm').value).length === 10) showKids(); });
   $('#pfc').addEventListener('change', () => famKids.length && showKids());
-  $('#pfk').onchange = () => { const k = famKids.find((x) => x.id === $('#pfk').value); if (k) { $('#pfc').value = k.name; if (k.grade) $('#pfg').value = k.grade; if (k.campus) $('#pfx').value = k.campus; } };
+  $('#pfk').onchange = () => { const k = famKids.find((x) => x.id === $('#pfk').value); if (k) { if (!$('#pfc').value.trim()) $('#pfc').value = k.name; if (k.grade && !$('#pfg').value) $('#pfg').value = k.grade; if (k.campus && !$('#pfx').value) $('#pfx').value = k.campus; } };
   $('#pfgo').onclick = () => busy($('#pfgo'), async () => {
-    if (famKids.length && !$('#pfk').value) return toast('Please choose which child this is (or “A new child”).');
     const pick = famKids.find((x) => x.id === $('#pfk').value);
+    if (pick && $('#pfc').value.trim() && nameKey(pick.name) !== nameKey($('#pfc').value) && !confirm(`The name typed is “${$('#pfc').value.trim()}” but you chose the enquiry “${pick.name}”. Use the enquiry record (OK) or go back (Cancel)?`)) return;
     const v = { p: $('#pfp').value.trim(), m: mobile10($('#pfm').value), c: $('#pfc').value.trim(), g: $('#pfg').value, x: $('#pfx').value, a: $('#pfa').value.trim(), n: $('#pfn').value.trim(), d: $('#pfd').value, r: Number($('#pfr').value), y: $('#pfy').value, b: $('#pfb').value.trim(), s: $('#pfs').value, o: $('#pfo').value.trim() };
     const miss = [['Parent\'s name', v.p], ['Mobile', v.m.length === 10], ['Child\'s name', v.c], ['Class', v.g], ['Campus', v.x], ['Form number', v.n], ['Date', v.d], ['Amount', v.r > 0], ['Received by', v.b]].filter((x) => !x[1]).map((x) => x[0]);
     if (miss.length) return toast('Please fill: ' + miss.join(', '));
@@ -4417,6 +4422,7 @@ async function panePaperForms() {
       const all = (await getDocs(query(collection(db, 'students'), where('familyId', '==', v.m)))).docs.map((d) => ({ id: d.id, ...d.data() }));
       const sd = (pick && all.find((s) => s.id === pick.id)) || all.find((s) => nameKey(s.name) === nameKey(v.c));
       if (!sd) throw new Error('The child could not be created. Please try again.');
+      if (sd.existing || sd.admissionNo) throw new Error(`${sd.name} is already a student – the form must be for a new child. Nothing was saved for the fee.`);
       if (sd.appFee) { out.insertAdjacentHTML('afterbegin', `<div class="note" style="margin-top:10px">${esc(v.c)} already has the application fee recorded (${esc(sd.appFee.rno || '')}). Nothing was charged twice.</div>`); return; }
       await updateDoc(doc(db, 'students', sd.id), { grade: v.g, campus: v.x, paperFormNo: v.n, paperFormReturned: v.s === 'returned', ...(v.o ? { notes: v.o } : {}) });
       Object.assign(sd, { grade: v.g, campus: v.x });
