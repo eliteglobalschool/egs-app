@@ -1395,7 +1395,7 @@ const VP_KID_Q = [
 const VP_FAM_TAGS = [
   ['Parents\' work', ['Both working', 'Father working', 'Mother working', 'Own business', 'Professional', 'Government job', 'Working abroad']],
   ['Education', ['Both graduates or above', 'One graduate', 'School level']],
-  ['Language at home', ['Tamil', 'Urdu', 'Malayalam', 'English', 'Hindi', 'Telugu', 'Other']],
+  ['Language at home', ['Tamil', 'Urdu', 'Malayalam', 'English', 'Hindi', 'Telugu']],
   ['Travel', ['School bus needed', 'Own transport', 'Walking distance']],
   ['Family', ['Nuclear family', 'Grandparents at home', 'Returning to Chennai', 'Moved recently', 'Recent loss in the family']],
   ['Mindset', ['All-round growth', 'Academics first', 'Values and faith', 'Very involved', 'Busy – limited time', 'Realistic expectations', 'Very high expectations']],
@@ -1474,7 +1474,7 @@ function stuStrip(s, R) {
     ['Interaction', !!((R.inter || {}).at) || i >= 4, 'rcard'], ['Vice Principal', !!((R.vp || {}).at), 'rcard'], ['Principal', !!s.prinSigned, 'rcard'],
     ['Fees explained', !!((R.office || {}).at), 'rcard'], ['Offered', i >= 6, 'nextstep'], ['Fees paid', i >= 6 && !f.balance, 'nextstep'], ['Confirmed', st === 'Enrolment Confirmed', 'nextstep']];
   const cur = steps.findIndex((x) => !x[1]);
-  return `<div class="stustrip"><div class="row" style="align-items:center;gap:10px"><div class="grow"><b>${esc(s.name)}</b> <span class="small muted">· ${esc((s.application || {}).grade || s.grade)} · ${campShort(s.campus)}${s.admissionNo ? ' · ' + esc(s.admissionNo) : ''}</span></div>${statusPill(st)}</div>
+  return `<div class="stustrip"><div class="row" style="align-items:center;gap:10px"><div class="grow"><b>${esc(s.name)}</b> <span class="small muted">· ${esc((s.application || {}).grade || s.grade)} · ${campShort(s.campus)}${s.admissionNo ? ' · ' + esc(s.admissionNo) : ''}</span></div>${statusPill(s)}</div>
     ${steps.length ? `<div class="hsteps">${steps.map(([l, done, go], k) => `<button class="hs ${done ? 'done' : ''} ${k === cur ? 'cur' : ''}" data-go="${go}"><i>${done ? '✓' : k + 1}</i><span>${esc(l)}</span></button>`).join('')}</div>` : ''}</div>`;
 }
 function roundsCard(s, R) {
