@@ -775,7 +775,7 @@ async function viewParent(pv) {
           <div class="wl2-body">
             <div class="wl2-row">
               <div class="wl2-tip"><span>${I.home}</span><div><b>Please install or bookmark this app</b><small class="wl2-how"><span>🍎 <b>iPhone:</b> open in <b>Safari</b> → tap <b>Share</b> (□↑) → <b>Add to Home Screen</b> → <b>Add</b>.</span><span>🤖 <b>Android:</b> in <b>Chrome</b> → tap <b>⋮</b> → <b>Add to Home screen</b> (or <b>Install app</b>).</span><span>💻 <b>Computer:</b> bookmark this page (Ctrl + D).</span></small>${installBtn().replace('id="inst"', 'id="inst" class="btn ghost small"')}</div></div>
-              <div class="wl2-tip"><span>${I.bell}</span><div><b>Allow notifications</b><small>So that important messages from the school reach your phone straight away.</small></div></div></div>
+              <div class="wl2-tip"><span>${I.bell}</span><div><b>Allow notifications</b><small>So that important messages from the school reach your phone straight away. On iPhone, notifications work once the app is added to the Home Screen.</small></div></div></div>
             <button class="btn gold block wl2-go" id="wl_go">Continue</button></div></section>`
       : `<section class="kdhero ${k.campus === 'STAR' ? 'star' : 'smart'}"><div class="kdav">${esc(initials(k.name))}</div>
           <div class="kdid"><div class="kdk">2026–27 · ${esc(k.grade || '')} · ${esc(CAMPUSES[k.campus] || '')}</div><h2>${esc(k.name)}</h2>
