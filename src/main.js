@@ -950,14 +950,14 @@ function openLink(link, x) {
 }
 
 // ---------- Phone menu: a fixed bottom bar + a full "Menu" page (instead of the sliding row of tabs) ----------
-const BNAV_FAV = { admin: ['dash', 'enq', 'reports', 'pay'], office: ['dash', 'enq', 'students', 'pay'], calldesk: ['leads', 'enq', 'dash'], accounts: ['pay', 'conc', 'students'], hr: ['rec', 'qp', 'staff'] };
+const BNAV_FAV = { admin: ['home', 'rounds', 'students', 'pay'], office: ['home', 'rounds', 'students', 'pay'], calldesk: ['home', 'leads', 'enq'], accounts: ['home', 'pay', 'fees', 'students'], hr: ['rec', 'qp', 'staff'] };
 function bottomNav() {
   $$('.bnav').forEach((x) => x.remove());
   if (innerWidth >= 900 || S.viewAs) return;
   const view = document.body.dataset.view, nav = document.createElement('nav'); nav.className = 'bnav'; nav.setAttribute('aria-label', 'Menu');
   if (view === 'staff') {
     const tabs = tabsFor(), fav = (BNAV_FAV[myRole()] || []).filter((k) => tabs.some((t) => t[0] === k)).slice(0, 4);
-    nav.innerHTML = fav.map((k) => `<button data-bt="${k}" class="${S.tab === k ? 'on' : ''}">${NAV_ICON[k] || ''}<span>${esc(navShort(k))}</span></button>`).join('') +
+    nav.innerHTML = fav.map((k) => `<button data-bt="${k}" class="${navOn(k) ? 'on' : ''}">${NAV_ICON[k] || ''}<span>${esc(navShort(k))}</span></button>`).join('') +
       `<button id="bmenu" class="${fav.includes(S.tab) ? '' : 'on'}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button>`;
     document.body.appendChild(nav);
     $$('[data-bt]', nav).forEach((b) => (b.onclick = () => { S.tab = b.dataset.bt; viewAdmin(); window.scrollTo({ top: 0 }); }));
@@ -978,7 +978,7 @@ function openMenuSheet() {
   m.innerHTML = `<div class="mhead"><b>Menu</b><button id="mclose" aria-label="Close">✕</button></div><div class="mbody">${NAV_GROUPS.map(([g, keys]) => {
     const items = tabs.filter((t) => keys.includes(t[0])); if (!items.length) return '';
     const here = items.some((t) => t[0] === S.tab);
-    return `<details class="mg" data-g="${esc(g)}" ${here || openG.includes(g) ? 'open' : ''}><summary class="mgh"><span>${esc(g)}</span><em>${items.length}</em></summary>${items.map((t) => `<button data-mt="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${NAV_ICON[t[0]] || ''}<span>${esc(t[1])}</span></button>`).join('')}</details>`;
+    return `<details class="mg" data-g="${esc(g)}" ${here || openG.includes(g) ? 'open' : ''}><summary class="mgh"><span>${esc(g)}</span><em>${items.length}</em></summary>${items.map((t) => `<button data-mt="${t[0]}" class="${navOn(t[0]) ? 'on' : ''}">${NAV_ICON[t[0]] || ''}<span>${esc(t[1])}</span></button>`).join('')}</details>`;
   }).join('')}
     ${canSwitch() ? '<div class="mg"><div class="mgh" style="cursor:default">My account</div><button id="mpar"><span>My children (parent view)</span></button></div>' : ''}</div>`;
   document.body.appendChild(m); document.body.style.overflow = 'hidden';
@@ -1238,13 +1238,17 @@ function viewTeacher() {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['dash', 'Dashboard'], ['leads', 'Leads & calls'], ['enq', 'Enquiries & follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['help', 'Help & FAQs']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['dash', 'leads', 'enq', 'slots', 'rounds', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'help'], accounts: ['fees', 'pay', 'conc', 'reports', 'students', 'classes', 'help'], calldesk: ['dash', 'leads', 'enq', 'help'], hr: ['rec', 'qp', 'staff', 'help'] };
+const ALL_TABS = [['home', 'Overview'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['help', 'Help & FAQs']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['home', 'dash', 'leads', 'enq', 'slots', 'rounds', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'help'], accounts: ['home', 'fees', 'pay', 'conc', 'reports', 'students', 'classes', 'help'], calldesk: ['home', 'dash', 'leads', 'enq', 'help'], hr: ['rec', 'qp', 'staff', 'help'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Reports', ['reports']], ['Admissions', ['dash', 'leads', 'enq', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes', 'add', 'old']], ['Finance', ['fees', 'pay', 'conc']], ['Recruitment', ['rec', 'qp']], ['School', ['staff', 'viewas', 'settings', 'help']]];
-const NAV_LABEL = { fees: 'Fees (student-wise)', reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rounds: 'Admission rounds', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', cont: 'Continue 2027–28', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings', help: 'Help & FAQs' };
+const NAV_GROUPS = [['Overview', ['home']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['rec', 'staff']], ['More', ['reports', 'settings']]];
+// pages that live inside another menu item (shown as small tabs at the top of that page)
+const SUBNAV = [['leads', 'enq'], ['students', 'add', 'old'], ['rec', 'qp'], ['reports', 'dash'], ['settings', 'viewas', 'help']];
+const navOn = (k) => S.tab === k || SUBNAV.some((g) => g[0] === k && g.includes(S.tab));
+const NAV_LABEL = { home: 'Overview', leads: 'Enquiries & calls', enq: 'Follow-up', dash: 'Admissions dashboard', add: 'Add new family', old: 'Add existing student', fees: 'Fees (student-wise)', reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rounds: 'Admission rounds', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', cont: 'Continue 2027–28', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings', help: 'Help & FAQs' };
 const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const NAV_ICON = {
+  home: ic('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>'),
   rounds: ic('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/><path d="M17 3l1.5 1.5L21 2"/>'),
   help: ic('<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>'),
   cont: ic('<path d="M20 6 9 17l-5-5"/>'),
@@ -1274,8 +1278,9 @@ function viewAdmin() {
   if (!tabs.some((t) => t[0] === S.tab)) S.tab = tabs[0][0];
   const title = { admin: 'Admin', office: 'Admin office', calldesk: 'Call desk', accounts: 'Accounts', hr: 'HR' }[myRole()] || 'Staff';
   render(`<div class="wrap">${vaBar()}${topBar(title, `Elite Global School · ${S.profile.staffRole || ROLE_LABEL[myRole()] || ''}${myRole() !== 'admin' && S.profile.campus && S.profile.campus !== 'BOTH' ? ' · ' + campusName(S.profile.campus) + ' Campus' : ''}`, 'My children')}
-    <div class="adm"><nav class="side" aria-label="Menu">${NAV_GROUPS.map(([g, keys]) => { const items = tabs.filter((t) => keys.includes(t[0])); const shut = navShut().includes(g) && !items.some((t) => t[0] === S.tab); return items.length ? `<div class="sg${shut ? ' shut' : ''}"><button type="button" class="sgh" data-g="${g}" aria-expanded="${!shut}">${g}<span class="sgc" aria-hidden="true"></span></button>${items.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${NAV_ICON[k] || ''}<span>${NAV_LABEL[k] || l}</span></button>`).join('')}</div>` : ''; }).join('')}</nav>
-    <div class="body" id="pane"></div></div></div>`, true);
+    <div class="adm"><nav class="side" aria-label="Menu">${NAV_GROUPS.map(([g, keys]) => { const items = tabs.filter((t) => keys.includes(t[0])); const shut = navShut().includes(g) && !items.some((t) => t[0] === S.tab); return items.length ? `<div class="sg${shut ? ' shut' : ''}"><button type="button" class="sgh" data-g="${g}" aria-expanded="${!shut}">${g}<span class="sgc" aria-hidden="true"></span></button>${items.map(([k, l]) => `<button data-t="${k}" class="${navOn(k) ? 'on' : ''}">${NAV_ICON[k] || ''}<span>${NAV_LABEL[k] || l}</span></button>`).join('')}</div>` : ''; }).join('')}</nav>
+    <div class="body">${(() => { const g = SUBNAV.find((x) => x.includes(S.tab)), mine = g ? g.filter((k) => tabs.some((t) => t[0] === k)) : []; return mine.length > 1 ? `<div class="subnav">${mine.map((k) => `<button data-sub="${k}" class="${S.tab === k ? 'on' : ''}">${esc(NAV_LABEL[k] || (tabs.find((t) => t[0] === k) || [])[1] || k)}</button>`).join('')}</div>` : ''; })()}<div id="pane"></div></div></div></div>`, true);
+  $$('[data-sub]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.sub; viewAdmin(); window.scrollTo({ top: 0 }); }));
   bindOut();
   if ($('#vaback')) $('#vaback').onclick = endViewAs;
   const side = $('.side');
@@ -1284,7 +1289,7 @@ function viewAdmin() {
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button[data-t]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
   $$('.side .sgh').forEach((h) => (h.onclick = () => { const g = h.closest('.sg'), shut = g.classList.toggle('shut'); h.setAttribute('aria-expanded', String(!shut)); const list = navShut().filter((x) => x !== h.dataset.g); if (shut) list.push(h.dataset.g); try { localStorage.setItem('egs_navshut', JSON.stringify(list)); } catch (e) { /* ignore */ } }));
-  ({ reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, fees: paneFees, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, rounds: paneRounds, students: paneStudents, help: paneHelp, cont: paneContinue, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, fees: paneFees, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, rounds: paneRounds, home: paneHome, students: paneStudents, help: paneHelp, cont: paneContinue, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 const navShut = () => { try { return JSON.parse(localStorage.getItem('egs_navshut') || '[]'); } catch (e) { return []; } };
@@ -2828,6 +2833,54 @@ async function healPaidEnquiries() {
     }
   } catch (e) { console.warn('heal', e); }
 }
+// ---------- Overview: a few tiles and what needs attention; every tile and row opens its page ----------
+async function paneHome() {
+  const pane = $('#pane'); pane.innerHTML = '<div class="card muted">Loading…</div>';
+  const can = (k) => tabsFor().some((t) => t[0] === k), td = todayIso(), camp = myCampus();
+  let studs = [], rcs = [], conc = [], leads = [];
+  await Promise.all([
+    loadStudents().then((x) => (studs = x)).catch(() => {}),
+    isMoney() ? getDocs(collection(db, 'receipts')).then((q) => (rcs = q.docs.map((d) => d.data()).filter((r) => !r.void))).catch(() => {}) : null,
+    can('conc') ? getDocs(collection(db, 'concessions')).then((q) => (conc = q.docs.map((d) => d.data()))).catch(() => {}) : null,
+    can('leads') ? getDocs(collection(db, 'leads')).then((q) => (leads = q.docs.map((d) => d.data()))).catch(() => {}) : null,
+  ]);
+  if (camp !== 'BOTH') { studs = studs.filter((x) => x.campus === camp); rcs = rcs.filter((r) => r.campus === camp); conc = conc.filter((c) => !c.campus || c.campus === camp); }
+  const neu = studs.filter((x) => !x.existing), cur = studs.filter((x) => x.existing && x.status !== 'Withdrawn');
+  const slotsToday = neu.filter((x) => (x.slot || {}).date === td).length;
+  const inRounds = neu.filter((x) => ['Slot booked', 'Documents verified', 'Interaction done', 'Parents Meeting done'].includes(x.status)).length;
+  const prinWait = neu.filter((x) => x.status === 'Parents Meeting done' && !x.prinSigned).length;
+  const toOffer = neu.filter((x) => x.status === 'Parents Meeting done' && x.prinSigned).length;
+  const offered = neu.filter((x) => ['Admission Offered', 'Enrolment Confirmed'].includes(x.status)).length;
+  const paidNoSlot = neu.filter((x) => x.appFee && x.status === 'Application submitted' && !x.slot).length;
+  const cy = cur.filter((x) => (x.cont2728 || {}).choice === 'continue').length, cn = cur.filter((x) => (x.cont2728 || {}).choice === 'discontinue').length;
+  const sum = (l) => l.reduce((a, r) => a + (Number(r.amount) || 0), 0), mon = td.slice(0, 7);
+  const rToday = rcs.filter((r) => String(r.at || '').slice(0, 10) === td), rMon = rcs.filter((r) => String(r.at || '').slice(0, 7) === mon);
+  const concWait = conc.filter((c) => !['approved', 'rejected', 'cancelled'].includes(String(c.status || '').toLowerCase())).length;
+  const callsDue = leads.filter((l) => { const n = String(l.nextCall || l.againOn || '').slice(0, 10); return n && n <= td && !['Applied', 'Closed', 'Not interested'].includes(l.stage); }).length;
+  const wk = addDaysIso(td, -6), leadsWeek = leads.filter((l) => String(l.leadDate || '').slice(0, 10) >= wk).length;
+  const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const tile = (go, title, big, small, f) => can(go) ? `<button class="otile" data-go="${go}" ${f ? `data-f="${f}"` : ''}><span class="oth">${NAV_ICON[go] || ''}${esc(title)}</span><b>${big}</b><span class="small muted">${small}</span></button>` : '';
+  const row = (go, label, n, f) => can(go) ? `<button class="orow ${n ? 'hot' : ''}" data-go="${go}" ${f ? `data-f="${f}"` : ''}><span>${esc(label)}</span><b>${n}</b><i>›</i></button>` : '';
+  pane.innerHTML = `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Overview</h2><span class="small muted">${camp === 'BOTH' ? 'Both campuses' : esc(campusName(camp)) + ' Campus'} · ${esc(niceDay(td))}</span></div></div>
+    <div class="otiles">
+      ${tile('rounds', 'Admissions 2027–28', pl(slotsToday, 'slot') + ' today', `${inRounds} in the rounds · ${offered} offered`, 'today')}
+      ${tile('pay', 'Fees', `₹${sum(rToday).toLocaleString('en-IN')} today`, `₹${sum(rMon).toLocaleString('en-IN')} this month · ${pl(rToday.length, 'receipt')} today`)}
+      ${tile('students', 'Students', `${cur.length} studying`, `${neu.filter((x) => !['Enquiry', 'Withdrawn', 'Admission could not be offered'].includes(x.status || 'Enquiry')).length} new admissions in progress`)}
+      ${tile('cont', 'Continue 2027–28', `${cy} continuing`, `${cn} not continuing · ${cur.length - cy - cn} not answered`)}
+      ${tile('leads', 'Enquiries', `${leadsWeek} this week`, `${pl(callsDue, 'call')} due today`)}
+    </div>
+    <div class="card"><h2 style="margin:0 0 6px">Needs attention</h2><div class="orows">
+      ${row('rounds', 'Principal sign-off waiting', prinWait, 'wait')}
+      ${row('rounds', 'Ready to offer admission', toOffer, 'wait')}
+      ${row('slots', '₹500 paid but no slot booked', paidNoSlot)}
+      ${row('conc', 'Concessions waiting for approval', concWait)}
+      ${row('enq', 'Calls due today', callsDue)}
+      ${row('cont', 'Current students: 2027–28 not answered', cur.length - cy - cn)}
+    </div></div>
+    ${can('dash') ? '<p class="small" style="margin:4px 2px"><button class="linkbtn" data-go="dash">Full admissions dashboard with charts and Excel ›</button></p>' : ''}`;
+  $$('[data-go]', pane).forEach((b) => (b.onclick = () => { if (b.dataset.f) S.rdw = b.dataset.f; S.tab = b.dataset.go; viewAdmin(); window.scrollTo({ top: 0 }); }));
+}
+
 async function paneDashboard() {
   healPaidEnquiries();
   await paneDashboard0();
