@@ -4,7 +4,8 @@ import { RPT_LIST, buildReport, inr as rInr } from './reports.js';
 import { initializeApp } from 'firebase/app';
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
-  signOut, setPersistence, browserLocalPersistence, browserSessionPersistence
+  signOut, setPersistence, browserLocalPersistence, browserSessionPersistence,
+  sendPasswordResetEmail, reauthenticateWithCredential, EmailAuthProvider, updatePassword, verifyBeforeUpdateEmail
 } from 'firebase/auth';
 import { deleteField,
   getFirestore, doc, getDoc, getDocs, setDoc as fsSetDoc, updateDoc as fsUpdateDoc, collection, query, where, orderBy,
@@ -301,7 +302,9 @@ function viewLogin() {
     <label style="display:flex;gap:10px;align-items:center;font-weight:500"><input id="keep" type="checkbox" checked style="width:20px;min-height:20px"> Keep me signed in on this device</label>
     <button class="btn block" id="go" style="margin-top:12px">Sign in</button>
     <div class="err" id="err"></div>
-    <p class="small muted">First time? Use the link the school sent you on WhatsApp, or <a href="${esc(appLink('join'))}"><b>set up your login here</b></a> (parents of current students).<br>Forgot your PIN? Please contact the school office.</p>`));
+    <p class="small muted">First time? Use the link the school sent you on WhatsApp, or <a href="${esc(appLink('join'))}"><b>set up your login here</b></a> (parents of current students).<br>Forgot your PIN? Please contact the school office.</p>
+    <p class="small" style="text-align:center;margin-top:4px"><button class="linkbtn" id="admlog">Administrator? Sign in with email and password</button></p>`));
+  $('#admlog').onclick = () => viewAdminLogin();
   const go = async () => {
     const m = mobile10($('#m').value), pin = $('#p').value.trim();
     if (m.length !== 10) return ($('#err').textContent = 'Please enter your 10-digit mobile number.');
@@ -316,6 +319,57 @@ function viewLogin() {
   };
   $('#go').onclick = go;
   $('#p').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+}
+
+// ---------- Administrator: email + password, with a reset link to the email ----------
+function viewAdminLogin() {
+  render(loginShell('Administrator sign in', 'Sign in with your email (or mobile number) and password.', `
+    <label for="ae">Email or mobile number</label><input id="ae" type="text" autocomplete="username" placeholder="your email address">
+    <label for="ap">Password</label><input id="ap" type="password" autocomplete="current-password">
+    <label style="display:flex;gap:10px;align-items:center;font-weight:500"><input id="keep" type="checkbox" checked style="width:20px;min-height:20px"> Keep me signed in on this device</label>
+    <button class="btn block" id="go" style="margin-top:12px">Sign in</button><div class="err" id="err"></div>
+    <p class="small" style="margin-top:10px"><button class="linkbtn" id="fpw">Forgot password? Send a reset link to my email</button> · <button class="linkbtn" id="back">Back</button></p>`));
+  const em = () => { const v = $('#ae').value.trim(); return v.includes('@') ? v.toLowerCase() : emailFor(v); };
+  const go = () => busy($('#go'), async () => {
+    try { await setPersistence(auth, $('#keep').checked ? browserLocalPersistence : browserSessionPersistence); await signInWithEmailAndPassword(auth, em(), $('#ap').value); }
+    catch (e) { $('#err').textContent = /invalid|wrong|not-found/i.test(String(e.code || e)) ? 'Email or password is not correct.' : niceError(e); }
+  });
+  $('#go').onclick = go; $('#ap').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  $('#back').onclick = () => viewLogin();
+  $('#fpw').onclick = () => busy($('#fpw'), async () => {
+    const v = $('#ae').value.trim(); if (!v.includes('@')) return ($('#err').textContent = 'Type your email address first.');
+    try { await sendPasswordResetEmail(auth, v.toLowerCase()); } catch (e) { /* same message either way */ }
+    $('#err').innerHTML = '<span style="color:#1f7a4d">If this email belongs to an administrator, a reset link has been sent to it. Check the inbox (and spam).</span>';
+  });
+}
+function secureLoginCard() {
+  const u = auth.currentUser; if (!u || S.profile.role !== 'admin') return '';
+  const done = !/@users\.egs-app\.in$/.test(u.email || '');
+  return `<div class="card" data-fold data-key="set-secure"><h2>My login security <span class="fsum">${done ? 'email ' + esc(u.email) + ' · reset by email' : '4-digit PIN – please secure it'}</span></h2>
+    ${done ? `<p class="small" style="margin:0">You sign in with <b>${esc(u.email)}</b> and your password (<i>Administrator? Sign in with email</i> on the sign-in page). Forgot it? Use <b>Forgot password</b> there – the reset link comes to this email.</p>` : `
+    <p class="small" style="margin:0 0 8px">Replace your 4-digit PIN with a strong password, and link your email so you can reset it yourself. Staff and parents keep their 4-digit PIN.</p>
+    <div class="grid2"><div><label for="sl_pin">Your current 4-digit PIN</label><input id="sl_pin" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password"></div>
+    <div><label for="sl_em">Email for reset links</label><input id="sl_em" type="email" value="${esc(S.profile.email || '')}" placeholder="your email address"></div>
+    <div><label for="sl_p1">New password <span class="small muted">(at least 8 characters, or a 6-digit number or longer)</span></label><input id="sl_p1" type="password" autocomplete="new-password"></div>
+    <div><label for="sl_p2">New password again</label><input id="sl_p2" type="password" autocomplete="new-password"></div></div>
+    <button class="btn" id="sl_go" style="margin-top:10px">Secure my login</button><div id="sl_out" class="small" style="margin-top:8px"></div>`}</div>`;
+}
+function bindSecureLogin() {
+  if (!$('#sl_go')) return;
+  $('#sl_go').onclick = () => busy($('#sl_go'), async () => {
+    const pin = $('#sl_pin').value.trim(), em = $('#sl_em').value.trim().toLowerCase(), p1 = $('#sl_p1').value, p2 = $('#sl_p2').value, out = $('#sl_out');
+    if (!/^\d{4}$/.test(pin)) return (out.textContent = 'Enter your current 4-digit PIN.');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return (out.textContent = 'Enter a valid email.');
+    if (!(/^\d{6,}$/.test(p1) || (p1.length >= 8 && !/^\d+$/.test(p1)))) return (out.textContent = 'Use at least 8 characters, or a number of 6 digits or more.');
+    if (p1 !== p2) return (out.textContent = 'The two passwords are not the same.');
+    const u = auth.currentUser;
+    try {
+      await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, pwFor(pin)));
+      await updatePassword(u, p1);
+      await verifyBeforeUpdateEmail(u, em);
+      out.innerHTML = `<span style="color:#1f7a4d"><b>Done.</b> Your password is changed. We have sent a link to <b>${esc(em)}</b> – open it and click it to link your email.</span><br>From now on, sign in with <b>Administrator? Sign in with email and password</b> on the sign-in page – with your mobile number until the email is linked, then with ${esc(em)}. Your 4-digit PIN no longer works.`;
+    } catch (e) { out.textContent = /wrong-password|invalid-credential/.test(String(e.code)) ? 'The current PIN is not correct.' : niceError(e); }
+  });
 }
 
 // ---------- common sign-up link for parents of current students: ?join ----------
@@ -1755,7 +1809,7 @@ function paneSettings() {
   const pane = $('#pane');
   const a = S.admission;
   const sample = (c) => `${a[c].prefix}${a.year}${'1'.padStart(Number(a[c].digits) || 4, '0')}`;
-  pane.innerHTML = `<div class="card" data-fold data-key="set-emails"><h2>Emails <span class="fsum">who gets the summaries and reports</span></h2>
+  pane.innerHTML = secureLoginCard() + `<div class="card" data-fold data-key="set-emails"><h2>Emails <span class="fsum">who gets the summaries and reports</span></h2>
     <p class="muted small" style="margin:0 0 8px">Single events (a parent signed in, a payment, a slot booked…) are no longer emailed one by one – they are in the bell 🔔. Urgent things (approvals) still come by email at once. Leave a box empty to use the default.</p>
     <label>Daily summary at 7 pm <span class="small muted">(default: you and both Admin Managers)</span></label><input id="nem1" placeholder="emails, separated by commas">
     <label>Weekly reports every Monday 8 am – admissions and school <span class="small muted">(default: you)</span></label><input id="nem2" placeholder="emails, separated by commas">
@@ -1839,7 +1893,7 @@ function paneSettings() {
         ${(r.log || []).length ? `<details style="margin-top:6px"><summary>Last WhatsApp sends</summary><table style="font-size:11px">${r.log.map((x) => `<tr><td class="nowrap">${esc(dmyTime(x.at))}</td><td>…${esc(x.to)}</td><td>${esc(x.t)}</td><td>${x.ok ? '✓' : '✗'} ${esc(x.code)}</td><td>${esc(x.body)}</td></tr>`).join('')}</table></details>` : ''}</div>`;
     } catch (e) { $('#wtout').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
   });
-  foldCards(pane);
+  foldCards(pane); bindSecureLogin();
   $('#oldf').onchange = async () => {
     const f = $('#oldf').files[0]; if (!f) return;
     try {
@@ -3662,6 +3716,7 @@ function parentNext(k) {
       ${pp.balance && !(k.payments || []).some((p) => p.ref === pp.balance.utr) ? `<div class="small" style="margin-top:6px">Your payment (ref. ${esc(pp.balance.utr)}) is being checked.</div>` : f.balance && payOn(k.campus) ? `<button class="btn block" data-bal="${k.id}" style="margin-top:10px">Pay balance ₹${f.balance.toLocaleString('en-IN')}</button>` : ''}`, 'carried');
   }
   if (k.appUnlocked) out += box('<b>The office has opened your application form for corrections.</b> Please correct it and submit again.', 'note adv');
+  if (['Admission Offered', 'Enrolment Confirmed'].includes(st) && (k.referral || {}).answer === 'yes') out += box(`<b>Referred by ${esc(k.referral.name || '')}</b> – as you told our admissions office. After the Term 1 fee is paid, we will send you a referral code on WhatsApp to pass on to them. If this is not right, please tell the office.`);
   if (st === 'Enrolment Confirmed') out += box(`<b>${esc(N('confirmed'))}.</b> Welcome to Elite Global School! Books and kits are given by 5 April 2027. School reopens on 7 April 2027.`, 'carried');
   out += viewLink;
   return out;
@@ -3763,7 +3818,9 @@ function refStaffCard(s) {
     <p class="small" style="margin:0 0 8px">Ask politely, before mentioning any benefit: <i>"Dear Sir / Madam, did any of our existing parents refer you to Elite? If yes, may we have their name and registered mobile number?"</i></p>
     ${canAdm(s.campus) ? `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
       <div><label for="rf_m">Referring parent's registered mobile</label><input id="rf_m" inputmode="numeric" maxlength="10" value="${esc(r.mobile || '')}" style="width:170px"></div>
-      <button class="btn small" id="rf_save">Find and save</button><button class="btn ghost small" id="rf_no">Not referred</button></div>` : ''}
+      <button class="btn small" id="rf_save">Find and save</button><button class="btn ghost small" id="rf_no">Not referred</button></div>
+      <label for="rf_q" style="margin-top:10px">Not sure of the number? Search by the child's name, the parent's name or the class</label>
+      <input id="rf_q" placeholder="e.g. Ayaan Grade 3, or the father's name" autocomplete="off"><div id="rf_res" class="small"></div>` : ''}
     <div id="rf_out" class="small" style="margin-top:8px">${r.answer === 'yes' ? `Referred by <b>${esc(r.name || '')}</b> (${esc(r.mobile)}).` : ''}</div>
     <div id="rf_code" style="margin-top:8px"></div></div>`;
 }
@@ -3775,13 +3832,26 @@ async function bindRefStaff(s, reload) {
     const ks = (await getDocs(query(collection(db, 'students'), where('familyId', '==', m)))).docs.map((d) => d.data()).filter((k) => k.existing || k.status === 'Enrolment Confirmed');
     return ks.length ? { id: m, name: f.data().parentName || ks[0].parentName || '', kids: ks.map((k) => k.name) } : null;
   };
+  const saveRef = async (m, f, how) => {
+    if (m === s.familyId) return toast('That is this family\'s own number.');
+    try { await updateDoc(doc(db, 'students', s.id), { referral: { answer: 'yes', mobile: m, familyId: m, name: f.name, kids: f.kids, how, by: S.profile.name || '', at: new Date().toISOString() }, history: arrayUnion(historyEntry(`Referral: referred by ${f.name} (${m}), found by ${how}`)) }); toast('Saved.'); reload(); } catch (e) { toast(niceError(e)); }
+  };
   if ($('#rf_save')) $('#rf_save').onclick = () => busy($('#rf_save'), async () => {
     const m = mobile10($('#rf_m').value); if (!/^\d{10}$/.test(m)) return toast('Enter the 10-digit mobile number.');
-    if (m === s.familyId) return toast('That is this family\'s own number.');
     const f = await famOf(m);
-    if (!f) { $('#rf_out').innerHTML = '<span class="err">No current Elite family has this registered number. Please check the number with the parent.</span>'; return; }
-    try { await updateDoc(doc(db, 'students', s.id), { referral: { answer: 'yes', mobile: m, familyId: m, name: f.name, kids: f.kids, by: S.profile.name || '', at: new Date().toISOString() }, history: arrayUnion(historyEntry(`Referral: referred by ${f.name} (${m})`)) }); toast('Saved.'); reload(); } catch (e) { toast(niceError(e)); }
+    if (!f) { $('#rf_out').innerHTML = '<span class="err">No current Elite family has this registered number. Try the search below by the child\'s or parent\'s name.</span>'; return; }
+    await saveRef(m, f, 'registered mobile');
   });
+  if ($('#rf_q')) {
+    let all = null, t = 0;
+    $('#rf_q').oninput = () => { clearTimeout(t); t = setTimeout(async () => {
+      const q = $('#rf_q').value.toLowerCase().trim(), res = $('#rf_res'); if (q.length < 3) { res.innerHTML = ''; return; }
+      if (!all) { try { all = (await loadStudents()).filter((k) => (k.existing || k.status === 'Enrolment Confirmed') && k.familyId && k.familyId !== s.familyId); } catch (e) { all = []; } }
+      const toks = q.split(/\s+/), hit = all.filter((k) => { const h = `${k.name} ${k.parentName || ''} ${k.grade} ${k.section || ''} ${k.campus === 'STAR' ? 'star' : 'smart'}`.toLowerCase(); return toks.every((x) => h.includes(x)); }).slice(0, 8);
+      res.innerHTML = hit.length ? hit.map((k) => `<div class="row" style="justify-content:space-between;border-bottom:1px solid #EEF0F6;padding:6px 0;gap:8px"><span><b>${esc(k.name)}</b> – ${esc(k.grade)}${k.section ? '-' + esc(k.section) : ''}, ${k.campus === 'STAR' ? 'Star' : 'Smart'} · parent ${esc(k.parentName || '–')} · mobile ending ${esc(String(k.familyId).slice(-4))}</span><button class="btn ghost small" data-rfpick="${esc(k.familyId)}">This family</button></div>`).join('') : '<span class="muted">No current student matches. Try fewer words.</span>';
+      $$('[data-rfpick]', res).forEach((b) => (b.onclick = () => busy(b, async () => { const m = b.dataset.rfpick, f = await famOf(m); if (!f) return toast('This family could not be found.'); if (!confirm(`Referred by ${f.name} (children: ${f.kids.join(', ')})?`)) return; await saveRef(m, f, 'name search'); })));
+    }, 300); };
+  }
   if ($('#rf_no')) $('#rf_no').onclick = () => busy($('#rf_no'), async () => {
     try { await updateDoc(doc(db, 'students', s.id), { referral: { answer: 'no', by: S.profile.name || '', at: new Date().toISOString() } }); toast('Saved.'); reload(); } catch (e) { toast(niceError(e)); }
   });
