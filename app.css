@@ -615,3 +615,4 @@ details.contcard:not([open]) .feesum::before{content:'▸ ';color:#C9A24B}
 .rsteps4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 10px}.rsteps4 span{font-size:12.5px;font-weight:700;text-align:center;padding:8px 4px;border-radius:10px;background:#EEF1FA;color:#6B7390}.rsteps4 span.on{background:#E3F5EA;color:#1f7a4d}
 @media(max-width:640px){.rsteps4{grid-template-columns:1fr 1fr}}
 details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin-top:8px}details.rnd summary{cursor:pointer}
+.vpsc>.card{box-shadow:none;border:1px solid #EEF0F6;margin:8px 0;padding:12px}

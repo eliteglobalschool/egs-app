@@ -1370,12 +1370,12 @@ const isMoney = () => ['admin', 'office', 'accounts'].includes(S.profile?.role);
 // ---------- Admission rounds: Student Interaction · Vice Principal · Principal (Parents Meeting) ----------
 // Kept in rounds/{studentId} – never on the student record, so parents can never read it.
 // For placement and support only: the Interaction and the Parents Meeting do not decide admission.
-const ROUND_STAGES = ['Slot booked', 'Documents verified', 'Interaction done', 'Parents Meeting done', 'Admission Offered', 'Enrolment Confirmed'];
+const ROUND_STAGES = ['Enquiry', 'Application submitted', 'Slot booked', 'Documents verified', 'Interaction done', 'Parents Meeting done', 'Admission Offered', 'Enrolment Confirmed'];
 const READY = ['Settling in well', 'Needs a little time', 'Needs support'];
 async function getRounds(sid) { try { const d = await getDoc(doc(db, 'rounds', sid)); return d.exists() ? d.data() : {}; } catch (e) { return {}; } }
 const rWho = (x) => (x && x.by ? `${esc(x.by)} · ${esc(fmtDate(x.at))}` : '');
 function roundsCard(s, R) {
-  if (s.existing || !ROUND_STAGES.includes(s.status || '')) return '';
+  if (s.existing || !ROUND_STAGES.includes(s.status || 'Enquiry') || !['admin', 'office'].includes(S.profile.role)) return '';
   const I = R.inter || {}, V = R.vp || {}, P = R.prin || {}, isMgmt = S.profile.role === 'admin', canI = isMgmt || S.profile.role === 'office';
   const gradeOpts = (v) => `<option value="">Same as applied (${esc((s.application || {}).grade || s.grade)})</option>` + GRADES.filter((g) => gradesFor(s.campus).includes(g)).map((g) => `<option ${v === g ? 'selected' : ''}>${esc(g)}</option>`).join('');
   const tick = (x) => (x && x.at ? '✓' : '–');
@@ -1391,7 +1391,7 @@ function roundsCard(s, R) {
       <label for="ri_notes">Observations and support the child may need</label>${ta('ri_notes', I.notes, 'Strengths, interests, areas needing support…', !canI)}
       ${canI ? '<button class="btn small" id="ri_save" style="margin-top:8px">Save Interaction notes</button>' : ''}</details>
     <details class="rnd" ${I.at && !V.at ? 'open' : ''}><summary><b>2 · Vice Principal's round</b> <span class="small muted">${rWho(V)}</span></summary>
-      <p class="small muted" style="margin:4px 0 6px">${s.scorecard ? `Family profile: <b>${scTotal({ ...scAuto(s), ...((s.scorecard || {}).m || {}) })} / 40</b> – the full profile is in the "Family profile (Vice Principal)" card below.` : 'Fill the "Family profile (Vice Principal)" card below, and add your notes here.'}</p>
+      ${isMgmt ? `<div class="vpsc">${scorecardCard(s)}</div>` : ''}
       <label for="rv_notes">Vice Principal's notes</label>${ta('rv_notes', V.notes, 'About the family, expectations explained, follow-ups…', !isMgmt)}
       ${isMgmt ? '<button class="btn small" id="rv_save" style="margin-top:8px">Save Vice Principal\'s round</button>' : ''}</details>
     <details class="rnd" ${V.at && !P.signed ? 'open' : ''}><summary><b>3 · Principal's round (Parents Meeting)</b> <span class="small muted">${P.signed ? '✓ signed off · ' : ''}${rWho(P)}</span></summary>
@@ -1427,20 +1427,22 @@ async function paneRounds() {
   const pane = $('#pane'); pane.innerHTML = '<div class="card muted">Loading…</div>';
   let studs = [], rounds = {};
   try {
-    studs = (await loadStudents()).filter((s) => !s.existing && ['Slot booked', 'Documents verified', 'Interaction done', 'Parents Meeting done'].includes(s.status || ''));
+    studs = (await loadStudents()).filter((s) => !s.existing && ['Enquiry', 'Application submitted', 'Slot booked', 'Documents verified', 'Interaction done', 'Parents Meeting done'].includes(s.status || 'Enquiry'));
     try { (await getDocs(collection(db, 'rounds'))).docs.forEach((d) => { rounds[d.id] = d.data(); }); } catch (e) { /* rules not published yet */ }
   } catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
   const camp = myCampus(); if (camp !== 'BOTH') studs = studs.filter((s) => s.campus === camp);
   const td = todayIso();
   pane.innerHTML = `<div class="card"><h2 style="margin:0">Admission rounds</h2><p class="small muted" style="margin:2px 0 10px">Children between the Interaction Slot and the offer. Open a child to record the Student Interaction, the Vice Principal's round and the Principal's sign-off.</p>
-    <div class="row" style="gap:8px"><select id="rdw" style="width:auto"><option value="today">Slot today</option><option value="week">Next 7 days</option><option value="wait">Waiting for a round</option><option value="all">All</option></select>
-    <input id="rdq" class="grow" placeholder="Search name or mobile" style="min-width:200px"></div><div id="rdl" style="margin-top:10px"></div></div>`;
+    <div class="row" style="gap:8px"><select id="rdw" style="width:auto"><option value="today">Today (slot or rounds started today)</option><option value="week">Slots in the next 7 days</option><option value="wait">Waiting for a round</option><option value="noslot">No slot yet (on request)</option><option value="all">All new children</option></select>
+    <input id="rdq" class="grow" placeholder="Add any child: search name or mobile" style="min-width:200px"></div>
+    <p class="small muted" style="margin:6px 0 0">A child who is not in the list? Type the name – the search covers every new child, with or without a slot.</p><div id="rdl" style="margin-top:10px"></div></div>`;
   const chip = (ok, l) => `<span class="pill" style="${ok ? 'background:#E3F5EA;color:#1f7a4d' : ''}">${ok ? '✓' : '–'} ${l}</span>`;
   const draw = () => {
     const w = $('#rdw').value, q = $('#rdq').value.trim().toLowerCase();
     const l = studs.filter((s) => { const d = (s.slot || {}).date || '', R = rounds[s.id] || {};
-      return (w === 'all' || (w === 'today' && d === td) || (w === 'week' && d >= td && d <= addDaysIso(td, 7)) || (w === 'wait' && !(R.prin || {}).signed))
-        && (!q || `${s.name} ${s.parentName || ''} ${s.parentMobile || ''}`.toLowerCase().includes(q)); })
+      const started = [R.inter, R.vp, R.prin].some((x) => x && String(x.at || '').slice(0, 10) === td);
+      if (q) return `${s.name} ${s.parentName || ''} ${s.parentMobile || ''}`.toLowerCase().includes(q);
+      return w === 'all' || (w === 'today' && (d === td || started)) || (w === 'week' && d >= td && d <= addDaysIso(td, 7)) || (w === 'wait' && s.slot && !(R.prin || {}).signed) || (w === 'noslot' && !s.slot); })
       .sort((a, b) => String((a.slot || {}).date || '').localeCompare(String((b.slot || {}).date || '')) || String((a.slot || {}).time || '').localeCompare(String((b.slot || {}).time || '')));
     $('#rdl').innerHTML = l.length ? l.map((s) => { const R = rounds[s.id] || {}; return `<div class="item"><div class="grow"><b>${esc(s.name)}</b> <span class="small muted">· ${esc((s.application || {}).grade || s.grade)} · ${campShort(s.campus)} · ${esc(s.status)}</span><br>
       <span class="small">${s.slot ? `${esc(niceDay(s.slot.date))}, ${esc(s.slot.time || '')}` : 'No slot'} · ${esc(s.parentName || '')}</span><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${chip((R.inter || {}).at, 'Interaction')}${chip((R.vp || {}).at, 'Vice Principal')}${chip((R.prin || {}).signed, 'Principal')}</div></div>
@@ -1464,7 +1466,7 @@ async function studentDetail(s) {
   let sibs = [];
   try { sibs = (await getDocs(query(collection(db, 'students'), where('familyId', '==', s.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => x.id !== s.id); } catch (e) { /* ignore */ }
   if (S.profile.role === 'admin') { try { const pr = await getDoc(doc(db, 'profiles', s.id)); s.scorecard = pr.exists() ? pr.data() : null; } catch (e) { s.scorecard = null; } }
-  const R = !s.existing && ROUND_STAGES.includes(s.status || '') && ['admin', 'office'].includes(S.profile.role) ? await getRounds(s.id) : {};
+  const R = !s.existing && ROUND_STAGES.includes(s.status || 'Enquiry') && ['admin', 'office'].includes(S.profile.role) ? await getRounds(s.id) : {};
   const hist = (s.history || []).slice().reverse().map((h) => `<tr><td>${esc(fmtDate(h.at))}</td><td>${esc(h.what)}</td><td class="muted">${esc(h.by || '')}</td></tr>`).join('');
   const st = s.status || 'Enquiry';
   pane.innerHTML = `<div><button class="btn ghost small" id="back">← All students</button></div>
@@ -1485,7 +1487,7 @@ async function studentDetail(s) {
   ${sibs.length ? `<p class="muted small">Brothers and sisters: ${sibs.map((x) => `${esc(x.name)} (${esc(x.grade)}, ${x.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')}</p>` : ''}
   <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button>${S.profile.role === 'admin' ? ' <button class="btn ghost small" id="pvs">See what the parent sees</button>' : ''}</div><div id="invout"></div></div>
   ${s.existing ? curFeeCard(s) : roundsCard(s, R) + officeSteps(s) + adminAppCard(s)}
-  ${scorecardCard(s)}
+  ${!s.existing && ROUND_STAGES.includes(s.status || 'Enquiry') && ['admin', 'office'].includes(S.profile.role) ? '' : scorecardCard(s)}
   ${concCardHtml(s)}
   ${refStaffCard(s)}
   <div class="card" data-fold><h2>History <span class="fsum">${(s.history || []).length} entries</span></h2><div class="scroll"><table><tr><th>Date</th><th>What happened</th><th>By</th></tr>${hist || '<tr><td colspan="3" class="muted">No history yet.</td></tr>'}</table></div></div>`;
@@ -4803,7 +4805,7 @@ function officeSteps(s) {
   }
   if (f.waiver && s.appFee) h += `<p class="small" style="margin:0 0 6px"><b>${esc(N('waiver'))}</b>: ${esc(N('enrolFee'))} ₹0 (₹500 paid ${esc(niceDay(f.day0))}).</p>`;
   if (st === 'Enquiry') h += `<p style="margin:0">${s.application ? 'The parent has <b>started</b> the application form but not submitted it yet.' : 'The parent has <b>not started</b> the application form yet.'} Call them if it takes long (see <b>Enquiries &amp; follow-up</b>).${s.appFee ? '' : ` If they pay the ${esc(N('appFee'))} at the office, record it in the ${esc(N('appFee'))} box.`}</p>`;
-  if (st === 'Application submitted') h += '<p class="small muted">Waiting for the parent to choose an Interaction Slot.</p>';
+  if (st === 'Application submitted') h += `<p class="small muted" style="margin:0 0 6px">Waiting for the parent to choose an ${esc(N('slot'))}.</p>${canAdm(s.campus) ? '<button class="btn ghost small" data-a="walkin">Seen today without a slot (on request) – go to the document check</button>' : ''}`;
   if (['Admission could not be offered', 'Withdrawn'].includes(st) && s.advanceFee) {
     h += s.refund ? `<p style="margin:0">✓ Refund of <b>${rupees(s.refund.amount)}</b> made on ${esc(niceDay(isoDay(s.refund.at)))} (${esc(s.refund.mode)}${s.refund.ref ? ', ' + esc(s.refund.ref) : ''}) by ${esc(s.refund.by || '')}.</p>`
       : `<div class="kid"><b class="kidh">Refund the ${esc(N('advanceFee'))} – ${rupees(s.advanceFee.amount)}</b><div class="small muted">${st === 'Withdrawn' ? 'Refunded in full on written withdrawal.' : 'Refund in full within 7 working days.'}${s.advanceFee.mode === 'Cashfree' ? ' Paid online: refund it from the Cashfree dashboard (Transactions → the payment → Refund), then record it here.' : ''}</div>
@@ -4842,6 +4844,11 @@ async function bindOfficeSteps(s, reload) {
   $$('[data-a]').forEach((b) => go(b, async () => {
     const a = b.dataset.a;
     if (a === 'docsok') await setStatus(s, 'Documents verified');
+    if (a === 'walkin') {
+      if (!confirm(`${s.name} came without an ${N('slot')} (on request). Record today as the visit and go to the document check?`)) return;
+      await updateDoc(doc(db, 'students', s.id), { slot: { date: todayIso(), time: 'On request (no slot)', id: 'walkin', at: new Date().toISOString(), by: S.profile.name || S.profile.mobile }, history: arrayUnion(historyEntry('Seen without an Interaction Slot (on request)')) });
+      await setStatus(s, 'Slot booked');
+    }
     if (a === 'refund') {
       const mode = $('#m_ref').value, ref = $('#r_ref').value.trim();
       if (!ref && mode !== 'Cash') throw new Error('Enter the reference / UTR / cheque number.');
