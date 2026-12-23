@@ -786,7 +786,7 @@ async function viewParent(pv) {
           : `<section class="wl2-next"><div class="wl2-ni" style="background-image:linear-gradient(135deg,rgba(18,26,58,.15),rgba(18,26,58,.55)),url('${imgUrl(yr && yr.campus === 'STAR' ? 'campus-star.jpg' : 'campus-smart.jpg')}')"><span>${esc(yr ? yr.next : '')} · 2027–28</span></div>
             <div class="wl2-nb"><div class="wl2-k dark">Planning for 2027–28 · reply by ${ddl}</div>
               <h2>${esc(fn)}'s place for 2027–28</h2>
-              <p>We have been delighted to have ${esc(fn)} with us in ${esc(k.grade || '')} this year. As we prepare for 2027–28, we invite you to review what lies ahead – new learning spaces, evening sports, and ${esc(fn)}'s fee for ${esc(yr ? yr.next : 'next year')}${yr && yr.star5 ? ' at Smart Campus, Madhavaram' : ''} – and share your plans with us.</p>
+              <p>We have been delighted to have ${esc(fn)} with us in ${esc(k.grade || '')} this year. As we prepare for 2027–28, we invite you to review what lies ahead – new learning spaces, after-school sports, and ${esc(fn)}'s fee for ${esc(yr ? yr.next : 'next year')}${yr && yr.star5 ? ' at Smart Campus, Madhavaram' : ''} – and share your plans with us.</p>
               <ol class="wl2-steps"><li><b>1</b>Review the 2027–28 plans</li><li><b>2</b>See ${esc(fn)}'s fee</li><li><b>3</b>Confirm in about two minutes</li></ol>
               <button class="btn gold block wl-cta" data-cont="${k.id}">Review the 2027–28 plans</button></div></section>`}
         <div class="wl2-more"><div class="wl2-mh">More in this app <span>– opens after you confirm ${esc(fn)}'s plans</span></div>
@@ -4096,8 +4096,8 @@ async function viewContinue(k) {
   const co = concOff2728(k), c1 = Math.round(co * 0.6), concs = (k.concessions || []).filter((c) => ['term', 'kit', 'all'].includes(c.appliesTo));
   const pay = Math.max(0, p.youPay - co - refC), T1 = Math.max(0, p.t1 - c1 - refC), T2 = Math.max(0, p.t2 - (co - c1)), FY = Math.max(0, p.full - co - refC);
   const ddl = esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, '')), t2d = esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''));
-  const inc = ['Tuition for the full year', 'Learning kit – books, notebooks, uniform material, school bag, shoes and stationery', 'Remedial classes for children who need extra help', ...(p.campus === 'SMART' ? [`Evening sports – one martial art and one sport (worth ${rupees(SMART_SPORTS_FREE)} a term)`] : [])];
-  const exc = ['School transport – by route and stop', ...(p.campus === 'STAR' ? [`Evening sports at Star Campus – optional, ${rupees(SPORTS_FEE)} a term for one sport`] : []), ...(p.next === 'Grade 9' ? ['JEE / NEET foundation (Grade 9) – optional, details before it begins'] : []), 'Optional: field trips, competition and Olympiad fees, event costumes, extra uniform sets, lost books or ID cards'];
+  const inc = ['Tuition for the full year', 'Learning kit – books, notebooks, uniform material, school bag, shoes and stationery', 'Remedial classes for children who need extra help', ...(p.campus === 'SMART' ? [`After-school sports – one martial art and one sport (worth ${rupees(SMART_SPORTS_FREE)} a term)`] : [])];
+  const exc = ['School transport – by route and stop', ...(p.campus === 'STAR' ? [`After-school sports at Star Campus – optional, ${rupees(SPORTS_FEE)} a term for one sport`] : []), ...(p.next === 'Grade 9' ? ['JEE / NEET foundation (Grade 9) – optional, details before it begins'] : []), 'Optional: field trips, competition and Olympiad fees, event costumes, extra uniform sets, lost books or ID cards'];
   render(`<div class="wrap mid">${topBar('2027–28', k.name)}<div class="body cform">
   ${fk.length > 1 ? `<div class="ktabs">${fk.map((x) => `<button class="ktab ${x.id === k.id ? 'on' : ''}" data-kgo="${x.id}"><span class="av ${x.campus === 'STAR' ? 'star' : ''}">${esc(initials(x.name))}</span><span><b>${esc(x.name)}</b><small>${x.cont2728 ? '✓ Answered' : 'To answer'}</small></span></button>`).join('')}</div>` : ''}
   <section class="cf-hero ${p.campus === 'STAR' ? 'star' : 'smart'}"><div class="kdav">${esc(initials(k.name))}</div>
@@ -4577,13 +4577,13 @@ function viewPlans(kids) {
 
     <div class="pl-h" id="pl-camps"><span>01</span><div><h2>Two campuses, one Elite family</h2><p>From the first day of school to Grade 9.</p></div></div>
     <div class="pl-camps">
-      ${camp('campus-star.jpg', 'Star Campus', 'Villivakkam', 'LKG – Grade 5', [tile('⚽', 'Evening sports'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('🤝', 'Remedial classes'), ...hz, tile('🚌', 'School transport')])}
-      ${camp('campus-smart.jpg', 'Smart Campus', 'Madhavaram', 'Pre-KG – Grade 9', [tile('🧲', 'Physics lab'), tile('⚗️', 'Chemistry lab'), tile('🧬', 'Biology lab'), tile('🔬', 'Composite lab'), tile('💻', 'Computer science lab'), tile('🧠', 'AI &amp; computer science lab'), tile('🌳', 'Big campus &amp; bigger playground'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('⚽', 'Evening sports'), tile('🤝', 'Remedial classes'), ...hz, tile('🎯', 'JEE / NEET foundation · Grade 9'), tile('🍽️', 'Canteen'), tile('🚌', 'School transport')])}
+      ${camp('campus-star.jpg', 'Star Campus', 'Villivakkam', 'LKG – Grade 5', [tile('⚽', 'After-school sports'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('🤝', 'Remedial classes'), ...hz, tile('🚌', 'School transport')])}
+      ${camp('campus-smart.jpg', 'Smart Campus', 'Madhavaram', 'Pre-KG – Grade 9', [tile('🧲', 'Physics lab'), tile('⚗️', 'Chemistry lab'), tile('🧬', 'Biology lab'), tile('🔬', 'Composite lab'), tile('💻', 'Computer science lab'), tile('🌳', 'Big campus &amp; bigger playground'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('⚽', 'After-school sports'), tile('🤝', 'Remedial classes'), ...hz, tile('🎯', 'JEE / NEET foundation · Grade 9'), tile('🍽️', 'Breakfast &amp; lunch'), tile('🚌', 'School transport')])}
     </div>
     ${hifz ? `<div class="pl-hifz"><i>📖</i><div><b>Pre-Hifz programme · at both campuses</b><span>A gentle start to memorising the Qur'an, alongside regular studies. Details will be shared before reopening.</span></div></div>` : ''}
     <div class="pl-visit">🏫 <span>Smart Campus has a bigger campus and playground. Star Campus families are welcome to visit – <b>talk to us about moving early.</b></span></div>
 
-    <div class="pl-h" id="pl-sports"><span>02</span><div><h2>Evening sports</h2><p>Coached sessions after school – 32 sessions a term for each sport.</p></div></div>
+    <div class="pl-h" id="pl-sports"><span>02</span><div><h2>After-school sports</h2><p>Coached sessions after school – 32 sessions a term for each sport.</p></div></div>
     <div class="pl-sportcols">
       <div class="pl-spc star ${myCamps.has('STAR') ? 'mine' : ''}"><div class="pl-paid"><div class="pl-freek">Star Campus ${myCamps.has('STAR') ? '· your campus' : ''}</div><div class="pl-paidv">${rupees(SPORTS_FEE)} <small>a term</small></div><div class="pl-frees">for one sport, 32 sessions – optional, 2027–28</div></div>
         <div class="pl-pick"><span class="pl-pickn">1</span> Choose one sport</div><div class="pl-sports">${STAR_SPORTS.map(sp).join('')}</div></div>
