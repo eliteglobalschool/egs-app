@@ -4067,7 +4067,7 @@ const GOOD_TO_KNOW = () => [
   { ic: '🏫', c: 'blue', t: 'Start of the year', tag: 'School begins 7th April 2027',
     d: 'The 2027–28 academic year begins on <b>7th April 2027</b>, as per CBSE norms. Books and learning kits will be handed out on <b>5th and 6th April 2027</b>.' },
   { ic: '💳', c: 'green', t: 'Payments', tag: 'Two terms',
-    d: `<div class="gk-pay"><span><small>Term 1 fee</small><b>on or before ${esc(ordDate(TERM1_DUE()))}</b></span><span><small>Term 2 fee</small><b>on or before ${esc(ordDate(TERM2_DUE()))}</b></span></div>` },
+    d: `The <b>Term 1 fee</b> should be paid on or before <b>${esc(ordDate(TERM1_DUE()))}</b>.<br>The <b>Term 2 fee</b> should be paid on or before <b>${esc(ordDate(TERM2_DUE()))}</b>.` },
   { ic: '📱', c: 'plum', t: 'Contact details', tag: 'Keep them up to date',
     d: 'If your mobile number, email or address has changed, please update it in the app.' }];
 const CONT_DEADLINE = () => (S.app && S.app.contDeadline) || '2027-01-06';
@@ -4601,8 +4601,8 @@ function viewPlans(kids) {
       <div class="bus-hero"><span class="bus-big">🚌</span><div><b>Pay for 11 months, not 12</b><span>The bus fee is collected in two parts, together with the school fee – 6 months with Term 1 and 5 months with Term 2.</span></div></div>
       <div class="bus-rows"><div class="bus-r bus-hd"><span>Option</span><span>Term 1</span><span>Term 2</span></div>
       ${BUS_FEES.map(([n, m]) => `<div class="bus-r"><span><b>${n}</b></span><span>${rupees(m)} × 6</span><span>${rupees(m)} × 5</span></div>`).join('')}</div>
-      <div class="bus-n"><div><i>🔔</i><span>To stop using the bus, please tell the office <b>one month ahead</b>. It stops from the next part, and a part that has already begun is not refunded.</span></div>
-        <div><i>⏱️</i><span>Pick-up and drop times depend on the route. Travel time is usually <b>45 minutes to 1 hour 30 minutes</b>, and may vary a little. Routes and timings may change, with notice.</span></div></div></section>
+      <div class="bus-n"><div><span>To stop using the bus, please tell the office <b>one month ahead</b>. It stops from the next part, and a part that has already begun is not refunded.</span></div>
+        <div><span>Pick-up and drop times depend on the route. Travel time is usually <b>45 minutes to 1 hour 30 minutes</b>, and may vary a little. Routes and timings may change, with notice.</span></div></div></section>
 
     <div class="pl-h" id="pl-uni"><span>04</span><div><h2>School uniform from 2027–28</h2><p>The new uniform for all students from the 2027–28 academic year.</p></div></div>
     <section class="pl-uni"><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${imgUrl('uniform-boy.jpg')}')"></div><figcaption><b>Boys</b><span>Shirt + trouser + tie + waistcoat</span></figcaption></figure><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${imgUrl('uniform-girl.jpg')}')"></div><figcaption><b>Girls</b><span>Churidar + waistcoat</span></figcaption></figure><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${imgUrl('uniform-girl-hs.jpg')}')"></div><figcaption><b>Girls</b><span>Churidar + headscarf + waistcoat<br><em>Abaaya available on additional payment</em></span></figcaption></figure></section>
