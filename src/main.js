@@ -1135,7 +1135,7 @@ const PARENT_FAQ = () => [
     ['Can I pay in parts?', 'Yes. Each part must be at least ₹20,000, or the full balance if it is less than that.'],
   ]],
   ['Returning families – 2027–28', [
-    ['What is the Continue form, and by when?', () => `On the Home screen, each child has a 2027–28 card. Tap <b>See the fee and confirm</b> and choose <b>Yes, continue</b> or <b>We will not continue</b> by <b>${esc(niceDay(CONT_DEADLINE()))}, 11:59 pm</b>. You can change your answer until then.`],
+    ['What is the Continue form, and by when?', () => `On the Home screen, each child has a 2027–28 card. Tap <b>See the fee and confirm</b> and choose <b>Yes, continue</b> or <b>Will discontinue</b> by <b>${esc(niceDay(CONT_DEADLINE()))}, 11:59 pm</b>. You can change your answer until then.`],
     ['What is the Elite family benefit?', 'A reduction on the 2027–28 term fee for every returning student – from ₹1,500 to ₹10,000 depending on the class. Your child\'s own amount is on the card.'],
     ['When are the 2027–28 fees due?', () => `Term 1 (60% of the term fee + the learning kit) by <b>5 Feb 2027</b>, and Term 2 (40%) by <b>${esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''))}</b>. Paying the full year in one payment saves a further ₹2,000.`],
     ['My child is in Grade 5 at Star Campus.', 'Grade 6 onwards is at Smart Campus, Madhavaram. Your child gets an extra ₹2,000 campus-transfer benefit.'],
@@ -1143,7 +1143,7 @@ const PARENT_FAQ = () => [
     ['What is not included in the fee?', 'School transport (by route and stop); evening classes, after-school sports, extra-curricular and enrichment programmes (optional, details shared before each begins); and optional costs such as field trips, competition and Olympiad fees, event costumes, extra uniform sets and replacing lost books or ID cards.'],
     ['What if I pay late?', 'There is no late fee. You will get reminders and a call from the office. If you need a payment plan, please speak to the office early.'],
     ['I confirmed, but now my child will not continue.', () => `Please inform the campus office in writing. Before school reopens on 7 Apr 2027, the Term 1 fee is refunded except the learning kit once handed over. After reopening, the fee for a term that has begun is not refunded; Term 2 is not charged if your child leaves before ${esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''))}.`],
-    ['We will not continue next year.', 'Choose <b>We will not continue</b> in the form and tell us the reason. The campus office will call you to help with the next steps, including the Transfer Certificate.'],
+    ['We will not continue next year.', 'Choose <b>Will discontinue</b> in the form and tell us the reason. The campus office will call you to help with the next steps, including the Transfer Certificate.'],
     ['How does transport work for 2027–28?', 'Tell us in the Continue form if your child needs the bus, and the stop. Transport is charged for the year in the same two parts as the fee. To stop the bus, tell the office a month ahead.'],
   ]],
   ['Payments and receipts', [
@@ -4131,7 +4131,7 @@ async function viewContinue(k) {
   <div class="card cf-choice" id="cp_choice"><div class="kicker" style="margin:0"><span class="stepn">2</span> Your choice</div>
     <h2 style="margin:6px 0 12px">What would you like to do in 2027–28?</h2>
     <div class="cf-opts"><button class="cf-opt yes" id="cp_pickyes"><i>🎓</i><b>Continue at Elite</b><small>${esc(k.name)} moves to ${esc(p.next)}</small></button>
-      <button class="cf-opt no" id="cp_no"><i>👋</i><b>We will not continue</b><small>Tell us why – we will call you</small></button></div></div>
+      <button class="cf-opt no" id="cp_no"><i>👋</i><b>Will discontinue</b><small>Tell us why – we will call you</small></button></div></div>
   <div id="cp_yesbox" style="display:none">
 
   <div class="card"><div class="kicker" style="margin:0 0 6px"><span class="stepn">3</span> A few details</div><h3 class="cf-q" style="margin:0 0 8px"><i>💳</i>How would you like to pay?</h3>
