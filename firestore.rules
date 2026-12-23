@@ -138,6 +138,11 @@ service cloud.firestore {
           && getAfter(/databases/$(db)/documents/families/$(myFamily())).data.refUsed2728 == get(/databases/$(db)/documents/families/$(myFamily())).data.get('refUsed2728', 0) + 1);
       allow delete: if isAdmin();
     }
+    // Verified emails: written only by the email-link sign-in of the person who owns that email
+    match /emailChecks/{em} {
+      allow read: if signedIn();
+      allow create, update: if request.auth != null && request.auth.token.email == em && request.auth.token.email_verified == true;
+    }
     match /students/{sid} {
       allow read: if isStaff() || (signedIn() && myFamily() == resource.data.familyId);
       allow create: if canAdm(request.resource.data.campus);
