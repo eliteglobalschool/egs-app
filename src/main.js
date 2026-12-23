@@ -1478,7 +1478,7 @@ function roundsCard(s, R) {
     <div class="rsteps4"><span class="${I.at ? 'on' : ''}">${tick(I)} 1 · Student Interaction</span><span class="${V.at ? 'on' : ''}">${tick(V)} 2 · Vice Principal</span><span class="${P.signed ? 'on' : ''}">${P.signed ? '✓' : '–'} 3 · Principal</span><span class="${O.at ? 'on' : ''}">${O.at ? '✓' : '–'} 4 · Admission office</span></div>
     ${appFacts(s)}
     <details class="rnd" ${I.at ? '' : 'open'}><summary><b>1 · Student Interaction</b> ${isMgmt ? roundPts(s, 'inter') : ''} <span class="small muted">${rWho(I)}</span></summary>
-      <div class="grid2"><div><label for="ri_by">Conducted by</label><input id="ri_by" value="${esc(I.conductedBy || '')}" placeholder="Teacher / coordinator name" ${canI ? '' : 'disabled'}></div>
+      <div class="grid2"><div><label for="ri_by">Conducted by</label><input id="ri_by" list="ri_staff" autocomplete="off" value="${esc(I.conductedBy || '')}" placeholder="Start typing – from the Employee Master" ${canI ? '' : 'disabled'}><datalist id="ri_staff"></datalist></div>
       <div><label for="ri_place">Class placement suggestion</label><select id="ri_place" ${canI ? '' : 'disabled'}>${gradeOpts(I.place)}</select></div></div>
       ${INT_TAGS.map(([l, o]) => tagRow('data-itg', l, o, I.tags || [], !canI)).join('')}
       ${isMgmt ? `<div class="vpts" style="grid-template-columns:repeat(2,1fr)">${scSel(s, 'written')}</div>` : ''}
@@ -1513,6 +1513,15 @@ function roundsCard(s, R) {
 }
 function bindRounds(s, R, reload) {
   if (!$('#rcard')) return;
+  // "Conducted by": staff of this campus from the Employee Master (teachers and coordinators first)
+  if ($('#ri_staff')) (async () => {
+    try {
+      const st = (await getDocs(collection(db, 'staff'))).docs.map((d) => d.data()).filter((x) => x.name && x.active !== false && (!x.campus || x.campus === s.campus || x.campus === 'BOTH'));
+      const rank = (x) => (/teach|coordinat|hod|head|ustad|mentor|principal/i.test(x.designation || '') ? 0 : 1);
+      st.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+      $('#ri_staff').innerHTML = st.map((x) => `<option value="${esc(x.name)}">${esc(x.designation || '')}</option>`).join('');
+    } catch (e) { /* staff list not visible to this login */ }
+  })();
   $$('#rcard [data-ph]').forEach((b) => (b.onclick = () => { const t = $('#' + b.dataset.ph); if (!t) return; const v = t.value.trim(); if (v.includes(b.textContent)) return; t.value = (v ? v + '\n' : '') + '• ' + b.textContent; b.classList.add('on'); }));
   const me = S.profile.name || S.profile.mobile, now = () => new Date().toISOString();
   const save = (btn, key, val, extra) => busy(btn, async () => {
