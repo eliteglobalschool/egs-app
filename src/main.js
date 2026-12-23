@@ -1406,7 +1406,13 @@ const VP_KID_TAGS = [
   ['Well-being', ['Healthy', 'Allergy / health need', 'Sleeps on time', 'Sleeps late', 'Fussy eater', 'Settled after changes', 'Needs comfort / anxious']],
   ['Behaviour at home', ['Calm', 'Very active', 'Shy at first', 'Plays and shares well', 'Upset when told "no"', 'Helps at home']],
 ];
-const tagRow = (attr, label, opts, sel, dis) => `<div class="vtr"><div class="vtl">${esc(label)}</div><div class="rchips">${opts.map((x) => `<label class="rchip ${sel.includes(x) ? 'on' : ''}"><input type="checkbox" ${attr} value="${esc(x)}" ${sel.includes(x) ? 'checked' : ''} ${dis ? 'disabled' : ''}> ${esc(x)}</label>`).join('')}</div></div>`;
+const tagRow = (attr, label, opts, sel, dis) => {
+  const pre = label + ': ', oth = (sel.find((x) => x.startsWith(pre)) || '').slice(pre.length);
+  return `<div class="vtr"><div class="vtl">${esc(label)}</div><div><div class="rchips">${opts.map((x) => `<label class="rchip ${sel.includes(x) ? 'on' : ''}"><input type="checkbox" ${attr} value="${esc(x)}" ${sel.includes(x) ? 'checked' : ''} ${dis ? 'disabled' : ''}> ${esc(x)}</label>`).join('')}
+    <label class="rchip ${oth ? 'on' : ''}"><input type="checkbox" data-othk ${oth ? 'checked' : ''} ${dis ? 'disabled' : ''}> Other</label></div>
+    <input class="othin" ${attr}-other data-pre="${esc(pre)}" value="${esc(oth)}" placeholder="Type a few words" style="${oth ? '' : 'display:none'}" ${dis ? 'disabled' : ''}></div></div>`;
+};
+const tagPick = (attr) => [...$$('#rcard [' + attr + ']').filter((x) => x.checked).map((x) => x.value), ...$$('#rcard [' + attr + '-other]').filter((x) => x.style.display !== 'none' && x.value.trim()).map((x) => x.dataset.pre + x.value.trim())];
 const VP_CHECK = ['Welcomed the parents and the child', 'Read the application details above', 'Read the Student Interaction notes', 'Explained that fees are with the Admin Manager'];
 const SCR_HRS = ['Less than 1 hour a day', '1–2 hours a day', '2–3 hours a day', 'More than 3 hours a day'], SCR_DEV = ['TV', 'Mobile phone', 'Tablet', 'Laptop / computer'], SCR_WHAT = ['Cartoons', 'YouTube videos', 'Games', 'Learning apps', 'Video calls with family'];
 const askList = (ask) => `<ul class="vpask">${ask.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
@@ -1503,9 +1509,10 @@ function bindRounds(s, R, reload) {
   });
   if ($('#ri_save')) $('#ri_save').onclick = () => save($('#ri_save'), 'inter', { conductedBy: $('#ri_by').value.trim(), ready: $('#ri_ready').value, lang: $('#ri_lang').value.trim(), place: $('#ri_place').value, notes: $('#ri_notes').value.trim() },
     { history: arrayUnion(historyEntry('Admission rounds: Student Interaction notes saved')) });
+  $$('#rcard [data-othk]').forEach((x) => x.addEventListener('change', () => { const inp = x.closest('.vtr').querySelector('.othin'); inp.style.display = x.checked ? '' : 'none'; if (x.checked) inp.focus(); }));
   $$('#rcard .rchip input').forEach((x) => (x.onchange = () => { if (x.type === 'radio') $$(`#rcard input[name="${x.name}"]`).forEach((y) => y.parentElement.classList.toggle('on', y.checked)); else x.parentElement.classList.toggle('on', x.checked); }));
   if ($('#rv_save')) $('#rv_save').onclick = () => busy($('#rv_save'), async () => {
-    const pick = (a) => $$('#rcard [' + a + ']').filter((x) => x.checked).map((x) => x.value);
+    const pick = tagPick;
     try {
       await saveScores(s);
       if (s.familyId) await setDoc(doc(db, 'famRounds', s.familyId), { tags: pick('data-vft'), by: me, at: now(), updated: serverTimestamp() }, { merge: true });
