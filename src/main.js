@@ -3872,7 +3872,7 @@ document.addEventListener('click', async (e) => {
     <div class="sig"><div><div class="l">Signature</div>${line(par)}<br>${rel} of ${esc(a.childName || st.name)}<br>Date: ${esc(today)}</div><div></div></div>
     <div class="off"><b>For office use</b> &nbsp; Received by: <span class="blank" style="min-width:150px"></span> &nbsp; Date: <span class="blank" style="min-width:90px"></span> &nbsp; Principal: <span class="blank" style="min-width:120px"></span></div>
     <div class="stamp">Printed from the Elite Global School app on ${esc(today)}</div>
-    <script>window.onload=()=>setTimeout(()=>window.print(),400)<\/script></body></html>`);
+    </body></html>`);
   w.document.close();
 });
 
@@ -6186,7 +6186,7 @@ function rptPrint(title, range, R) {
     <div class="k">${R.kpis.map((k) => `<div>${esc(k[0])}<b>${esc(String(k[1]))}</b><span class="m">${esc(String(k[2] || ''))}</span></div>`).join('')}</div>
     <div class="c">${R.charts.map((c) => `<div class="${c.wide ? 'w' : ''}"><h2>${esc(c.title)}</h2>${c.html}</div>`).join('')}</div>
     ${R.table ? tb(R.table) : ''}${R.extraTable ? tb(R.extraTable) : ''}</body></html>`);
-  w.document.close(); setTimeout(() => { try { w.print(); } catch (e) { /* user prints */ } }, 600);
+  w.document.close();
 }
 
 // ---------- VP family profile (scorecard): 8 items, each 1–5. A planning aid only – never an admission test (RTE). ----------
