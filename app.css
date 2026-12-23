@@ -638,3 +638,7 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .askbg{position:fixed;inset:0;background:rgba(20,28,60,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px}
 .askbox{background:#fff;border-radius:16px;max-width:460px;width:100%;padding:20px 20px 16px;box-shadow:0 18px 50px rgba(0,0,0,.25)}
 .askmsg{font-size:15px;line-height:1.5;color:#1d2340}.askin{width:100%;margin-top:12px;min-height:64px}
+.stg .card{box-shadow:none;border:0;border-top:1px solid #E3E7F2;border-radius:0;padding:12px 0 0;margin:10px 0 0;background:none}
+.stg .card h2{font-size:15px}
+.stn{display:inline-flex;align-items:center;justify-content:center;min-width:26px;padding:0 6px;box-sizing:border-box;height:26px;border-radius:50%;background:#EEF1F8;color:#24305E;font-size:13px;font-weight:700;margin-right:8px;vertical-align:2px}
+.stn.ok{background:#E3F5EA;color:#1f7a4d}

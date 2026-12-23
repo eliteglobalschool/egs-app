@@ -1507,7 +1507,7 @@ function roundsCard(s, R) {
   const gradeOpts = (v) => `<option value="">Same as applied (${esc((s.application || {}).grade || s.grade)})</option>` + GRADES.filter((g) => gradesFor(s.campus).includes(g)).map((g) => `<option ${v === g ? 'selected' : ''}>${esc(g)}</option>`).join('');
   const tick = (x) => (x && x.at ? '✓' : '–');
   const ta = (id, v, ph, dis) => `<textarea id="${id}" rows="3" placeholder="${esc(ph)}" ${dis ? 'disabled' : ''}>${esc(v || '')}</textarea>`;
-  return `<div class="card" id="rcard" data-fold="open"><h2 style="margin:0 0 2px">4–8 · Admission rounds</h2>
+  return `<div class="card" id="rcard" data-fold="open"><h2 style="margin:0 0 2px"><span class="stn">4–8</span>Admission rounds</h2>
     <p class="small muted" style="margin:0 0 10px">For placement and support only – the Interaction and the Parents Meeting do not decide admission. Visible only to Management and the admin office, never to parents.</p>
     ${isMgmt ? `<p class="small" style="margin:0 0 8px">${scLine(s)}</p>` : ''}
     
@@ -1671,9 +1671,17 @@ async function studentDetail(s) {
   `}</div>
   ${s.existing ? curFeeCard(s) : (() => {
     const app = adminAppCard(s), k = app.indexOf('<div class="card" data-fold><h2>Documents'), appA = k >= 0 ? app.slice(0, k) : app, appD = k >= 0 ? app.slice(k) : '';
-    const early = ['Enquiry', 'Application submitted', 'Slot booked'].includes(st), os = officeSteps(s, R.__strip);
-    const osT = early ? os.replace('<h2>Next step</h2>', `<h2>${st === 'Slot booked' ? '3 · Documents – check the originals' : '2 · Interaction Slot'}</h2>`) : os.replace('<h2>Next step</h2>', '<h2>9–10 · Fees paid and enrolment confirmed</h2>');
-    return appA.replace(/<h2>/g, '<h2>1 · ') + (early ? osT : '') + appD.replace('<h2>', '<h2>3 · ') + roundsCard(s, R) + (early ? '' : osT);
+    const P = officeSteps(s, R.__strip), i = STATUS.indexOf(st);
+    const stage = (no, title, sum, inner, done) => `<div class="card stg" data-fold="${!done && /<button|data-pay/.test(inner) ? 'open' : ''}"><h2><span class="stn ${done ? 'ok' : ''}">${done ? '✓' : no}</span>${esc(title)} <span class="fsum">${sum}</span></h2>${inner || '<p class="small muted" style="margin:0">Nothing here yet.</p>'}</div>`;
+    const slotSum = s.slot ? `${esc(niceDay(s.slot.date))}, ${esc(s.slot.time || '')}` : 'Not booked yet';
+    const nd = DOC_LIST.filter((x) => ((s.application || {}).docs || {})[x.k]).length;
+    const f = (() => { try { return feeInfo(s); } catch (e) { return {}; } })();
+    return stage(1, 'Application', `${s.appFee ? '₹' + esc(s.appFee.amount) + ' paid' : 'Fee not paid'} · ${s.appSubmitted ? 'form submitted' : s.application ? 'form started' : 'form not filled'}`, P.app + appA, !!(s.appFee && s.appSubmitted))
+      + stage(2, 'Interaction Slot', slotSum, P.slot || (s.slot ? `<p style="margin:0">${esc(N('slot'))}: <b>${slotSum}</b></p>` : ''), !!s.slot)
+      + stage(3, 'Documents', i >= 3 ? 'verified' : `${nd} of ${DOC_LIST.length} uploaded`, P.docs + appD, i >= 3)
+      + roundsCard(s, R) + (P.other ? `<div class="card" data-fold="open"><h2>Next step</h2>${P.other}</div>` : '')
+      + stage(9, 'Fees paid', s.advanceFee ? '₹10,000 advance paid' + (i >= 6 && !f.balance ? ' · fully paid' : '') : 'Advance not paid yet', P.fees, i >= 6 && !f.balance && !!s.advanceFee)
+      + stage(10, 'Enrolment confirmed', st === 'Enrolment Confirmed' ? 'Confirmed' : 'Not yet', P.confirm, st === 'Enrolment Confirmed');
   })()}
   ${!s.existing && ROUND_STAGES.includes(s.status || 'Enquiry') && ['admin', 'office'].includes(S.profile.role) ? '' : scorecardCard(s)}
   <div class="card" data-fold><h2>Family <span class="fsum">${esc(fam.parentName || s.parentName || '')} · ${esc(fam.parentMobile || s.parentMobile || '')}${sibs.length ? ` · ${sibs.length} sibling${sibs.length > 1 ? 's' : ''}` : ''}</span></h2><p style="margin:0"><b>${esc(fam.parentName || s.parentName || '')}</b> · ${esc(fam.parentMobile || s.parentMobile || '')}${fam.area ? ` · ${esc(fam.area)}` : ''}</p>
@@ -5026,38 +5034,38 @@ function officeSteps(s, inRounds) {
     <div class="grid2"><div><label>Paid by</label><select id="m_${key}">${['UPI', 'Cash', 'Cheque', 'Card', 'Bank transfer'].map((m) => `<option ${claim && m === 'UPI' ? 'selected' : ''}>${m}</option>`).join('')}</select></div>${fld(`r_${key}`, 'Receipt / UTR / cheque no.', claim?.utr || '')}
     ${key === 'bal' ? fld('a_bal', 'Amount (₹)', String(f.balance), 'inputmode="numeric"') : ''}</div>
     <button class="btn small" data-pay="${key}" style="margin-top:8px">Record ₹${amt.toLocaleString('en-IN')} received</button></div>`;
-  let h = '';
+  const P = { app: '', slot: '', docs: '', fees: '', confirm: '', other: '' };
   if (s.appFee && !s.advanceFee && !f.waiver && st !== 'Admission could not be offered') {
-    h += `<p class="small" style="margin:0 0 6px">${esc(N('reservation'))}: Day 0 = ${esc(niceDay(f.day0))} · ends <b>${esc(niceDay(f.resEnd))}</b>${f.inReservation ? ' (running)' : ' (over – no concession now; a ₹10,000 paid now still counts towards the Enrolment Fee)'}${f.canConcession ? '' : ' · no concession for this date'}</p>`;
-    if (f.canConcession && S.profile.role === 'admin') h += `<div class="row small" style="gap:6px;align-items:center;margin:0 0 8px"><span>Give this family more time:</span><input type="date" id="resu" value="${esc(s.resUntil || '')}" min="${esc(f.today)}" style="width:auto;padding:4px 8px"><button class="btn ghost small" data-resx="${esc(s.id)}">Extend</button>${s.resUntil ? `<span class="muted">extended till ${esc(niceDay(s.resUntil))}</span>` : ''}</div>`;
-    h += rec('adv', N('advanceFee'), FEE.advance, pp.advance);
+    P.fees += `<p class="small" style="margin:0 0 6px">${esc(N('reservation'))}: Day 0 = ${esc(niceDay(f.day0))} · ends <b>${esc(niceDay(f.resEnd))}</b>${f.inReservation ? ' (running)' : ' (over – no concession now; a ₹10,000 paid now still counts towards the Enrolment Fee)'}${f.canConcession ? '' : ' · no concession for this date'}</p>`;
+    if (f.canConcession && S.profile.role === 'admin') P.fees += `<div class="row small" style="gap:6px;align-items:center;margin:0 0 8px"><span>Give this family more time:</span><input type="date" id="resu" value="${esc(s.resUntil || '')}" min="${esc(f.today)}" style="width:auto;padding:4px 8px"><button class="btn ghost small" data-resx="${esc(s.id)}">Extend</button>${s.resUntil ? `<span class="muted">extended till ${esc(niceDay(s.resUntil))}</span>` : ''}</div>`;
+    P.fees += rec('adv', N('advanceFee'), FEE.advance, pp.advance);
   }
-  if (f.waiver && s.appFee) h += `<p class="small" style="margin:0 0 6px"><b>${esc(N('waiver'))}</b>: ${esc(N('enrolFee'))} ₹0 (₹500 paid ${esc(niceDay(f.day0))}).</p>`;
-  if (st === 'Enquiry') h += `<p style="margin:0">${s.application ? 'The parent has <b>started</b> the application form but not submitted it yet.' : 'The parent has <b>not started</b> the application form yet.'} Call them if it takes long (see <b>Enquiries &amp; follow-up</b>).${s.appFee ? '' : ` If they pay the ${esc(N('appFee'))} at the office, record it in the ${esc(N('appFee'))} box.`}</p>`;
-  if (st === 'Application submitted') h += `<p class="small muted" style="margin:0 0 6px">Waiting for the parent to choose an ${esc(N('slot'))}.</p>${canAdm(s.campus) ? '<button class="btn ghost small" data-a="walkin">Seen today without a slot (on request) – go to the document check</button>' : ''}`;
+  if (f.waiver && s.appFee) P.fees += `<p class="small" style="margin:0 0 6px"><b>${esc(N('waiver'))}</b>: ${esc(N('enrolFee'))} ₹0 (₹500 paid ${esc(niceDay(f.day0))}).</p>`;
+  if (st === 'Enquiry') P.app += `<p style="margin:0">${s.application ? 'The parent has <b>started</b> the application form but not submitted it yet.' : 'The parent has <b>not started</b> the application form yet.'} Call them if it takes long (see <b>Enquiries &amp; follow-up</b>).${s.appFee ? '' : ` If they pay the ${esc(N('appFee'))} at the office, record it in the ${esc(N('appFee'))} box.`}</p>`;
+  if (st === 'Application submitted') P.slot += `<p class="small muted" style="margin:0 0 6px">Waiting for the parent to choose an ${esc(N('slot'))}.</p>${canAdm(s.campus) ? '<button class="btn ghost small" data-a="walkin">Seen today without a slot (on request) – go to the document check</button>' : ''}`;
   if (['Admission could not be offered', 'Withdrawn'].includes(st) && s.advanceFee) {
-    h += s.refund ? `<p style="margin:0">✓ Refund of <b>${rupees(s.refund.amount)}</b> made on ${esc(niceDay(isoDay(s.refund.at)))} (${esc(s.refund.mode)}${s.refund.ref ? ', ' + esc(s.refund.ref) : ''}) by ${esc(s.refund.by || '')}.</p>`
+    P.fees += s.refund ? `<p style="margin:0">✓ Refund of <b>${rupees(s.refund.amount)}</b> made on ${esc(niceDay(isoDay(s.refund.at)))} (${esc(s.refund.mode)}${s.refund.ref ? ', ' + esc(s.refund.ref) : ''}) by ${esc(s.refund.by || '')}.</p>`
       : `<div class="kid"><b class="kidh">Refund the ${esc(N('advanceFee'))} – ${rupees(s.advanceFee.amount)}</b><div class="small muted">${st === 'Withdrawn' ? 'Refunded in full on written withdrawal.' : 'Refund in full within 7 working days.'}${s.advanceFee.mode === 'Cashfree' ? ' Paid online: refund it from the Cashfree dashboard (Transactions → the payment → Refund), then record it here.' : ''}</div>
         <div class="grid2"><div><label>Refunded by</label><select id="m_ref">${['Bank transfer', 'UPI', 'Cashfree refund', 'Cheque', 'Cash'].map((m) => `<option ${s.advanceFee.mode === 'Cashfree' && m === 'Cashfree refund' ? 'selected' : ''}>${m}</option>`).join('')}</select></div>${fld('r_ref', 'Reference / UTR / cheque no.')}</div>
         <button class="btn small" data-a="refund" style="margin-top:8px">Record refund of ${rupees(s.advanceFee.amount)}</button></div>`;
   }
   if (st === 'Slot booked') {
-    h += `<p style="margin:0 0 8px">${esc(N('slot'))}: <b>${esc(niceDay(s.slot?.date))}, ${esc(s.slot?.time || '')}</b>. On that day, check the originals against the uploads.</p>`;
+    P.slot += `<p style="margin:0 0 8px">${esc(N('slot'))}: <b>${esc(niceDay(s.slot?.date))}, ${esc(s.slot?.time || '')}</b>. On that day, check the originals against the uploads.</p>`;
     const d = (s.application || {}).docs || {};
-    h += `<div class="kid"><b class="kidh">Document verification</b><div class="small muted">Compare each original the parent brought with the uploaded copy and the form, then tick.</div>${DOC_LIST.filter((x) => d[x.k]).map((x) => `<label class="chk"><input type="checkbox" data-dv="${x.k}" ${(s.docCheck || {})[x.k] ? 'checked' : ''}> ${esc(x.l)} <a href="${esc(d[x.k].url)}" target="_blank" rel="noopener">View</a></label>`).join('') || '<div class="small">No documents uploaded.</div>'}
+    P.docs += `<div class="kid"><b class="kidh">Document verification</b><div class="small muted">Compare each original the parent brought with the uploaded copy and the form, then tick.</div>${DOC_LIST.filter((x) => d[x.k]).map((x) => `<label class="chk"><input type="checkbox" data-dv="${x.k}" ${(s.docCheck || {})[x.k] ? 'checked' : ''}> ${esc(x.l)} <a href="${esc(d[x.k].url)}" target="_blank" rel="noopener">View</a></label>`).join('') || '<div class="small">No documents uploaded.</div>'}
       <div class="row" style="margin-top:8px"><button class="btn small" data-a="docsok">Documents verified</button><button class="btn ghost small" data-a="docsredo">Ask parent to re-upload</button></div></div>`;
   }
   if (inRounds && ['Documents verified', 'Interaction done', 'Parents Meeting done'].includes(st)) { /* done in the rounds card: saving each round moves the status */ }
-  else if (st === 'Documents verified') h += `<p style="margin:0 0 8px">${esc(N('slot'))}: <b>${esc(niceDay(s.slot?.date))}, ${esc(s.slot?.time || '')}</b></p><button class="btn small" data-a="interdone">${esc(N('assessment'))} done</button>`;
-  else if (st === 'Interaction done') h += `<button class="btn small" data-a="meetdone">${esc(N('parentsMeeting'))} done</button>`;
-  if (!inRounds && st === 'Parents Meeting done' && !s.prinSigned) h += `<div class="note" style="margin:0 0 8px">Waiting for the Principal to sign off the Parents Meeting (Admission rounds card above).</div>`;
-  if (!inRounds && st === 'Parents Meeting done') h += `<div class="row"><button class="btn small" data-a="offer" ${s.prinSigned ? '' : 'disabled title="Waiting for the Principal\'s sign-off"'}>${esc(N('offered'))} + give number</button><button class="btn ghost small" data-a="notoffered">${esc(N('notOffered'))}</button></div><p class="small muted">Admission is decided only on age, documents and seat availability.</p>`;
+  else if (st === 'Documents verified') P.other += `<p style="margin:0 0 8px">${esc(N('slot'))}: <b>${esc(niceDay(s.slot?.date))}, ${esc(s.slot?.time || '')}</b></p><button class="btn small" data-a="interdone">${esc(N('assessment'))} done</button>`;
+  else if (st === 'Interaction done') P.other += `<button class="btn small" data-a="meetdone">${esc(N('parentsMeeting'))} done</button>`;
+  if (!inRounds && st === 'Parents Meeting done' && !s.prinSigned) P.other += `<div class="note" style="margin:0 0 8px">Waiting for the Principal to sign off the Parents Meeting (Admission rounds card above).</div>`;
+  if (!inRounds && st === 'Parents Meeting done') P.other += `<div class="row"><button class="btn small" data-a="offer" ${s.prinSigned ? '' : 'disabled title="Waiting for the Principal\'s sign-off"'}>${esc(N('offered'))} + give number</button><button class="btn ghost small" data-a="notoffered">${esc(N('notOffered'))}</button></div><p class="small muted">Admission is decided only on age, documents and seat availability.</p>`;
   if (st === 'Admission Offered') {
-    h += `<p style="margin:0 0 6px">${esc(N('enrolFee'))} ₹${f.enrol.toLocaleString('en-IN')} · paid ₹${(f.enrol - f.balance).toLocaleString('en-IN')} · <b>balance ₹${f.balance.toLocaleString('en-IN')}</b> due ${esc(niceDay(f.due))}</p>`;
-    if (f.balance) h += rec('bal', 'Balance', f.balance, pp.balance);
-    h += `<button class="btn small" data-a="confirm" ${f.balance ? 'disabled title="Balance not paid yet"' : ''}>${esc(N('confirmed'))}</button>`;
+    P.fees += `<p style="margin:0 0 6px">${esc(N('enrolFee'))} ₹${f.enrol.toLocaleString('en-IN')} · paid ₹${(f.enrol - f.balance).toLocaleString('en-IN')} · <b>balance ₹${f.balance.toLocaleString('en-IN')}</b> due ${esc(niceDay(f.due))}</p>`;
+    if (f.balance) P.fees += rec('bal', 'Balance', f.balance, pp.balance);
+    P.confirm += `<button class="btn small" data-a="confirm" ${f.balance ? 'disabled title="Balance not paid yet"' : ''}>${esc(N('confirmed'))}</button>`;
   }
-  return h ? `<div class="card" data-fold="open"><h2>Next step</h2>${h}</div>` : '';
+  return P;
 }
 async function bindOfficeSteps(s, reload) {
   const go = (b, fn) => (b.onclick = () => busy(b, async () => { try { await fn(); await reload(); } catch (e) { toast(e.message || niceError(e)); } }));
