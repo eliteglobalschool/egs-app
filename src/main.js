@@ -1252,7 +1252,7 @@ function viewTeacher() {
 
 // ---------- admin ----------
 const ALL_TABS = [['home', 'Overview'], ['tickets', 'Help tickets'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['help', 'Help & FAQs']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['home', 'tickets', 'viewas', 'dash', 'leads', 'enq', 'slots', 'rounds', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'help'], accounts: ['home', 'tickets', 'fees', 'pay', 'conc', 'reports', 'students', 'classes', 'help'], calldesk: ['home', 'tickets', 'viewas', 'dash', 'leads', 'enq', 'help'], hr: ['rec', 'qp', 'staff', 'help'] };
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['home', 'tickets', 'dash', 'leads', 'enq', 'slots', 'rounds', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'help'], accounts: ['home', 'tickets', 'fees', 'pay', 'conc', 'reports', 'students', 'classes', 'help'], calldesk: ['home', 'tickets', 'dash', 'leads', 'enq', 'students', 'help'], hr: ['rec', 'qp', 'staff', 'help'] };
 // Side menu (computers) / scrolling bar (phones), grouped
 const NAV_GROUPS = [['Overview', ['home', 'tickets']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['rec', 'staff']], ['More', ['reports', 'settings', 'viewas']]];
 // View as sits inside Settings for Management; the office and call desk see it in the menu
@@ -1720,6 +1720,10 @@ async function studentDetail(s) {
   </div></div>` : ''}
   <div class="card" data-fold><h2>History <span class="fsum">${(s.history || []).length} entries</span></h2><div class="scroll"><table><tr><th>Date</th><th>What happened</th><th>By</th></tr>${hist || '<tr><td colspan="3" class="muted">No history yet.</td></tr>'}</table></div></div>`;
   $('#back').onclick = () => (S.tab === 'students' ? paneStudents() : viewAdmin());
+  if (myRole() === 'calldesk') {
+    $('#pane').insertAdjacentHTML('afterbegin', '<div class="note" style="margin:0 0 10px"><b>View only.</b> You can see the status, fees and history to answer the parent. To get something fixed, press <b>Raise a help ticket</b>.</div>');
+    $$('#pane input, #pane select, #pane textarea, #pane button').forEach((x) => { if (['back', 'rtk', 'inv'].includes(x.id) || x.closest('.hsteps') || x.matches('[data-undert]')) return; if (x.tagName === 'BUTTON' && x.closest('h2, summary')) return; x.disabled = true; });
+  }
   if ($('#rtk')) $('#rtk').onclick = () => { S.tkFor = s.parentMobile || s.familyId; S.tab = 'tickets'; viewAdmin(); window.scrollTo({ top: 0 }); };
   foldCards(pane);
   if ($('#savesec')) {
@@ -2884,7 +2888,7 @@ async function paneTickets() {
       return `<details class="tk"><summary><span class="pill ${stc}">${stl}</span> <b>${esc(t.no || '')}</b> · ${esc(cat)} · ${esc(t.parentName || '')}${t.studentName ? ' (' + esc(t.studentName) + ')' : ''} <span class="small muted">· ${esc(fmtDate(t.at))} · for ${esc(TK_TEAM[t.team] || t.team)}</span></summary>
         <div class="tkb"><p style="margin:0 0 6px">${esc(t.text || '')}</p><p class="small muted" style="margin:0 0 8px">Mobile ${esc(t.mobile || '')}${t.campus ? ' · ' + esc(campShort(t.campus)) : ''} · raised by ${esc(t.by || '')}</p>
         ${(t.notes || []).map((x) => `<div class="small" style="border-left:3px solid #E3E7F2;padding-left:8px;margin:4px 0">${esc(x.text)} <span class="muted">– ${esc(x.by)}, ${esc(fmtDate(x.at))}</span></div>`).join('')}
-        <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">${t.familyId ? `<button class="btn ghost small" data-tkva="${esc(t.id)}">See what the parent sees</button>` : ''}${t.studentId && ['admin', 'office', 'accounts'].includes(myRole()) ? `<button class="btn ghost small" data-tkstu="${esc(t.id)}">Open the child</button>` : ''}</div>
+        <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">${t.familyId && myRole() === 'admin' ? `<button class="btn ghost small" data-tkva="${esc(t.id)}">See what the parent sees</button>` : ''}${t.studentId ? `<button class="btn ghost small" data-tkstu="${esc(t.id)}">Open the child</button>` : ''}</div>
         <div class="row" style="gap:8px;margin-top:8px"><input class="grow" data-tknote="${esc(t.id)}" placeholder="Add a note (what was done, what the parent was told)"><button class="btn ghost small" data-tkadd="${esc(t.id)}">Add note</button></div>
         <div class="row" style="gap:8px;margin-top:8px">${t.status !== 'doing' && t.status !== 'done' ? `<button class="btn ghost small" data-tkst="${esc(t.id)}|doing">I'm working on it</button>` : ''}${t.status !== 'done' ? `<button class="btn small" data-tkst="${esc(t.id)}|done">Mark resolved</button>` : `<button class="btn ghost small" data-tkst="${esc(t.id)}|open">Open again</button>`}
         <select data-tkteam="${esc(t.id)}" style="width:auto">${Object.entries(TK_TEAM).map(([k, v]) => `<option value="${k}" ${t.team === k ? 'selected' : ''}>For ${v}</option>`).join('')}</select></div></div></details>`; }).join('') : '<p class="muted">No tickets here.</p>';
