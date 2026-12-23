@@ -4062,10 +4062,14 @@ const TERM1_DUE = () => (S.app && S.app.term1Due) || '2027-02-05';
 // School transport 2027–28 (school's fee sheet): per month; 11 months in two parts – 6 months with Term 1, 5 months with Term 2
 const BUS_FEES = [['Shuttle service', 2000], ['Up to 5 km', 2750], ['5 – 10 km', 3250], ['Above 10 km', 3750]];
 const GOOD_TO_KNOW = () => [
-  `<b>Your child's seat:</b> confirming by <b>${esc(ordDate(CONT_DEADLINE()))}</b> blocks your child's seat for 2027–28. If we do not hear from you by then, the seat will be treated as unconfirmed and may be offered to a new family.`,
-  '<b>Start of the year:</b> the 2027–28 academic year begins on <b>7th April 2027</b>, as per CBSE norms. Books and learning kits will be handed out on <b>5th and 6th April 2027</b>.',
-  `<b>Payments:</b><ul><li>The <b>Term 1 fee</b> should be paid on or before <b>${esc(ordDate(TERM1_DUE()))}</b>.</li><li>The <b>Term 2 fee</b> should be paid on or before <b>${esc(ordDate(TERM2_DUE()))}</b>.</li></ul>`,
-  '<b>Contact details:</b> if your mobile number, email or address has changed, please update it in the app.'];
+  { ic: '🎟️', c: 'gold', t: "Your child's seat", tag: 'Confirm by ' + ordDate(CONT_DEADLINE()),
+    d: `Confirming by <b>${esc(ordDate(CONT_DEADLINE()))}</b> blocks your child's seat for 2027–28. If we do not hear from you by then, the seat will be treated as unconfirmed and may be offered to a new family.` },
+  { ic: '🏫', c: 'blue', t: 'Start of the year', tag: 'School begins 7th April 2027',
+    d: 'The 2027–28 academic year begins on <b>7th April 2027</b>, as per CBSE norms. Books and learning kits will be handed out on <b>5th and 6th April 2027</b>.' },
+  { ic: '💳', c: 'green', t: 'Payments', tag: 'Two terms',
+    d: `<div class="gk-pay"><span><small>Term 1 fee</small><b>on or before ${esc(ordDate(TERM1_DUE()))}</b></span><span><small>Term 2 fee</small><b>on or before ${esc(ordDate(TERM2_DUE()))}</b></span></div>` },
+  { ic: '📱', c: 'plum', t: 'Contact details', tag: 'Keep them up to date',
+    d: 'If your mobile number, email or address has changed, please update it in the app.' }];
 const CONT_DEADLINE = () => (S.app && S.app.contDeadline) || '2027-01-06';
 const contOpen = () => !(S.app && S.app.contClosed) && todayIso() <= CONT_DEADLINE();
 const CONT_REASONS = ['Moving to another city / area', 'Fees', 'Transport / distance', 'Joining another school', "My child's needs", 'Other'];
@@ -4590,14 +4594,15 @@ function viewPlans(kids) {
     ${(() => { const mv = kids.filter((k) => k.existing && k.campus === 'STAR' && ['Grade 1', 'Grade 2', 'Grade 3', 'Grade 4'].includes(k.grade)); return mv.length ? `<div class="pl-visit">🏫 <span>Smart Campus, Madhavaram is built to deliver world-class education with excellent infrastructure. If you would like ${esc(mv.map((k) => k.name).join(' and '))} to move to Smart Campus in 2027–28, <b>please talk to us.</b></span></div>` : ''; })()}
 
     <div class="pl-h" id="pl-know"><span>02</span><div><h2>Good to know</h2><p>Before you confirm your plans for 2027–28.</p></div></div>
-    <section class="pl-know"><ol>${GOOD_TO_KNOW().map((x) => `<li>${x}</li>`).join('')}</ol></section>
+    <section class="gk-grid">${GOOD_TO_KNOW().map((x) => `<div class="gk gk-${x.c}"><div class="gk-top"><span class="gk-ic">${x.ic}</span><div><h3>${x.t}</h3><em>${esc(x.tag)}</em></div></div><div class="gk-d">${x.d}</div></div>`).join('')}</section>
 
     <div class="pl-h" id="pl-bus"><span>03</span><div><h2>School transport, 2027–28</h2><p>Paid together with the school fee, in the same two parts.</p></div></div>
-    <section class="pl-bus"><div class="scroll"><table class="bus-t"><tr><th>Option</th><th>Per month</th><th>Part 1 · 6 months<br><small>with Term 1</small></th><th>Part 2 · 5 months<br><small>with Term 2</small></th><th>Year</th></tr>
-      ${BUS_FEES.map(([n, m]) => `<tr><td><b>${n}</b></td><td>${rupees(m)}</td><td>${rupees(m * 6)}</td><td>${rupees(m * 5)}</td><td><b>${rupees(m * 11)}</b></td></tr>`).join('')}</table></div>
-      <ul class="bus-n"><li>The bus fee covers <b>11 months</b> and is paid in two parts, together with the school fee.</li>
-        <li>To stop using the bus, please tell the office <b>one month ahead</b>. It stops from the next part, and a part that has already begun is not refunded.</li>
-        <li>Pick-up and drop times depend on the route. Travel time is usually <b>45 minutes to 1 hour 30 minutes</b>, and may vary a little. Routes and timings may change, with notice.</li></ul></section>
+    <section class="pl-bus">
+      <div class="bus-hero"><span class="bus-big">🚌</span><div><b>Pay for 11 months, not 12</b><span>The bus fee is collected in two parts, together with the school fee – 6 months with Term 1 and 5 months with Term 2.</span></div></div>
+      <div class="bus-rows"><div class="bus-r bus-hd"><span>Option</span><span>Term 1</span><span>Term 2</span></div>
+      ${BUS_FEES.map(([n, m]) => `<div class="bus-r"><span><b>${n}</b></span><span>${rupees(m)} × 6</span><span>${rupees(m)} × 5</span></div>`).join('')}</div>
+      <div class="bus-n"><div><i>🔔</i><span>To stop using the bus, please tell the office <b>one month ahead</b>. It stops from the next part, and a part that has already begun is not refunded.</span></div>
+        <div><i>⏱️</i><span>Pick-up and drop times depend on the route. Travel time is usually <b>45 minutes to 1 hour 30 minutes</b>, and may vary a little. Routes and timings may change, with notice.</span></div></div></section>
 
     <div class="pl-h" id="pl-uni"><span>04</span><div><h2>School uniform from 2027–28</h2><p>The new uniform for all students from the 2027–28 academic year.</p></div></div>
     <section class="pl-uni"><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${imgUrl('uniform-boy.jpg')}')"></div><figcaption><b>Boys</b><span>Shirt + trouser + tie + waistcoat</span></figcaption></figure><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${imgUrl('uniform-girl.jpg')}')"></div><figcaption><b>Girls</b><span>Churidar + waistcoat</span></figcaption></figure><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${imgUrl('uniform-girl-hs.jpg')}')"></div><figcaption><b>Girls</b><span>Churidar + headscarf + waistcoat<br><em>Abaaya available on additional payment</em></span></figcaption></figure></section>
