@@ -5401,7 +5401,7 @@ function feeRow(s, y) {
     const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? 40000 : 0); if (!t) return null;
     total = t + KIT_FEE_2728; t1 = Math.round(t * 0.6) + KIT_FEE_2728;
   }
-  disc += Number((s.feeConc || {})[feeKey(y)] || 0) + Number(s._ref || 0);
+  disc += Number((s.feeConc || {})[feeKey(y)] || 0) + Number(s._ref || 0) + (y === '2027–28' ? concOff2728(s) : 0);
   return { total, disc, paid: inApp, pending: Math.max(0, total - disc - inApp), overdue: 0, t1 };
 }
 function feeDues(s, y = '2027–28') {
@@ -5410,7 +5410,7 @@ function feeDues(s, y = '2027–28') {
   let t1n, t2n, fulln;
   if (s.existing) { const p = contPlan(s); if (!p) return null; t1n = p.t1; t2n = p.t2; fulln = p.full; }
   else { const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? 40000 : 0); if (!t) return null; t1n = Math.round(t * 0.6) + KIT_FEE_2728; t2n = t - Math.round(t * 0.6); fulln = t + KIT_FEE_2728 - 2000; }
-  const extra = Number((s.feeConc || {})[feeKey(y)] || 0) + Number(s._ref || 0), paid = r.paid;
+  const extra = Number((s.feeConc || {})[feeKey(y)] || 0) + Number(s._ref || 0) + concOff2728(s), paid = r.paid;
   const fullChosen = ((s.cont2728 || {}).plan || '').startsWith('Full year');
   if (fullChosen) { const d = Math.max(0, fulln - extra - paid); return { r, t1: d, t2: 0, full: d, bal: d, fullChosen }; }
   const t1 = Math.max(0, t1n - extra - paid), t2 = Math.max(0, t2n - Math.max(0, paid + extra - t1n));
@@ -5950,9 +5950,11 @@ const CONC_TYPES = [
 const CONC_HEADS = [['term', 'Term (tuition) fee'], ['enrol', 'Enrolment Fee'], ['kit', 'Kit fee'], ['all', 'Term fee + kit']];
 const concHeadName = (h) => (CONC_HEADS.find((x) => x[0] === h) || [h, h])[1];
 function concBase(s, head) {
-  const g = s.grade || s.application?.grade, t = TERM_FEE_2728[g] || 0;
+  const g = s.existing ? ((contPlan(s) || {}).next || s.grade) : (s.application?.grade || s.grade), t = TERM_FEE_2728[g] || 0; // 2027–28 class
   return head === 'term' ? t : head === 'enrol' ? FEE.enrol : head === 'kit' ? KIT_FEE_2728 : head === 'all' ? (t ? t + KIT_FEE_2728 : 0) : 0;
 }
+// Approved concessions for 2027–28 fees (term / kit; the Enrolment Fee is handled in the admission steps)
+const concOff2728 = (s) => (s.concessions || []).filter((c) => ['term', 'kit', 'all'].includes(c.appliesTo)).reduce((a, c) => a + concEstimate(s, c), 0);
 function concEstimate(s, c) { if (c.mode === 'amt') return Number(c.value) || 0; const b = concBase(s, c.appliesTo); return b ? Math.round((b * (Number(c.value) || 0)) / 100) : 0; }
 const concText = (c) => `${esc(c.label)} – ${c.mode === 'pct' ? `${esc(String(c.value))}%` : rupees(c.value)} on the ${esc(concHeadName(c.appliesTo).toLowerCase())}`;
 const canAskConc = () => ['admin', 'office', 'accounts'].includes(myRole());
