@@ -840,3 +840,4 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .bus-r:first-child{border-top:0}.bus-hd{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#7A839F}.bus-r b{color:#152048;font-weight:600}
 .pl-bus .bus-n{margin:0;padding:10px 18px 16px;display:flex;flex-direction:column;gap:8px;background:#F8F9FD;border-top:1px solid #EEF0F6}
 .pl-bus .bus-n div{display:flex;gap:10px;font-size:13.3px;line-height:1.5;color:#4a5272}.pl-bus .bus-n i{font-style:normal}
+.bus-hero .bus-big{font-size:30px;opacity:1;line-height:1}
