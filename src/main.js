@@ -317,6 +317,7 @@ onAuthStateChanged(auth, async (user) => {
   if (params.has('ve')) return viewEmailCheck();
   if (params.get('form') === 'enquiry') return viewEnquiryForm();
   if (params.get('invite')) return viewInvite(params.get('invite'));
+  if (params.get('pinreset')) return viewPinReset(params.get('pinreset'));
   if (params.has('join') && !user) return viewJoin();
   if (params.has('setup')) return viewSetup();
   if (!user) return viewLogin();
@@ -1110,7 +1111,7 @@ const STAFF_FAQ = () => [
     ['Is the data backed up?', 'Yes – every day to Google Drive, plus an emailed copy with Aadhaar masked (last 4 digits only).'],
     ['A parent says the app looks different for them.', 'Management can use <b>View as someone</b> to see exactly what that parent sees.'],
     ['Who can see what?', 'Management: everything. Admin office: admissions, students and payments of their own campus. Accounts: payments and receipts. Call desk: leads and calls. HR: staff. Teachers: class lists.'],
-    ['A parent forgot their PIN.', 'Student page → <b>Send parent login link</b> (or <b>Give app login</b> on the Follow-up page). Never ask for or share a PIN.'],
+    ['A parent forgot their PIN.', 'Student page → Family → <b>Reset parent\'s PIN</b>, then <b>Send on WhatsApp</b>. The parent sets a new PIN themselves (the link works once, for 24 hours). Never ask for or share a PIN.'],
     ['The bell shows a number.', 'Tap the bell for the notes; tapping a note opens the right page.'],
   ]],
 ];
@@ -1708,7 +1709,7 @@ async function studentDetail(s) {
   <div class="card" data-fold><h2>Family <span class="fsum">${esc(fam.parentName || s.parentName || '')} · ${esc(fam.parentMobile || s.parentMobile || '')}${sibs.length ? ` · ${sibs.length} sibling${sibs.length > 1 ? 's' : ''}` : ''}</span></h2><p style="margin:0"><b>${esc(fam.parentName || s.parentName || '')}</b> · ${esc(fam.parentMobile || s.parentMobile || '')}${fam.area ? ` · ${esc(fam.area)}` : ''}</p>
   ${fam.email || fam.address || fam.otherMobile ? `<p class="small" style="margin:6px 0 0">${fam.email ? `✉️ ${esc(fam.email)}${(await emailVerified(fam.email)) ? ' <span style="color:#1f7a4d">✓ verified</span>' : ' <span class="muted">(not verified)</span>'}` : ''}${fam.address ? `<br>🏠 ${esc(fam.address)}` : ''}${fam.otherMobile ? `<br>👤 ${esc(fam.otherRelation || 'Other parent')}: ${esc(fam.otherName || '')} · ${esc(fam.otherMobile)}` : ''}${fam.parentUpdated ? `<br><span class="muted">Updated by the parent on ${esc(fmtDate(fam.parentUpdated))}</span>` : ''}</p>` : ''}
   ${sibs.length ? `<p class="muted small">Brothers and sisters: ${sibs.map((x) => `${esc(x.name)} (${esc(x.grade)}, ${x.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')}</p>` : ''}
-  <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button> <button class="btn ghost small" id="rtk">Raise a help ticket</button>${S.profile.role === 'admin' ? ' <button class="btn ghost small" id="pvs">See what the parent sees</button>' : ''}</div><div id="invout"></div></div>
+  <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button> <button class="btn ghost small" id="rtk">Raise a help ticket</button>${['admin', 'office'].includes(myRole()) && s.familyId ? ` <button class="btn ghost small" data-rpinfam="${esc(s.familyId)}">Reset parent's PIN</button>` : ''}${S.profile.role === 'admin' ? ' <button class="btn ghost small" id="pvs">See what the parent sees</button>' : ''}</div><div id="invout"></div></div>
   ${concCardHtml(s)}
   ${R.__strip ? '' : refStaffCard(s)}
   ${R.__strip ? `<div class="card" data-fold><h2>More <span class="fsum">class &amp; section · withdraw · corrections</span></h2>${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}
@@ -2146,7 +2147,7 @@ async function paneStaff() {
       const u = users[x.mobile], acc = x.access || 'none', canSet = grant.includes(acc);
       return `<tr><td>${esc(x.empId || '')}</td><td><a href="#" data-ed="${esc(x.id)}"><b>${esc(x.name)}</b></a>${x.appMaster ? ' <span class="ref" title="Kept in the app – the Employee Master no longer changes this person">App</span>' : ''}</td><td class="small">${esc(x.designation || '')}</td><td>${campusName(x.campus)}</td><td>${x.mobile ? esc(x.mobile) : '<span class="err" style="margin:0">missing</span>'}</td>
         <td>${canSet ? `<select data-acc="${esc(x.id)}" style="width:auto;min-height:34px;padding:4px 8px">${grant.map((k) => `<option value="${k}" ${k === acc ? 'selected' : ''}>${ROLE_SHORT[k]}</option>`).join('')}</select>` : esc(ROLE_SHORT[acc])}</td>
-        <td>${u ? `<span class="pill g">Has login${u.role !== acc && acc !== 'none' ? ' · update' : ''}</span>` : ''}${!u && x.invitedAt ? `<span class="small muted">Link emailed ${esc(dmy(x.invitedAt))}</span>` : ''}${acc !== 'none' && x.mobile && (!u || u.role !== acc) ? ` <button class="btn ghost small" data-inv="${esc(x.id)}">${u ? 'Update access' : x.invitedAt ? 'Email again' : 'Email login link'}</button>` : ''}${!x.email && !u && acc !== 'none' ? '<div class="small err" style="margin:0">no email</div>' : ''}<div data-o="${esc(x.id)}"></div></td></tr>`;
+        <td>${u ? `<span class="pill g">Has login${u.role !== acc && acc !== 'none' ? ' · update' : ''}</span>${myRole() === 'admin' ? ` <button class="linkbtn small" data-rpin="${esc(u.id)}">Reset PIN</button>` : ''}` : ''}${!u && x.invitedAt ? `<span class="small muted">Link emailed ${esc(dmy(x.invitedAt))}</span>` : ''}${acc !== 'none' && x.mobile && (!u || u.role !== acc) ? ` <button class="btn ghost small" data-inv="${esc(x.id)}">${u ? 'Update access' : x.invitedAt ? 'Email again' : 'Email login link'}</button>` : ''}${!x.email && !u && acc !== 'none' ? '<div class="small err" style="margin:0">no email</div>' : ''}<div data-o="${esc(x.id)}"></div></td></tr>`;
     }).join('') : '<tr><td class="muted">No staff yet. Import the Employee Master above.</td></tr>';
     $$('[data-acc]').forEach((el) => (el.onchange = async () => {
       const x = staff.find((y) => y.id === el.dataset.acc);
@@ -2854,6 +2855,50 @@ async function healPaidEnquiries() {
     }
   } catch (e) { console.warn('heal', e); }
 }
+// ---------- Reset PIN: a one-time link (24 hours); the person sets a new 4-digit PIN themselves; nobody else sees it ----------
+async function makePinReset(u, out) {
+  if (!u || !u.id) return toast('This person has no app login yet – send the login link instead.');
+  if (myRole() !== 'admin' && !(myRole() === 'office' && u.role === 'parent')) return toast('Only Management can reset a staff PIN.');
+  if (!(await askConfirm(`Make a one-time “Set a new PIN” link for ${u.name || u.mobile}? Their old PIN keeps working until they set the new one.`))) return;
+  const tok = randomToken();
+  await setDoc(doc(db, 'pinResets', tok), { uid: u.id, mobile: u.mobile || '', name: u.name || '', role: u.role || '', by: S.profile.name || S.profile.mobile, byId: S.profile.id, at: new Date().toISOString(), exp: new Date(Date.now() + 24 * 3600e3).toISOString(), used: false });
+  try { if (u.familyId) await updateDoc(doc(db, 'families', u.familyId), { history: arrayUnion(historyEntry(`PIN reset link made for ${u.name || u.mobile}`)) }); } catch (e) { /* history only */ }
+  const link = appLink(`pinreset=${tok}`), m = mobile10(u.mobile || '');
+  const msg = `Assalamu Alaikum and warm greetings from Elite Global School. Here is your link to set a new 4-digit PIN for the school app (it works once, for 24 hours): ${link}`;
+  out.innerHTML = `<div class="note" style="margin-top:8px"><b>PIN reset link ready</b> for ${esc(u.name || m)} – works once, for 24 hours. Send it only to ${esc(m)}.
+    <div class="row" style="gap:8px;margin-top:8px">${m ? `<a class="btn small" target="_blank" rel="noopener" href="https://wa.me/91${m}?text=${encodeURIComponent(msg)}">Send on WhatsApp</a>` : ''}<button class="btn ghost small" data-cp>Copy link</button></div></div>`;
+  out.querySelector('[data-cp]').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Link copied.'); } catch (e) { await askText('Copy this link:', link); } };
+}
+function viewPinReset(tok) {
+  render(`<div class="wrap"><div class="center" style="max-width:420px"><img src="logo-full.png" alt="Elite Global School" style="height:64px;margin:0 auto 10px;display:block">
+    <h2 style="text-align:center">Set a new PIN</h2><p class="muted small" style="text-align:center">Choose a 4-digit PIN for the school app. Keep it to yourself – the school will never ask for it.</p>
+    <label for="np1">New PIN</label><input id="np1" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password">
+    <label for="np2">Type it again</label><input id="np2" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password">
+    <div class="err" id="nperr" aria-live="polite"></div><button class="btn" id="npgo" style="width:100%;margin-top:12px">Save my new PIN</button></div></div>`);
+  $('#npgo').onclick = () => busy($('#npgo'), async () => {
+    const a = $('#np1').value.trim(), b = $('#np2').value.trim();
+    if (!/^\d{4}$/.test(a)) return ($('#nperr').textContent = 'The PIN must be 4 digits.');
+    if (a !== b) return ($('#nperr').textContent = 'The two PINs are not the same.');
+    if (/^(\d)\1{3}$/.test(a) || ['1234', '4321', '0000'].includes(a)) return ($('#nperr').textContent = 'Please choose a PIN that is harder to guess.');
+    try {
+      const r = await joinCall({ action: 'pinReset', tok, pin: a });
+      try { await signOut(auth); } catch (e) { /* not signed in */ }
+      await signInWithEmailAndPassword(auth, emailFor(r.mobile), pwFor(a));
+      history.replaceState(null, '', location.pathname); location.reload();
+    } catch (e) { $('#nperr').textContent = e.message || niceError(e); }
+  });
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-rpin],[data-rpinfam]'); if (!b) return;
+  let out = b.parentElement.querySelector(':scope > .rpout'); if (!out) { out = document.createElement('div'); out.className = 'rpout'; b.insertAdjacentElement('afterend', out); }
+  try {
+    let us = [];
+    if (b.dataset.rpin) { const d = await getDoc(doc(db, 'users', b.dataset.rpin)); if (d.exists()) us = [{ id: d.id, ...d.data() }]; }
+    else us = (await getDocs(query(collection(db, 'users'), where('familyId', '==', b.dataset.rpinfam)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+    if (!us.length) return toast('This family has no app login yet – use Send parent login link.');
+    await makePinReset(us.find((u) => u.role === 'parent') || us[0], out);
+  } catch (err) { toast(niceError(err)); }
+});
 // ---------- Help tickets: a parent calls with a problem → call desk / office raises a ticket → the right team fixes it ----------
 const TK_CATS = [['pay', 'Payment / receipt', 'accounts'], ['login', 'Login / PIN', 'office'], ['form', 'Application form stuck', 'office'], ['slot', 'Interaction Slot', 'office'], ['docs', 'Documents upload', 'office'], ['fee', 'Fee amount / dues', 'accounts'], ['cont', 'Continue 2027–28', 'office'], ['other', 'Other', 'office']];
 const TK_TEAM = { office: 'Admin office', accounts: 'Accounts', admin: 'Management' };

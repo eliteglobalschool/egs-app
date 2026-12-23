@@ -205,6 +205,11 @@ service cloud.firestore {
     }
 
     // Notifications inbox (the bell): each person reads and marks their own; the server and staff create them
+    // One-time "set a new PIN" links: made by Management (anyone) or the admin office (parents); used only by the school server
+    match /pinResets/{id} {
+      allow create: if isAdmin() || (hasRole('office') && request.resource.data.role == 'parent');
+      allow read: if isAdmin();
+    }
     // Help tickets: a parent's problem raised by the call desk / office, fixed by the right team
     match /tickets/{id} {
       allow read, create, update: if isAdmin() || hasRole('office') || hasRole('calldesk') || hasRole('accounts');
