@@ -778,7 +778,7 @@ Skipped: anyone who already got it today${se?`, and ${se} marked Not interested 
   <div class="card cf-choice" id="cp_choice"><div class="kicker" style="margin:0"><span class="stepn">2</span> Your choice</div>
     <h2 style="margin:6px 0 12px">What would you like to do in 2027\u201328?</h2>
     <div class="cf-opts"><button class="cf-opt yes" id="cp_pickyes"><i>\u{1F393}</i><b>Continue at Elite</b><small>${p(n.name)} moves to ${p(e.next)}</small></button>
-      <button class="cf-opt no" id="cp_no"><i>\u{1F44B}</i><b>Will discontinue</b><small>Tell us why \u2013 we will call you</small></button></div></div>
+      <button class="cf-opt no" id="cp_no"><i>\u{1F44B}</i><b>Will not continue</b></button></div></div>
   <div id="cp_yesbox" style="display:none">
 
   <div class="card"><div class="kicker" style="margin:0 0 6px"><span class="stepn">3</span> A few details</div><h3 class="cf-q" style="margin:0 0 8px"><i>\u{1F4B3}</i>How would you like to pay?</h3>
