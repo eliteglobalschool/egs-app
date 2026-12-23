@@ -964,7 +964,7 @@ function openLink(link, x) {
 }
 
 // ---------- Phone menu: a fixed bottom bar + a full "Menu" page (instead of the sliding row of tabs) ----------
-const BNAV_FAV = { admin: ['home', 'rounds', 'students', 'pay'], office: ['home', 'rounds', 'students', 'pay'], calldesk: ['home', 'tickets', 'leads', 'enq'], accounts: ['home', 'pay', 'fees', 'students'], hr: ['rec', 'qp', 'staff'] };
+const BNAV_FAV = { admin: ['home', 'rounds', 'students', 'pay'], office: ['home', 'rounds', 'students', 'pay'], calldesk: ['home', 'leads', 'enq', 'students'], accounts: ['home', 'pay', 'fees', 'students'], hr: ['rec', 'qp', 'staff'] };
 function bottomNav() {
   $$('.bnav').forEach((x) => x.remove());
   if (innerWidth >= 900 || S.viewAs) return;
@@ -1252,19 +1252,18 @@ function viewTeacher() {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['home', 'Overview'], ['tickets', 'Help tickets'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['help', 'Help & FAQs']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['home', 'tickets', 'dash', 'leads', 'enq', 'slots', 'rounds', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'help'], accounts: ['home', 'tickets', 'fees', 'pay', 'conc', 'reports', 'students', 'classes', 'help'], calldesk: ['home', 'tickets', 'dash', 'leads', 'enq', 'students', 'help'], hr: ['rec', 'qp', 'staff', 'help'] };
+const ALL_TABS = [['home', 'Overview'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['help', 'Help & FAQs']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['home', 'dash', 'leads', 'enq', 'slots', 'rounds', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'help'], accounts: ['home', 'fees', 'pay', 'conc', 'reports', 'students', 'classes', 'help'], calldesk: ['home', 'dash', 'leads', 'enq', 'students', 'help'], hr: ['rec', 'qp', 'staff', 'help'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Overview', ['home', 'tickets']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['rec', 'staff']], ['More', ['reports', 'settings', 'viewas']]];
+const NAV_GROUPS = [['Overview', ['home']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['rec', 'staff']], ['More', ['reports', 'settings', 'viewas']]];
 // View as sits inside Settings for Management; the office and call desk see it in the menu
 const navKeep = (k, tabs) => !(k === 'viewas' && tabs.some((t) => t[0] === 'settings'));
 // pages that live inside another menu item (shown as small tabs at the top of that page)
 const SUBNAV = [['leads', 'enq'], ['students', 'add', 'old'], ['rec', 'qp'], ['reports', 'dash'], ['settings', 'viewas', 'help']];
 const navOn = (k) => S.tab === k || SUBNAV.some((g) => g[0] === k && g.includes(S.tab));
-const NAV_LABEL = { home: 'Overview', tickets: 'Help tickets', leads: 'Enquiries & calls', enq: 'Follow-up', dash: 'Admissions dashboard', add: 'Add new family', old: 'Add existing student', fees: 'Fees (student-wise)', reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rounds: 'Admission rounds', rec: 'Vacancies & candidates', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', cont: 'Continue 2027–28', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings', help: 'Help & FAQs' };
+const NAV_LABEL = { home: 'Overview', leads: 'Enquiries & calls', enq: 'Follow-up', dash: 'Admissions dashboard', add: 'Add new family', old: 'Add existing student', fees: 'Fees (student-wise)', reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rounds: 'Admission rounds', rec: 'Vacancies & candidates', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', cont: 'Continue 2027–28', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings', help: 'Help & FAQs' };
 const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const NAV_ICON = {
-  tickets: ic('<path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4z"/><path d="M9 5v14" stroke-dasharray="2 2"/>'),
   home: ic('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>'),
   rounds: ic('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/><path d="M17 3l1.5 1.5L21 2"/>'),
   help: ic('<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>'),
@@ -1306,7 +1305,7 @@ function viewAdmin() {
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button[data-t]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
   $$('.side .sgh').forEach((h) => (h.onclick = () => { const g = h.closest('.sg'), shut = g.classList.toggle('shut'); h.setAttribute('aria-expanded', String(!shut)); const list = navShut().filter((x) => x !== h.dataset.g); if (shut) list.push(h.dataset.g); try { localStorage.setItem('egs_navshut', JSON.stringify(list)); } catch (e) { /* ignore */ } }));
-  ({ reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, fees: paneFees, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, rounds: paneRounds, home: paneHome, tickets: paneTickets, students: paneStudents, help: paneHelp, cont: paneContinue, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, fees: paneFees, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, rounds: paneRounds, home: paneHome, students: paneStudents, help: paneHelp, cont: paneContinue, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 const navShut = () => { try { return JSON.parse(localStorage.getItem('egs_navshut') || '[]'); } catch (e) { return []; } };
@@ -1709,7 +1708,7 @@ async function studentDetail(s) {
   <div class="card" data-fold><h2>Family <span class="fsum">${esc(fam.parentName || s.parentName || '')} · ${esc(fam.parentMobile || s.parentMobile || '')}${sibs.length ? ` · ${sibs.length} sibling${sibs.length > 1 ? 's' : ''}` : ''}</span></h2><p style="margin:0"><b>${esc(fam.parentName || s.parentName || '')}</b> · ${esc(fam.parentMobile || s.parentMobile || '')}${fam.area ? ` · ${esc(fam.area)}` : ''}</p>
   ${fam.email || fam.address || fam.otherMobile ? `<p class="small" style="margin:6px 0 0">${fam.email ? `✉️ ${esc(fam.email)}${(await emailVerified(fam.email)) ? ' <span style="color:#1f7a4d">✓ verified</span>' : ' <span class="muted">(not verified)</span>'}` : ''}${fam.address ? `<br>🏠 ${esc(fam.address)}` : ''}${fam.otherMobile ? `<br>👤 ${esc(fam.otherRelation || 'Other parent')}: ${esc(fam.otherName || '')} · ${esc(fam.otherMobile)}` : ''}${fam.parentUpdated ? `<br><span class="muted">Updated by the parent on ${esc(fmtDate(fam.parentUpdated))}</span>` : ''}</p>` : ''}
   ${sibs.length ? `<p class="muted small">Brothers and sisters: ${sibs.map((x) => `${esc(x.name)} (${esc(x.grade)}, ${x.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')}</p>` : ''}
-  <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button> <button class="btn ghost small" id="rtk">Raise a help ticket</button>${['admin', 'office'].includes(myRole()) && s.familyId ? ` <button class="btn ghost small" data-rpinfam="${esc(s.familyId)}">Reset parent's PIN</button>` : ''}${S.profile.role === 'admin' ? ' <button class="btn ghost small" id="pvs">See what the parent sees</button>' : ''}</div><div id="invout"></div></div>
+  <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button>${['admin', 'office'].includes(myRole()) && s.familyId ? ` <button class="btn ghost small" data-rpinfam="${esc(s.familyId)}">Reset parent's PIN</button>` : ''}${S.profile.role === 'admin' ? ' <button class="btn ghost small" id="pvs">See what the parent sees</button>' : ''}</div><div id="invout"></div></div>
   ${concCardHtml(s)}
   ${R.__strip ? '' : refStaffCard(s)}
   ${R.__strip ? `<div class="card" data-fold><h2>More <span class="fsum">class &amp; section · withdraw · corrections</span></h2>${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}
@@ -1722,10 +1721,9 @@ async function studentDetail(s) {
   <div class="card" data-fold><h2>History <span class="fsum">${(s.history || []).length} entries</span></h2><div class="scroll"><table><tr><th>Date</th><th>What happened</th><th>By</th></tr>${hist || '<tr><td colspan="3" class="muted">No history yet.</td></tr>'}</table></div></div>`;
   $('#back').onclick = () => (S.tab === 'students' ? paneStudents() : viewAdmin());
   if (myRole() === 'calldesk') {
-    $('#pane').insertAdjacentHTML('afterbegin', '<div class="note" style="margin:0 0 10px"><b>View only.</b> You can see the status, fees and history to answer the parent. To get something fixed, press <b>Raise a help ticket</b>.</div>');
-    $$('#pane input, #pane select, #pane textarea, #pane button').forEach((x) => { if (['back', 'rtk', 'inv'].includes(x.id) || x.closest('.hsteps') || x.matches('[data-undert]')) return; if (x.tagName === 'BUTTON' && x.closest('h2, summary')) return; x.disabled = true; });
+    $('#pane').insertAdjacentHTML('afterbegin', '<div class="note" style="margin:0 0 10px"><b>View only.</b> You can see the status, fees and history to answer the parent. If something needs fixing, tell the admin office.</div>');
+    $$('#pane input, #pane select, #pane textarea, #pane button').forEach((x) => { if (['back', 'inv'].includes(x.id) || x.closest('.hsteps') || x.matches('[data-undert]')) return; if (x.tagName === 'BUTTON' && x.closest('h2, summary')) return; x.disabled = true; });
   }
-  if ($('#rtk')) $('#rtk').onclick = () => { S.tkFor = s.parentMobile || s.familyId; S.tab = 'tickets'; viewAdmin(); window.scrollTo({ top: 0 }); };
   foldCards(pane);
   if ($('#savesec')) {
     $('#eg').onchange = () => { $('#es').innerHTML = '<option value="">Not given</option>' + opt(sectionsFor(s.campus, $('#eg').value), ''); };
@@ -2899,97 +2897,6 @@ document.addEventListener('click', async (e) => {
     await makePinReset(us.find((u) => u.role === 'parent') || us[0], out);
   } catch (err) { toast(niceError(err)); }
 });
-// ---------- Help tickets: a parent calls with a problem → call desk / office raises a ticket → the right team fixes it ----------
-const TK_CATS = [['pay', 'Payment / receipt', 'accounts'], ['login', 'Login / PIN', 'office'], ['form', 'Application form stuck', 'office'], ['slot', 'Interaction Slot', 'office'], ['docs', 'Documents upload', 'office'], ['fee', 'Fee amount / dues', 'accounts'], ['cont', 'Continue 2027–28', 'office'], ['other', 'Other', 'office']];
-const TK_TEAM = { office: 'Admin office', accounts: 'Accounts', admin: 'Management' };
-const TK_ST = { open: ['Open', 'r'], doing: ['Working on it', 'a'], done: ['Resolved', 'g'] };
-const tkRoles = ['admin', 'office', 'calldesk', 'accounts'];
-async function tkNotify(t, title, body) {
-  try {
-    const us = (await getDocs(query(collection(db, 'users'), where('role', 'in', [t.team, 'admin'])))).docs.map((d) => ({ id: d.id, ...d.data() }))
-      .filter((u) => u.id !== S.profile.id && (u.role === 'admin' || !u.campus || u.campus === 'BOTH' || !t.campus || u.campus === t.campus));
-    const b = writeBatch(db);
-    us.slice(0, 40).forEach((u) => b.set(doc(collection(db, 'notes')), { uid: u.id, title, body, link: '?tab=tickets', tag: 'ticket', at: new Date().toISOString(), read: false }));
-    await b.commit();
-  } catch (e) { /* the ticket is saved; the bell note is extra */ }
-}
-async function paneTickets() {
-  const pane = $('#pane'); pane.innerHTML = '<div class="card muted">Loading…</div>';
-  let list = [];
-  try { list = (await getDocs(query(collection(db, 'tickets'), limit(800)))).docs.map((d) => ({ id: d.id, ...d.data() })); }
-  catch (e) { pane.innerHTML = `<div class="card"><h2>Help tickets</h2><p class="err">${esc(niceError(e))}</p><p class="small muted">If this says “permission”, the newest Firestore rules (with tickets) are not published yet.</p></div>`; return; }
-  const camp = myCampus(); if (camp !== 'BOTH') list = list.filter((t) => !t.campus || t.campus === camp);
-  list.sort((a, b) => (a.status === 'done') - (b.status === 'done') || String(b.at || '').localeCompare(String(a.at || '')));
-  const n = (st) => list.filter((t) => t.status === st).length;
-  pane.innerHTML = `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Help tickets</h2><button class="btn small" id="tknew">+ Raise a ticket</button></div>
-    <p class="small muted" style="margin:4px 0 10px">A parent calls with a problem (payment stuck, no receipt, login, form…). Raise a ticket here – the right team gets it in the bell and marks it resolved.</p>
-    <div id="tkform"></div>
-    <div class="row" style="gap:8px"><select id="tkf" style="width:auto"><option value="active">Open and working on it (${n('open') + n('doing')})</option><option value="open">Open (${n('open')})</option><option value="doing">Working on it (${n('doing')})</option><option value="done">Resolved (${n('done')})</option><option value="mine">Raised by me</option><option value="all">All (${list.length})</option></select>
-    <input id="tkq" class="grow" placeholder="Search parent, child, mobile or ticket no." style="min-width:200px"></div><div id="tkl" style="margin-top:10px"></div></div>`;
-  const draw = () => {
-    const f = $('#tkf').value, q = $('#tkq').value.trim().toLowerCase();
-    const l = list.filter((t) => (f === 'all' || (f === 'active' && t.status !== 'done') || (f === 'mine' && t.byId === S.profile.id) || t.status === f) && (!q || `${t.no} ${t.parentName} ${t.studentName} ${t.mobile}`.toLowerCase().includes(q)));
-    $('#tkl').innerHTML = l.length ? l.map((t) => { const [stl, stc] = TK_ST[t.status] || TK_ST.open, cat = (TK_CATS.find((c) => c[0] === t.cat) || [])[1] || t.cat;
-      return `<details class="tk"><summary><span class="pill ${stc}">${stl}</span> <b>${esc(t.no || '')}</b> · ${esc(cat)} · ${esc(t.parentName || '')}${t.studentName ? ' (' + esc(t.studentName) + ')' : ''} <span class="small muted">· ${esc(fmtDate(t.at))} · for ${esc(TK_TEAM[t.team] || t.team)}</span></summary>
-        <div class="tkb"><p style="margin:0 0 6px">${esc(t.text || '')}</p><p class="small muted" style="margin:0 0 8px">Mobile ${esc(t.mobile || '')}${t.campus ? ' · ' + esc(campShort(t.campus)) : ''} · raised by ${esc(t.by || '')}</p>
-        ${(t.notes || []).map((x) => `<div class="small" style="border-left:3px solid #E3E7F2;padding-left:8px;margin:4px 0">${esc(x.text)} <span class="muted">– ${esc(x.by)}, ${esc(fmtDate(x.at))}</span></div>`).join('')}
-        <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">${t.familyId && myRole() === 'admin' ? `<button class="btn ghost small" data-tkva="${esc(t.id)}">See what the parent sees</button>` : ''}${t.studentId ? `<button class="btn ghost small" data-tkstu="${esc(t.id)}">Open the child</button>` : ''}</div>
-        <div class="row" style="gap:8px;margin-top:8px"><input class="grow" data-tknote="${esc(t.id)}" placeholder="Add a note (what was done, what the parent was told)"><button class="btn ghost small" data-tkadd="${esc(t.id)}">Add note</button></div>
-        <div class="row" style="gap:8px;margin-top:8px">${t.status !== 'doing' && t.status !== 'done' ? `<button class="btn ghost small" data-tkst="${esc(t.id)}|doing">I'm working on it</button>` : ''}${t.status !== 'done' ? `<button class="btn small" data-tkst="${esc(t.id)}|done">Mark resolved</button>` : `<button class="btn ghost small" data-tkst="${esc(t.id)}|open">Open again</button>`}
-        <select data-tkteam="${esc(t.id)}" style="width:auto">${Object.entries(TK_TEAM).map(([k, v]) => `<option value="${k}" ${t.team === k ? 'selected' : ''}>For ${v}</option>`).join('')}</select></div></div></details>`; }).join('') : '<p class="muted">No tickets here.</p>';
-    const T = (id) => list.find((x) => x.id === id), me = S.profile.name || S.profile.mobile, now = () => new Date().toISOString();
-    const upd = async (t, ch, what) => { await updateDoc(doc(db, 'tickets', t.id), { ...ch, notes: arrayUnion({ text: what, by: me, at: now() }), updated: serverTimestamp() }); Object.assign(t, ch); (t.notes = t.notes || []).push({ text: what, by: me, at: now() }); };
-    $$('[data-tkadd]').forEach((b) => (b.onclick = () => busy(b, async () => { const t = T(b.dataset.tkadd), v = $(`[data-tknote="${t.id}"]`).value.trim(); if (!v) return toast('Type the note first.'); try { await upd(t, {}, v); draw(); } catch (e) { toast(niceError(e)); } })));
-    $$('[data-tkst]').forEach((b) => (b.onclick = () => busy(b, async () => { const [id, st] = b.dataset.tkst.split('|'), t = T(id);
-      try { await upd(t, { status: st, ...(st === 'done' ? { doneAt: now(), doneBy: me } : {}) }, st === 'done' ? 'Marked resolved' : st === 'doing' ? 'Working on it' : 'Opened again');
-        if (st === 'done' && t.byId && t.byId !== S.profile.id) { try { await setDoc(doc(collection(db, 'notes')), { uid: t.byId, title: `Ticket ${t.no} resolved`, body: `${t.parentName || ''}${t.studentName ? ' (' + t.studentName + ')' : ''} – you can call the parent back.`, link: '?tab=tickets', tag: 'ticket', at: now(), read: false }); } catch (e) { /* bell note only */ } }
-        draw(); } catch (e) { toast(niceError(e)); } })));
-    $$('[data-tkteam]').forEach((s) => (s.onchange = async () => { const t = T(s.dataset.tkteam); try { await upd(t, { team: s.value }, `Moved to ${TK_TEAM[s.value]}`); await tkNotify(t, `Ticket ${t.no} – ${TK_TEAM[s.value]}`, `${t.parentName || ''}: ${t.text || ''}`.slice(0, 140)); draw(); } catch (e) { toast(niceError(e)); } }));
-    $$('[data-tkva]').forEach((b) => (b.onclick = async () => { const t = T(b.dataset.tkva); S.vaBack = 'tickets'; startViewAs({ kind: 'family', id: t.familyId, name: t.parentName || '', mobile: t.mobile || t.familyId, role: 'parent', familyId: t.familyId }); }));
-    $$('[data-tkstu]').forEach((b) => (b.onclick = async () => { const t = T(b.dataset.tkstu); try { const d = await getDoc(doc(db, 'students', t.studentId)); if (d.exists()) studentDetail({ id: d.id, ...d.data() }); } catch (e) { toast(niceError(e)); } }));
-  };
-  $('#tkf').onchange = draw; $('#tkq').oninput = draw; draw();
-  $('#tknew').onclick = () => tkForm();
-  if (S.tkFor) { const f = S.tkFor; S.tkFor = null; tkForm(f); }
-  async function tkForm(pre) {
-    const box = $('#tkform'); let fam = null, kids = [];
-    box.innerHTML = `<div class="kid" style="margin-bottom:12px"><b class="kidh">New ticket</b>
-      <label>Parent's mobile or name</label><div class="row" style="gap:8px"><input id="tkm" class="grow" placeholder="10-digit mobile or name" autocomplete="off"><button class="btn ghost small" id="tkfind">Find</button></div><div id="tkfam" class="small" style="margin-top:6px"></div>
-      <label style="margin-top:8px">What is the problem?</label><div class="rchips" id="tkcat">${TK_CATS.map(([k, l]) => `<label class="rchip"><input type="radio" name="tkc" value="${k}"> ${esc(l)}</label>`).join('')}</div>
-      <label style="margin-top:8px">In a line or two</label><textarea id="tkt" rows="2" placeholder="e.g. Paid ₹500 by UPI at 11 am, no receipt in the app. UTR 4123…"></textarea>
-      <div class="err" id="tke"></div><div class="row" style="gap:8px;margin-top:8px"><button class="btn small" id="tksave">Raise the ticket</button><button class="btn ghost small" id="tkcancel">Cancel</button></div></div>`;
-    $$('#tkcat input').forEach((x) => (x.onchange = () => $$('#tkcat .rchip').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked))));
-    $('#tkcancel').onclick = () => (box.innerHTML = '');
-    const find = async () => {
-      const v = $('#tkm').value.trim(), m = mobile10(v); fam = null; kids = [];
-      try {
-        if (m.length === 10) { const f = await getDoc(doc(db, 'families', m)); fam = f.exists() ? { id: f.id, ...f.data() } : { id: m, parentMobile: m, parentName: '' }; }
-        else if (v.length >= 3) { const all = await loadStudents(); const hit = all.find((s) => `${s.name} ${s.parentName || ''}`.toLowerCase().includes(v.toLowerCase())); if (hit) fam = { id: hit.familyId, parentMobile: hit.parentMobile, parentName: hit.parentName }; }
-        if (fam) kids = (await getDocs(query(collection(db, 'students'), where('familyId', '==', fam.id)))).docs.map((d) => ({ id: d.id, ...d.data() }));
-      } catch (e) { /* show what we have */ }
-      $('#tkfam').innerHTML = fam ? `<b>${esc(fam.parentName || kids[0]?.parentName || 'Family')}</b> · ${esc(fam.parentMobile || fam.id)}${kids.length ? `<div class="rchips" style="margin-top:6px">${kids.map((k) => `<label class="rchip"><input type="radio" name="tkk" value="${esc(k.id)}" ${kids.length === 1 ? 'checked' : ''}> ${esc(k.name)} · ${esc(k.grade || '')}</label>`).join('')}</div>` : '<span class="muted"> · no child in the app yet</span>'}`
-        : '<span class="err">Not found – check the number. You can still raise it with the number typed.</span>';
-      $$('#tkfam input').forEach((x) => (x.onchange = () => $$('#tkfam .rchip').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked))));
-      $$('#tkfam .rchip').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked));
-    };
-    $('#tkfind').onclick = find; $('#tkm').onkeydown = (e) => { if (e.key === 'Enter') find(); };
-    if (pre) { $('#tkm').value = pre; await find(); }
-    $('#tksave').onclick = () => busy($('#tksave'), async () => {
-      const cat = radio('tkc'), text = $('#tkt').value.trim(), m = mobile10($('#tkm').value) || (fam && (fam.parentMobile || fam.id)) || '';
-      if (!m && !fam) return ($('#tke').textContent = 'Type the parent\'s mobile and press Find.');
-      if (!cat) return ($('#tke').textContent = 'Tap what the problem is.');
-      if (!text) return ($('#tke').textContent = 'Write a line about the problem.');
-      const k = kids.find((x) => x.id === radio('tkk'));
-      try {
-        const no = 'T' + String(await runTransaction(db, async (tx) => { const r = doc(db, 'counters', 'ticket-no'), c = await tx.get(r), v = (c.exists() ? c.data().n || 0 : 0) + 1; tx.set(r, { n: v }); return v; })).padStart(4, '0');
-        const t = { no, cat, text, status: 'open', team: (TK_CATS.find((c) => c[0] === cat) || [])[2] || 'office', familyId: fam ? fam.id : m, mobile: m, parentName: (fam && fam.parentName) || (k && k.parentName) || '', studentId: k ? k.id : '', studentName: k ? k.name : '', campus: k ? k.campus : '', by: S.profile.name || S.profile.mobile, byId: S.profile.id, byRole: myRole(), at: new Date().toISOString(), notes: [] };
-        const ref = doc(collection(db, 'tickets')); await setDoc(ref, { ...t, created: serverTimestamp() });
-        await tkNotify(t, `New ticket ${no} – ${(TK_CATS.find((c) => c[0] === cat) || [])[1]}`, `${t.parentName || m}${t.studentName ? ' (' + t.studentName + ')' : ''}: ${text}`.slice(0, 160));
-        toast(`Ticket ${no} raised – ${TK_TEAM[t.team]} will see it in the bell.`); paneTickets();
-      } catch (e) { $('#tke').textContent = niceError(e); }
-    });
-  }
-}
 // ---------- New notifications pop up inside the app (top-right), not only in the bell ----------
 const POPPED = new Set((() => { try { return JSON.parse(localStorage.getItem('egs_popped') || '[]'); } catch (e) { return []; } })());
 let POP_READY = false;
@@ -3012,12 +2919,11 @@ function popNew() {
 async function paneHome() {
   const pane = $('#pane'); pane.innerHTML = '<div class="card muted">Loading…</div>';
   const can = (k) => tabsFor().some((t) => t[0] === k), td = todayIso(), camp = myCampus();
-  let studs = [], rcs = [], conc = [], leads = [], tks = [];
+  let studs = [], rcs = [], conc = [], leads = [];
   await Promise.all([
     loadStudents().then((x) => (studs = x)).catch(() => {}),
     isMoney() ? getDocs(collection(db, 'receipts')).then((q) => (rcs = q.docs.map((d) => d.data()).filter((r) => !r.void))).catch(() => {}) : null,
     can('conc') ? getDocs(collection(db, 'concessions')).then((q) => (conc = q.docs.map((d) => d.data()))).catch(() => {}) : null,
-    can('tickets') ? getDocs(collection(db, 'tickets')).then((q) => (tks = q.docs.map((d) => d.data()).filter((t) => t.status !== 'done' && (camp === 'BOTH' || !t.campus || t.campus === camp)))).catch(() => {}) : null,
     can('leads') ? getDocs(collection(db, 'leads')).then((q) => (leads = q.docs.map((d) => d.data()))).catch(() => {}) : null,
   ]);
   if (camp !== 'BOTH') { studs = studs.filter((x) => x.campus === camp); rcs = rcs.filter((r) => r.campus === camp); conc = conc.filter((c) => !c.campus || c.campus === camp); }
@@ -3046,7 +2952,6 @@ async function paneHome() {
       ${tile('leads', 'Enquiries', `${leadsWeek} this week`, `${pl(callsDue, 'call')} due or overdue`)}
     </div>
     <div class="card"><h2 style="margin:0 0 6px">Needs attention</h2><div class="orows">
-      ${row('tickets', 'Help tickets open (parents waiting)', tks.length)}
       ${row('rounds', 'Principal sign-off waiting', prinWait, 'wait')}
       ${row('rounds', 'Ready to offer admission', toOffer, 'wait')}
       ${row('slots', '₹500 paid but no slot booked', paidNoSlot)}

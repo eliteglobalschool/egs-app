@@ -78,7 +78,6 @@ service cloud.firestore {
     match /counters/{id} {
       allow read, write: if isMoney();
       allow read, write: if hasRole('calldesk') && id == 'lead-no';
-      allow read, write: if (hasRole('calldesk') || hasRole('accounts') || isOfficeAny()) && id == 'ticket-no';
       allow read, write: if hasRole('hr') && id == 'can-no';
       // application serial numbers can also be given by the Apps Script server login after an online payment
       allow read, write: if isBackup() && (id.matches('app-.*') || id.matches('rcpt-.*') || id in ['enq-no', 'lead-no']);
@@ -209,11 +208,6 @@ service cloud.firestore {
     match /pinResets/{id} {
       allow create: if isAdmin() || (hasRole('office') && request.resource.data.role == 'parent');
       allow read: if isAdmin();
-    }
-    // Help tickets: a parent's problem raised by the call desk / office, fixed by the right team
-    match /tickets/{id} {
-      allow read, create, update: if isAdmin() || hasRole('office') || hasRole('calldesk') || hasRole('accounts');
-      allow delete: if isAdmin();
     }
     match /notes/{id} {
       allow read: if signedIn() && resource.data.uid == request.auth.uid;

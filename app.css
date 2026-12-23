@@ -650,7 +650,6 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .pvbg{position:fixed;inset:0;z-index:9998;background:rgba(20,28,60,.55);display:flex;flex-direction:column;padding:12px}
 .prbar{display:flex;gap:8px;justify-content:flex-end;padding:0 0 10px}.prbar .btn.ghost{background:#fff}
 .pvfr{flex:1;width:100%;border:0;border-radius:12px;background:#fff}
-details.tk{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin:0 0 8px;background:#fff}details.tk summary{cursor:pointer;line-height:1.6}.tkb{margin-top:8px}.pill.a{background:#FFF4DB;color:#8a5a00}
 #pops{position:fixed;top:78px;right:14px;z-index:9990;display:flex;flex-direction:column;gap:8px;max-width:340px;width:calc(100% - 28px)}
 .pop{position:relative;background:#fff;border:1px solid #E3E7F2;border-left:4px solid #E8A33A;border-radius:12px;padding:12px 34px 10px 14px;box-shadow:0 10px 30px rgba(20,28,60,.18);display:flex;flex-direction:column;gap:3px;animation:popin .25s ease-out}
 .pop b{font-size:14px;color:#1d2340}.pop span{font-size:13px;color:#4a5272}.popx{position:absolute;top:6px;right:8px;border:0;background:none;font-size:14px;cursor:pointer;color:#8A93B2}.popo{align-self:flex-start;margin-top:2px}
