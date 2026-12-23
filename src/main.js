@@ -721,6 +721,9 @@ function famHero(p, kids) {
   return top + `<section class="hello"><div><div class="hero-k">${hi}</div><h2>${esc(p.name || 'Parent')}</h2></div>
     <div class="hero-q"><button class="btn small gold" id="hq_pay">Payments &amp; receipts</button><button class="btn small ghost" id="hq_fam">My family</button><button class="btn small ghost" id="hq_help">Help &amp; FAQs</button><a class="btn small ghost" href="tel:+${tel}">Call the campus</a><a class="btn small ghost" href="https://wa.me/${tel}" target="_blank" rel="noopener">WhatsApp</a></div></section>`;
 }
+// Current-student families: until a child is confirmed for 2027–28, the app shows only the welcome and the 2027–28 plans
+const contGated = (k) => !!k && k.existing && isContKid(k) && (k.cont2728 || {}).choice !== 'continue';
+const famGated = () => (S.famKids || []).length > 0 && S.famKids.every((k) => k.existing) && !S.famKids.some((k) => (k.cont2728 || {}).choice === 'continue');
 const initials = (n) => String(n || '').trim().split(/\s+/).filter((w) => w.length > 1).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
 async function viewParent(pv) {
   if (!pv && S.preview) pv = S.preview; // buttons inside the preview (Back from a page) stay in the preview
@@ -748,6 +751,42 @@ async function viewParent(pv) {
     const nx = contPlan(k), cc = k.cont2728 || {};
     const others = kids.filter((x) => x.id !== k.id);
     const tile = (id, ic, t, sub, attrs = '') => `<button class="kdt" id="${id}" ${attrs}><i>${ic}</i><b>${t}</b><small>${sub}</small></button>`;
+    if (contGated(k)) {
+      const welcomed = (() => { try { return localStorage.getItem('egs_welcome_' + p.familyId) === '1'; } catch (e) { return true; } })();
+      const yr = contPlan(k), cc = k.cont2728 || {}, fn = first(k), ddl = esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, ''));
+      const ios = isIOS();
+      $('#kids').innerHTML = !welcomed ? `
+        <section class="wl-card"><div class="wl-logo"><img src="logo-full.png" alt="Elite Global School"></div>
+          <div class="wl-k">Welcome to the Elite Global School app</div>
+          <h2>Assalamu Alaikum and warm greetings, ${esc(String(p.name || '').split(' ')[0] || 'dear parent')}!</h2>
+          <p>This app is now <b>Elite Global School's own channel</b> for you. We are moving step by step from the old ERP to this app – from now on, the school will reach you here.</p>
+          <div class="wl-list"><div><i>🎒</i><b>Next year's plans</b><span>See 2027–28 and confirm your child's place</span></div>
+            <div><i>💳</i><b>Fees and receipts</b><span>Pay online and download receipts</span></div>
+            <div><i>📚</i><b>Homework and updates</b><span>Homework, circulars and school news</span></div>
+            <div><i>🔔</i><b>Notifications</b><span>Important messages, straight to your phone</span></div></div>
+          <div class="wl-inst"><b>📌 Keep this app one tap away</b>
+            <span>${ios ? 'On iPhone: tap <b>Share</b> <span aria-hidden="true">⬆️</span> at the bottom of Safari, then <b>Add to Home Screen</b>.' : 'Tap <b>Install app</b> below – or in Chrome, open the <b>⋮</b> menu and choose <b>Add to Home screen</b>. On a computer, bookmark this page.'}</span>
+            ${installBtn().replace('id="inst"', 'id="inst" class="btn ghost small"')}</div>
+          <button class="btn gold block" id="wl_go">Continue →</button></section>`
+      : `<section class="kdhero ${k.campus === 'STAR' ? 'star' : 'smart'}"><div class="kdav">${esc(initials(k.name))}</div>
+          <div class="kdid"><div class="kdk">2026–27 · ${esc(k.grade || '')} · ${esc(CAMPUSES[k.campus] || '')}</div><h2>${esc(k.name)}</h2>
+            <div class="kdmeta">${k.admissionNo ? `Adm. No. <b>${esc(k.admissionNo)}</b>` : ''}</div></div></section>
+        <section class="wl-next">${cc.choice === 'discontinue'
+          ? `<h2>Thank you for letting us know</h2><p>You told us ${esc(fn)} will not continue in 2027–28. The campus office will call you to help with the next steps. If your plans change, you can update your answer until ${ddl}.</p>${contOpen() ? `<button class="btn ghost" data-cont="${k.id}">See the plans or change my answer</button>` : ''}`
+          : `<div class="wl-k">2027–28 · please answer by ${ddl}</div>
+            <h2>We are happy to have ${esc(fn)} at Elite</h2>
+            <p>It has been a joy to have ${esc(fn)} in ${esc(k.grade || '')} this year. We would love to hear your plans for <b>2027–28</b>, when ${esc(fn)} moves to <b>${esc(yr ? yr.next : '')}</b>${yr && yr.star5 ? ' at Smart Campus, Madhavaram' : ''}.</p>
+            <p>Let us take you through what is coming next year – new labs, evening sports, the fee for ${esc(fn)} and what is included – then tell us your plans in one short form.</p>
+            <button class="btn gold block wl-cta" data-cont="${k.id}">See the 2027–28 plans →</button>`}</section>
+        ${others.length ? `<div class="kdothers"><span>Also in your family:</span>${others.map((x) => `<button data-kid="${x.id}">${av(x)}<b>${esc(first(x))}</b><small>${esc(x.grade || '')}${contGated(x) && !x.cont2728 ? ' · <em>plans to share</em>' : (x.cont2728 || {}).choice === 'continue' ? ' · ✓ confirmed' : ''}</small></button>`).join('')}</div>` : ''}`;
+      const goK = (id) => { S.curKid = id; viewParent(pv); window.scrollTo(0, 0); };
+      $$('[data-kid]').forEach((b) => (b.onclick = () => goK(b.dataset.kid)));
+      if ($('#kidsw')) $('#kidsw').onclick = (e) => { e.stopPropagation(); const m = $('#kswmenu'); m.hidden = !m.hidden; };
+      if ($('[data-kmenu="fam"]')) $('[data-kmenu="fam"]').onclick = () => (pv ? toast('Preview only.') : parentTab('fam'));
+      if ($('#wl_go')) $('#wl_go').onclick = () => { try { localStorage.setItem('egs_welcome_' + p.familyId, '1'); } catch (e) { /* private mode */ } viewParent(pv); window.scrollTo(0, 0); };
+      $$('[data-cont]').forEach((b) => (b.onclick = () => (pv ? toast('Preview only.') : viewPlans([kids.find((x) => x.id === b.dataset.cont), ...kids.filter((x) => x.id !== b.dataset.cont && isContKid(x))]))));
+      return;
+    }
     const banner = famHero(p, [k]).replace(/<section class="hello">[\s\S]*$/, '').replace('<section class="yb">', '<section class="yb kdbanner">');
     $('#kids').innerHTML = `
       <section class="kdhero ${k.campus === 'STAR' ? 'star' : 'smart'}"><div class="kdav">${esc(initials(k.name))}</div>
@@ -1010,7 +1049,8 @@ function bottomNav() {
   } else if (view === 'parent' && S.profile?.role === 'parent' || view === 'parent') {
     if (S.preview) return;
     const P = [['home', 'Home', '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>'], ['pay', 'Payments', '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>'], ['slot', 'Slot', '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'], ['fam', 'Family', '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'], ['help', 'Help', '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>']];
-    const P2 = famNeedsAdmission() ? P : P.map((x) => (x[0] === 'slot' ? ['plans', '2027–28', '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.3 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>'] : x));
+    const P1 = famGated() ? P.filter((x) => ['home', 'slot', 'help'].includes(x[0])) : P;
+    const P2 = famNeedsAdmission() ? P1 : P1.map((x) => (x[0] === 'slot' ? ['plans', '2027–28', '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.3 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>'] : x));
     nav.innerHTML = P2.map(([k, l, d]) => `<button data-pb="${k}" class="${(S.ptab || 'home') === k ? 'on' : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg><span>${l}</span></button>`).join('');
     document.body.appendChild(nav);
     $$('[data-pb]', nav).forEach((b) => (b.onclick = () => parentTab(b.dataset.pb)));

@@ -716,3 +716,18 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .yb.kdbanner{background:linear-gradient(135deg,#FFF4DC,#FDE6B5);color:#1d2340;border:1px solid #F0D49A}
 .yb.kdbanner .yb-art{opacity:.25;filter:invert(1)}.yb.kdbanner h2,.yb.kdbanner p{color:#1d2340}.yb.kdbanner .yb-k{color:#9A6A00}
 .steps3.cf-steps span.on{background:#24305E;color:#fff;border-color:#24305E}.steps3.cf-steps span.on i{background:#fff;color:#24305E}
+/* ---- Welcome (first visit) and plans-only home ---- */
+.wl-card{max-width:760px;margin:6px auto 16px;background:#fff;border-radius:24px;padding:28px 28px 24px;box-shadow:0 10px 34px rgba(20,28,60,.1);border:1px solid #EEF0F6;text-align:center}
+.wl-logo img{height:64px;margin:0 auto 6px;display:block}
+.wl-k{font-size:12.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#B7831E;margin:4px 0}
+.wl-card h2{margin:4px 0 10px;font-size:24px}.wl-card>p{color:#4a5272;font-size:15.5px;line-height:1.6;margin:0 auto 16px;max-width:600px}
+.wl-list{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:left;margin:0 0 16px}
+.wl-list>div{display:grid;grid-template-columns:40px 1fr;column-gap:10px;align-items:center;background:#F6F8FC;border-radius:16px;padding:12px 14px}
+.wl-list i{grid-row:span 2;font-style:normal;font-size:24px;width:40px;height:40px;border-radius:12px;background:#fff;display:flex;align-items:center;justify-content:center}
+.wl-list b{font-size:14.5px}.wl-list span{font-size:13px;color:#6B7390}
+.wl-inst{display:flex;flex-direction:column;gap:6px;align-items:center;background:#FFF8EA;border:1px solid #F0D9A6;border-radius:16px;padding:14px;margin:0 0 16px;font-size:14px;color:#4a3a10}
+.wl-inst #inst{margin-top:4px}
+.wl-next{background:#fff;border-radius:22px;padding:24px 26px;border:1px solid #EEF0F6;box-shadow:0 6px 22px rgba(20,28,60,.07);margin:0 0 14px}
+.wl-next h2{margin:4px 0 10px;font-size:23px}.wl-next p{color:#4a5272;font-size:15.5px;line-height:1.6;margin:0 0 10px}
+.wl-cta{margin-top:8px;font-size:17px;padding:14px}
+@media (max-width:600px){.wl-list{grid-template-columns:1fr}.wl-card{padding:22px 18px}.wl-card h2{font-size:20px}}
