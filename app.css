@@ -780,3 +780,4 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .wl2-hero.plain{position:relative;overflow:hidden;background:radial-gradient(120% 90% at 50% 0%,#3A4A8C 0%,#24305E 55%,#1A2348 100%)}
 .wl2-hero.plain>*{position:relative}.wl2-art{position:absolute!important;left:0;right:0;bottom:-6px;opacity:.16;pointer-events:none}.wl2-art svg{width:100%;height:auto;display:block}
 .wl2-hero.plain::after{content:'';position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,#E8A33A,#F2C46B,#E8A33A)}
+.wl2-art{opacity:.07!important}
