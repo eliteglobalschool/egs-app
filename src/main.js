@@ -1245,7 +1245,7 @@ const NAV_GROUPS = [['Overview', ['home']], ['Admissions', ['leads', 'slots', 'r
 // pages that live inside another menu item (shown as small tabs at the top of that page)
 const SUBNAV = [['leads', 'enq'], ['students', 'add', 'old'], ['rec', 'qp'], ['reports', 'dash'], ['settings', 'viewas', 'help']];
 const navOn = (k) => S.tab === k || SUBNAV.some((g) => g[0] === k && g.includes(S.tab));
-const NAV_LABEL = { home: 'Overview', leads: 'Enquiries & calls', enq: 'Follow-up', dash: 'Admissions dashboard', add: 'Add new family', old: 'Add existing student', fees: 'Fees (student-wise)', reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rounds: 'Admission rounds', rec: 'Vacancies & candidates', dash: 'Dashboard', leads: 'Leads & calls', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', cont: 'Continue 2027–28', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings', help: 'Help & FAQs' };
+const NAV_LABEL = { home: 'Overview', leads: 'Enquiries & calls', enq: 'Follow-up', dash: 'Admissions dashboard', add: 'Add new family', old: 'Add existing student', fees: 'Fees (student-wise)', reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rounds: 'Admission rounds', rec: 'Vacancies & candidates', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', cont: 'Continue 2027–28', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings', help: 'Help & FAQs' };
 const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const NAV_ICON = {
   home: ic('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>'),
@@ -1278,7 +1278,7 @@ function viewAdmin() {
   if (!tabs.some((t) => t[0] === S.tab)) S.tab = tabs[0][0];
   const title = { admin: 'Admin', office: 'Admin office', calldesk: 'Call desk', accounts: 'Accounts', hr: 'HR' }[myRole()] || 'Staff';
   render(`<div class="wrap">${vaBar()}${topBar(title, `Elite Global School · ${S.profile.staffRole || ROLE_LABEL[myRole()] || ''}${myRole() !== 'admin' && S.profile.campus && S.profile.campus !== 'BOTH' ? ' · ' + campusName(S.profile.campus) + ' Campus' : ''}`, 'My children')}
-    <div class="adm"><nav class="side" aria-label="Menu">${NAV_GROUPS.map(([g, keys]) => { const items = tabs.filter((t) => keys.includes(t[0])); const shut = navShut().includes(g) && !items.some((t) => t[0] === S.tab); return items.length ? `<div class="sg${shut ? ' shut' : ''}"><button type="button" class="sgh" data-g="${g}" aria-expanded="${!shut}">${g}<span class="sgc" aria-hidden="true"></span></button>${items.map(([k, l]) => `<button data-t="${k}" class="${navOn(k) ? 'on' : ''}">${NAV_ICON[k] || ''}<span>${NAV_LABEL[k] || l}</span></button>`).join('')}</div>` : ''; }).join('')}</nav>
+    <div class="adm"><nav class="side" aria-label="Menu">${NAV_GROUPS.map(([g, keys]) => { const items = tabs.filter((t) => keys.includes(t[0])); const shut = navShut().includes(g) && !items.some((t) => t[0] === S.tab); return items.length ? `<div class="sg${shut && g !== 'Overview' ? ' shut' : ''}">${g === 'Overview' ? '' : `<button type="button" class="sgh" data-g="${g}" aria-expanded="${!shut}">${g}<span class="sgc" aria-hidden="true"></span></button>`}${items.map(([k, l]) => `<button data-t="${k}" class="${navOn(k) ? 'on' : ''}">${NAV_ICON[k] || ''}<span>${NAV_LABEL[k] || l}</span></button>`).join('')}</div>` : ''; }).join('')}</nav>
     <div class="body">${(() => { const g = SUBNAV.find((x) => x.includes(S.tab)), mine = g ? g.filter((k) => tabs.some((t) => t[0] === k)) : []; return mine.length > 1 ? `<div class="subnav">${mine.map((k) => `<button data-sub="${k}" class="${S.tab === k ? 'on' : ''}">${esc(NAV_LABEL[k] || (tabs.find((t) => t[0] === k) || [])[1] || k)}</button>`).join('')}</div>` : ''; })()}<div id="pane"></div></div></div></div>`, true);
   $$('[data-sub]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.sub; viewAdmin(); window.scrollTo({ top: 0 }); }));
   bindOut();
@@ -2867,14 +2867,14 @@ async function paneHome() {
       ${tile('pay', 'Fees', `₹${sum(rToday).toLocaleString('en-IN')} today`, `₹${sum(rMon).toLocaleString('en-IN')} this month · ${pl(rToday.length, 'receipt')} today`)}
       ${tile('students', 'Students', `${cur.length} studying`, `${neu.filter((x) => !['Enquiry', 'Withdrawn', 'Admission could not be offered'].includes(x.status || 'Enquiry')).length} new admissions in progress`)}
       ${tile('cont', 'Continue 2027–28', `${cy} continuing`, `${cn} not continuing · ${cur.length - cy - cn} not answered`)}
-      ${tile('leads', 'Enquiries', `${leadsWeek} this week`, `${pl(callsDue, 'call')} due today`)}
+      ${tile('leads', 'Enquiries', `${leadsWeek} this week`, `${pl(callsDue, 'call')} due or overdue`)}
     </div>
     <div class="card"><h2 style="margin:0 0 6px">Needs attention</h2><div class="orows">
       ${row('rounds', 'Principal sign-off waiting', prinWait, 'wait')}
       ${row('rounds', 'Ready to offer admission', toOffer, 'wait')}
       ${row('slots', '₹500 paid but no slot booked', paidNoSlot)}
       ${row('conc', 'Concessions waiting for approval', concWait)}
-      ${row('enq', 'Calls due today', callsDue)}
+      ${row('enq', 'Calls due or overdue', callsDue)}
       ${row('cont', 'Current students: 2027–28 not answered', cur.length - cy - cn)}
     </div></div>
     ${can('dash') ? '<p class="small" style="margin:4px 2px"><button class="linkbtn" data-go="dash">Full admissions dashboard with charts and Excel ›</button></p>' : ''}`;
