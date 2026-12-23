@@ -697,6 +697,7 @@ async function viewParent(pv) {
   if (!p.familyId) { $('#kids').innerHTML = '<div class="card">Your children will appear here once the school links them to your account.</div>'; return; }
   try {
     const kids = pv ? pv.kids : (await getDocs(query(collection(db, 'students'), where('familyId', '==', p.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+    if (!pv) { S.famKids = kids; bottomNav(); }
     if (!kids.length) { $('#kids').innerHTML = '<div class="card">No children are linked yet. Please contact the school office.</div>'; return; }
     $('#kids').innerHTML = famHero(p, kids) + (kids.length > 1 ? `<div class="ktabs" role="tablist">${kids.map((k, i) => `<button role="tab" class="ktab ${i ? '' : 'on'}" data-ktab="${k.id}"><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span><span><b>${esc(k.name.split(' ')[0])}</b><small>${esc(k.grade || '')}</small></span></button>`).join('')}</div>` : '') + kids.map((k, i) => `<div class="card kidcard ${i ? 'khide' : ''}" id="kid-${k.id}">
       <div class="row kidhead"><span class="av big ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span><div class="grow"><div style="font-size:18px;font-weight:700">${esc(k.name)}</div>
@@ -950,7 +951,8 @@ function bottomNav() {
   } else if (view === 'parent' && S.profile?.role === 'parent' || view === 'parent') {
     if (S.preview) return;
     const P = [['home', 'Home', '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>'], ['pay', 'Payments', '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>'], ['slot', 'Slot', '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>'], ['fam', 'Family', '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>'], ['help', 'Help', '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>']];
-    nav.innerHTML = P.map(([k, l, d]) => `<button data-pb="${k}" class="${(S.ptab || 'home') === k ? 'on' : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg><span>${l}</span></button>`).join('');
+    const P2 = famNeedsAdmission() ? P : P.map((x) => (x[0] === 'slot' ? ['plans', '2027–28', '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.3 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>'] : x));
+    nav.innerHTML = P2.map(([k, l, d]) => `<button data-pb="${k}" class="${(S.ptab || 'home') === k ? 'on' : ''}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg><span>${l}</span></button>`).join('');
     document.body.appendChild(nav);
     $$('[data-pb]', nav).forEach((b) => (b.onclick = () => parentTab(b.dataset.pb)));
   }
@@ -979,6 +981,7 @@ function parentTab(k) {
   if (k === 'help') return viewParentHelp();
   if (k === 'pay') return viewParentPay();
   if (k === 'fam') return viewFamily();
+  if (k === 'plans') return viewPlans((S.famKids || []).filter((x) => isContKid(x)).length ? S.famKids.filter((x) => isContKid(x)) : S.famKids || []);
   if (k === 'slot') return viewParent().then(() => {
     const el = k === 'pay' ? $('.paid, .paylist, [data-sec=pay]') || [...$$('#kids b, #kids h3')].find((x) => /Payments & receipts/.test(x.textContent)) : $('[data-slot], [data-slotx]') || [...$$('#kids .box b')].find((x) => /Interaction Slot/.test(x.textContent));
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); else toast(k === 'pay' ? 'No payments yet.' : 'The Interaction Slot opens after the application and the ₹500 are done.');
@@ -1106,8 +1109,11 @@ function paneHelp() {
 // ---------- Parent: Payments & receipts (all children) and My family ----------
 async function parentKids() {
   const p = S.profile; if (!p || !p.familyId) return [];
-  return (await getDocs(query(collection(db, 'students'), where('familyId', '==', p.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+  const kids = (await getDocs(query(collection(db, 'students'), where('familyId', '==', p.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+  S.famKids = kids; return kids;
 }
+// a family with only current students never sees the admission steps (application, ₹500, Interaction Slot)
+const famNeedsAdmission = () => (S.famKids || []).some((k) => !k.existing && !['Withdrawn', 'Admission could not be offered'].includes(k.status || ''));
 async function viewParentPay() {
   document.body.dataset.view = 'parent'; S.ptab = 'pay';
   render(`<div class="wrap">${topBar('Payments & receipts', 'Elite Global School')}<div class="body" id="ppay"><div class="card muted">Loading…</div></div></div>`);
@@ -3627,7 +3633,7 @@ async function viewContinue(k) {
 async function paneContinue() {
   const pane = $('#pane'); pane.innerHTML = '<div class="card muted">Loading…</div>';
   let studs = [], users = [];
-  try { studs = (await loadStudents()).filter(isContKid); users = (await getDocs(query(collection(db, 'users'), where('role', '==', 'parent')))).docs.map((d) => d.data()); }
+  try { studs = (await loadStudents()).filter(isContKid); users = (await getDocs(collection(db, 'users'))).docs.map((d) => d.data()); }
   catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
   const camp = myCampus(); if (camp !== 'BOTH') studs = studs.filter((s) => s.campus === camp);
   const hasLogin = new Set(users.map((u) => u.familyId || u.mobile));
