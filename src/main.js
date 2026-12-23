@@ -1309,7 +1309,7 @@ function viewAdmin() {
 }
 
 const navShut = () => { try { return JSON.parse(localStorage.getItem('egs_navshut') || '[]'); } catch (e) { return []; } };
-const STATUS_GROUPS = [['', 'All'], ['current', 'Studying (confirmed)'], ['progress', 'Admission in progress'], ['enquiry', 'Enquiry only'], ['closed', 'Not admitted / withdrawn']];
+const STATUS_GROUPS = [['', 'All'], ['current', 'Confirmed (studying now + new for 2027–28)'], ['progress', 'Admission in progress'], ['enquiry', 'Enquiry only'], ['closed', 'Not admitted / withdrawn']];
 function statusGroup(st) {
   st = st || 'Enquiry';
   if (st === 'Enrolment Confirmed') return 'current';
@@ -2948,7 +2948,7 @@ async function paneHome() {
     <div class="otiles">
       ${tile('rounds', 'Admissions 2027–28', pl(slotsToday, 'slot') + ' today', `${inRounds} in the rounds · ${offered} offered`, 'today')}
       ${tile('pay', 'Fees', `₹${sum(rToday).toLocaleString('en-IN')} today`, `₹${sum(rMon).toLocaleString('en-IN')} this month · ${pl(rToday.length, 'receipt')} today`)}
-      ${tile('students', 'Students', `${cur.length} studying`, `${neu.filter((x) => !['Enquiry', 'Withdrawn', 'Admission could not be offered'].includes(x.status || 'Enquiry')).length} new admissions in progress`)}
+      ${tile('students', 'Students', `${cur.length} studying now`, `${neu.filter((x) => x.status === 'Enrolment Confirmed').length} new confirmed for 2027–28 · ${neu.filter((x) => !['Enquiry', 'Withdrawn', 'Admission could not be offered', 'Enrolment Confirmed'].includes(x.status || 'Enquiry')).length} in progress`)}
       ${tile('cont', 'Continue 2027–28', `${cy} continuing`, `${cn} not continuing · ${cur.length - cy - cn} not answered`)}
       ${tile('leads', 'Enquiries', `${leadsWeek} this week`, `${pl(callsDue, 'call')} due or overdue`)}
     </div>
