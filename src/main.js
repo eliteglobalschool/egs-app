@@ -42,7 +42,8 @@ const normEmail = (e) => String(e || '').trim().toLowerCase();
 async function emailVerified(e) { e = normEmail(e); if (!e) return false; try { return (await getDoc(doc(db, 'emailChecks', e))).exists(); } catch (x) { return false; } }
 async function sendEmailCheck(e) {
   e = normEmail(e); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new Error('Please enter a valid email address.');
-  await sendSignInLinkToEmail(authV, e, { url: appLink('ve=1&em=' + encodeURIComponent(e)), handleCodeInApp: true });
+  try { await sendSignInLinkToEmail(authV, e, { url: appLink('ve=1&em=' + encodeURIComponent(e)), handleCodeInApp: true }); }
+  catch (err) { if (/operation-not-allowed/.test(String(err.code || err.message))) throw new Error('Email checking is not switched on yet. The school will switch it on soon – your email is saved.'); throw err; }
 }
 // Our own page for the links in Firebase emails (Templates → Customize action URL = this app's address)
 // ---------- In-app pop-ups (never the browser's own "… says" boxes) ----------
