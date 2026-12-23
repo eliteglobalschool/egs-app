@@ -781,3 +781,8 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .wl2-hero.plain>*{position:relative}.wl2-art{position:absolute!important;left:0;right:0;bottom:-6px;opacity:.16;pointer-events:none}.wl2-art svg{width:100%;height:auto;display:block}
 .wl2-hero.plain::after{content:'';position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,#E8A33A,#F2C46B,#E8A33A)}
 .wl2-art{opacity:.07!important}
+/* plans: tighter campus cards */
+.pl-img{height:130px}.pl-cb{padding:12px 14px 14px}.pl-cb h3{margin:4px 0 8px;font-size:18px}.pl-tag{font-size:11px;padding:3px 8px}
+.pl-icons{gap:5px;margin-top:6px}.pl-ic{padding:5px 8px;gap:8px;border-radius:10px}.pl-ic i{width:26px;height:26px;font-size:14px;border-radius:8px}
+.pl-ic span{font-size:12.5px!important;font-weight:600}
+.pl-camps .pl-camp:first-child .pl-icons{grid-template-columns:repeat(2,minmax(0,1fr))}
