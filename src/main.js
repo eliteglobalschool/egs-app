@@ -1372,11 +1372,40 @@ const isMoney = () => ['admin', 'office', 'accounts'].includes(S.profile?.role);
 // For placement and support only: the Interaction and the Parents Meeting do not decide admission.
 const ROUND_STAGES = ['Enquiry', 'Application submitted', 'Slot booked', 'Documents verified', 'Interaction done', 'Parents Meeting done', 'Admission Offered', 'Enrolment Confirmed'];
 const READY = ['Settling in well', 'Needs a little time', 'Needs support'];
-async function getRounds(sid) { try { const d = await getDoc(doc(db, 'rounds', sid)); return d.exists() ? d.data() : {}; } catch (e) { return {}; } }
+async function getRounds(sid, fid) {
+  let r = {}; try { const d = await getDoc(doc(db, 'rounds', sid)); r = d.exists() ? d.data() : {}; } catch (e) { /* not yet */ }
+  if (fid) { try { const f = await getDoc(doc(db, 'famRounds', fid)); if (f.exists()) r.fam = f.data(); } catch (e) { /* not yet */ } }
+  return r;
+}
 const rWho = (x) => (x && x.by ? `${esc(x.by)} · ${esc(fmtDate(x.at))}` : '');
+// Vice Principal's round: guided questions. "About the family" is kept once per family (famRounds/{familyId});
+// "About this child" is kept per child (rounds/{studentId}.vp). Fees are NOT discussed here – the Admin Manager does that.
+const VP_FAM_Q = [
+  ['work', 'Work and background', 'Father\'s and mother\'s work, education, native place, languages spoken at home'],
+  ['home', 'Where they live and travel', 'Area, distance to the campus, transport needed or not'],
+  ['moves', 'Family changes and moves', 'Moves between cities, family events (illness, loss), who the child lives with'],
+  ['mind', 'Parents\' mindset and expectations', 'Why Elite, what they want for the child, how involved they will be, values at home'],
+];
+const VP_KID_Q = [
+  ['school', 'Schooling so far', 'Previous schools and classes, gaps, reasons for moving'],
+  ['acad', 'Academics', 'What the child enjoys or finds hard – reading, writing, numbers; the parents\' view'],
+  ['well', 'Well-being and health', 'Health, sleep, food, feelings after changes, anything the school should know'],
+  ['behave', 'Behaviour at home', 'Daily routine, screen time, friends and siblings, how the child meets new people'],
+];
+const OFFICE_FEE_CHECKS = ['Fee for the class explained (Term 1, Term 2, full year)', 'Payment plan agreed', 'Transport fee explained (if needed)', 'Concession questions handled by the office', 'Payments & receipts in the app shown'];
+function appFacts(s) {
+  const a = s.application || {}, f = a.father || {}, m = a.mother || {}, j = (x) => x.filter(Boolean).join(', ');
+  const rows = [['Father', j([f.name, f.occupation, f.office, f.qualification])], ['Mother', j([m.name, m.occupation, m.office, m.qualification])],
+    ['Home', a.address], ['Previous school', a.prevAttending === 'Yes' || a.prevSchool ? j([a.prevSchool, a.prevClass, a.prevBoard, a.prevLeft && 'left ' + a.prevLeft]) : 'Not attending a school'],
+    ['Health', a.healthIssue === 'Yes' ? j([a.disability !== 'None' && a.disability, a.illness !== 'None' && a.illness]) : a.healthIssue ? 'None declared' : ''],
+    ['Brothers / sisters', a.onlyChild === 'Yes' ? 'Only child' : a.siblings], ['Reason for choosing Elite', a.reason]].filter((r) => r[1]);
+  return rows.length ? `<details class="rnd" style="background:#F9FAFD"><summary><b>From the application form</b> <span class="small muted">– already given by the parent, no need to ask again</span></summary>
+    <table class="small" style="margin-top:6px">${rows.map(([k, v]) => `<tr><td class="muted" style="padding:3px 12px 3px 0;white-space:nowrap">${k}</td><td>${esc(v)}</td></tr>`).join('')}</table></details>` : '';
+}
 const RN_PHRASES = {
   ri_notes: ['Settled in quickly and joined the activities', 'Shy at first, warmed up with a little support', 'Follows simple instructions', 'Recognises letters and numbers', 'Good attention for the age', 'Needs help to stay focused', 'Needs support with writing / pencil grip', 'Speaks mainly the mother tongue – English support suggested', 'Enjoys drawing / stories / music'],
-  rv_notes: ["Parents' expectations discussed and aligned", 'Fee plan and due dates explained', 'Parents asked for a payment plan', 'Transport needed – route noted', 'Sibling / relative already at Elite', 'Interested in Smart Campus / transfer', 'Follow-up call needed', 'Both parents attended'],
+  rv_notes: ['Both parents attended', 'Parents are educated and articulate', "Parents' expectations discussed and aligned", 'Family returning to Chennai after a break', 'Child may need settling-in support after the move', 'Transport needed – route noted', 'Interested in Smart Campus', 'Follow-up call needed'],
+  ro_notes: ['Fee for the class explained', 'Parents chose Term 1 + Term 2', 'Parents chose the full-year payment', 'Transport fee explained', 'Parents asked about a concession – office to follow up', 'Will pay Term 1 at the office'],
   rp_notes: ['Parents Meeting held – both parents present', 'Placement in the class applied for', 'Remedial support suggested in Term 1', 'English language support suggested', 'Parents agreed to support learning at home', 'Age request letter signed by the parent', 'Parents briefed on school values and routines'],
 };
 const phraseChips = (id) => `<div class="rchips">${(RN_PHRASES[id] || []).map((x) => `<button type="button" class="rchip" data-ph="${id}">${esc(x)}</button>`).join('')}</div>`;
@@ -1398,14 +1427,15 @@ async function saveScores(s) {
 }
 function roundsCard(s, R) {
   if (s.existing || !ROUND_STAGES.includes(s.status || 'Enquiry') || !['admin', 'office'].includes(S.profile.role)) return '';
-  const I = R.inter || {}, V = R.vp || {}, P = R.prin || {}, isMgmt = S.profile.role === 'admin', canI = isMgmt || S.profile.role === 'office';
+  const I = R.inter || {}, V = R.vp || {}, P = R.prin || {}, O = R.office || {}, FR = R.fam || {}, isMgmt = S.profile.role === 'admin', canI = isMgmt || S.profile.role === 'office';
   const gradeOpts = (v) => `<option value="">Same as applied (${esc((s.application || {}).grade || s.grade)})</option>` + GRADES.filter((g) => gradesFor(s.campus).includes(g)).map((g) => `<option ${v === g ? 'selected' : ''}>${esc(g)}</option>`).join('');
   const tick = (x) => (x && x.at ? '✓' : '–');
   const ta = (id, v, ph, dis) => `<textarea id="${id}" rows="3" placeholder="${esc(ph)}" ${dis ? 'disabled' : ''}>${esc(v || '')}</textarea>`;
   return `<div class="card" id="rcard"><h2 style="margin:0 0 2px">Admission rounds</h2>
     <p class="small muted" style="margin:0 0 10px">For placement and support only – the Interaction and the Parents Meeting do not decide admission. Visible only to Management and the admin office, never to parents.</p>
     ${isMgmt ? `<p class="small" style="margin:0 0 8px">${scLine(s)}</p>` : ''}
-    <div class="rsteps4"><span class="${I.at ? 'on' : ''}">${tick(I)} 1 · Student Interaction</span><span class="${V.at ? 'on' : ''}">${tick(V)} 2 · Vice Principal</span><span class="${P.signed ? 'on' : ''}">${P.signed ? '✓' : '–'} 3 · Principal</span><span class="${s.admissionNo ? 'on' : ''}">${s.admissionNo ? '✓' : '–'} 4 · Admission office</span></div>
+    <div class="rsteps4"><span class="${I.at ? 'on' : ''}">${tick(I)} 1 · Student Interaction</span><span class="${V.at ? 'on' : ''}">${tick(V)} 2 · Vice Principal</span><span class="${P.signed ? 'on' : ''}">${P.signed ? '✓' : '–'} 3 · Principal</span><span class="${O.at ? 'on' : ''}">${O.at ? '✓' : '–'} 4 · Admission office</span></div>
+    ${appFacts(s)}
     <details class="rnd" ${I.at ? '' : 'open'}><summary><b>1 · Student Interaction</b> <span class="small muted">${rWho(I)}</span></summary>
       <div class="grid2"><div><label for="ri_by">Conducted by</label><input id="ri_by" value="${esc(I.conductedBy || '')}" placeholder="Teacher / coordinator name" ${canI ? '' : 'disabled'}></div>
       <div><label for="ri_ready">How the child settled in</label><select id="ri_ready" ${canI ? '' : 'disabled'}><option value="">–</option>${READY.map((x) => `<option ${I.ready === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
@@ -1415,8 +1445,13 @@ function roundsCard(s, R) {
       <label for="ri_notes">Observations and support the child may need <span class="small muted">· tap a phrase to add it</span></label>${canI ? phraseChips('ri_notes') : ''}${ta('ri_notes', I.notes, 'Strengths, interests, areas needing support…', !canI)}
       ${canI ? '<button class="btn small" id="ri_save" style="margin-top:8px">Save Interaction notes</button>' : ''}</details>
     <details class="rnd" ${I.at && !V.at ? 'open' : ''}><summary><b>2 · Vice Principal's round</b> <span class="small muted">${rWho(V)}</span></summary>
-      ${isMgmt ? `<div class="grid2" style="margin-top:6px">${scSel(s, 'parent')}${scSel(s, 'engage')}${scSel(s, 'income')}${scSel(s, 'distance')}</div>` : ''}
-      <label for="rv_notes">Vice Principal's notes <span class="small muted">· tap a phrase to add it</span></label>${isMgmt ? phraseChips('rv_notes') : ''}${ta('rv_notes', V.notes, 'About the family, expectations explained, follow-ups…', !isMgmt)}
+      <p class="small muted" style="margin:4px 0 8px">Academics, well-being, behaviour at home and the family – fees are explained by the Admin Manager in step 4.</p>
+      <h4 style="margin:6px 0 4px">About the family <span class="small muted" style="font-weight:400">${FR.at ? '· ' + rWho(FR) + ' · shared with brothers and sisters' : '· filled once for brothers and sisters'}</span></h4>
+      ${VP_FAM_Q.map(([k, l, ph]) => `<label for="vf_${k}">${l}</label><textarea id="vf_${k}" rows="2" placeholder="${esc(ph)}" ${isMgmt ? '' : 'disabled'}>${esc((FR.a || {})[k] || '')}</textarea>`).join('')}
+      ${isMgmt ? `<div class="grid2" style="margin-top:6px">${scSel(s, 'parent')}${scSel(s, 'engage')}${scSel(s, 'distance')}</div>` : ''}
+      <h4 style="margin:12px 0 4px">About ${esc(s.name.split(' ')[0])}</h4>
+      ${VP_KID_Q.map(([k, l, ph]) => `<label for="vk_${k}">${l}</label><textarea id="vk_${k}" rows="2" placeholder="${esc(ph)}" ${isMgmt ? '' : 'disabled'}>${esc((V.a || {})[k] || '')}</textarea>`).join('')}
+      <label for="rv_notes">Summary <span class="small muted">· tap a phrase to add it</span></label>${isMgmt ? phraseChips('rv_notes') : ''}${ta('rv_notes', V.notes, 'Your overall impression…', !isMgmt)}
       ${isMgmt ? '<button class="btn small" id="rv_save" style="margin-top:8px">Save Vice Principal\'s round</button>' : ''}</details>
     <details class="rnd" ${V.at && !P.signed ? 'open' : ''}><summary><b>3 · Principal's round (Parents Meeting)</b> <span class="small muted">${P.signed ? '✓ signed off · ' : ''}${rWho(P)}</span></summary>
       <div class="grid2"><div><label for="rp_place">Class / section placement</label><select id="rp_place" ${isMgmt ? '' : 'disabled'}>${gradeOpts(P.place)}</select></div>
@@ -1426,6 +1461,11 @@ function roundsCard(s, R) {
       <label for="rp_notes">Principal's notes <span class="small muted">· tap a phrase to add it</span></label>${isMgmt ? phraseChips('rp_notes') : ''}${ta('rp_notes', P.notes, 'Points discussed in the Parents Meeting…', !isMgmt)}
       ${isMgmt ? `<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin-top:8px"><input id="rp_sign" type="checkbox" ${P.signed ? 'checked' : ''} style="width:18px;min-height:18px"> Parents Meeting held – signed off by the Principal</label>
       <button class="btn small" id="rp_save" style="margin-top:8px">Save Principal's round</button>` : (P.signed ? '' : '<p class="small muted">Waiting for the Principal.</p>')}</details>
+    <details class="rnd" ${P.signed && !O.at ? 'open' : ''}><summary><b>4 · Admission office – fees explained by the Admin Manager</b> <span class="small muted">${rWho(O)}</span></summary>
+      <div class="checks" style="margin-top:6px">${OFFICE_FEE_CHECKS.map((c, i) => `<label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" data-ofc="${i}" ${(O.checks || []).includes(i) ? 'checked' : ''} ${canI ? '' : 'disabled'} style="width:18px;min-height:18px"> ${esc(c)}</label>`).join('')}</div>
+      ${isMgmt ? `<div class="grid2" style="margin-top:6px">${scSel(s, 'income')}</div>` : ''}
+      <label for="ro_notes">Admin Manager's notes <span class="small muted">· tap a phrase to add it</span></label>${canI ? phraseChips('ro_notes') : ''}${ta('ro_notes', O.notes, 'Plan chosen, questions asked, follow-ups…', !canI)}
+      ${canI ? '<button class="btn small" id="ro_save" style="margin-top:8px">Save fee explanation</button>' : ''}</details>
     <div class="small" style="margin-top:10px">${P.signed ? '✓ The admin office can now offer admission.' : '<b>Admission Offered</b> opens once the Principal signs off the Parents Meeting.'}</div></div>`;
 }
 function bindRounds(s, R, reload) {
@@ -1442,7 +1482,18 @@ function bindRounds(s, R, reload) {
   });
   if ($('#ri_save')) $('#ri_save').onclick = () => save($('#ri_save'), 'inter', { conductedBy: $('#ri_by').value.trim(), ready: $('#ri_ready').value, lang: $('#ri_lang').value.trim(), place: $('#ri_place').value, notes: $('#ri_notes').value.trim() },
     { history: arrayUnion(historyEntry('Admission rounds: Student Interaction notes saved')) });
-  if ($('#rv_save')) $('#rv_save').onclick = () => save($('#rv_save'), 'vp', { notes: $('#rv_notes').value.trim() }, { history: arrayUnion(historyEntry("Admission rounds: Vice Principal's round saved")) });
+  if ($('#rv_save')) $('#rv_save').onclick = () => busy($('#rv_save'), async () => {
+    const fa = {}, ka = {}; VP_FAM_Q.forEach(([k]) => { fa[k] = $('#vf_' + k).value.trim(); }); VP_KID_Q.forEach(([k]) => { ka[k] = $('#vk_' + k).value.trim(); });
+    try {
+      await saveScores(s);
+      if (s.familyId) await setDoc(doc(db, 'famRounds', s.familyId), { a: fa, by: me, at: now(), updated: serverTimestamp() }, { merge: true });
+      await setDoc(doc(db, 'rounds', s.id), { vp: { a: ka, notes: $('#rv_notes').value.trim(), by: me, at: now() }, studentId: s.id, campus: s.campus, updated: serverTimestamp() }, { merge: true });
+      await updateDoc(doc(db, 'students', s.id), { history: arrayUnion(historyEntry("Admission rounds: Vice Principal's round saved")) });
+      toast('Saved.'); reload();
+    } catch (e) { toast(niceError(e)); }
+  });
+  if ($('#ro_save')) $('#ro_save').onclick = () => save($('#ro_save'), 'office', { checks: $$('#rcard [data-ofc]').filter((x) => x.checked).map((x) => Number(x.dataset.ofc)), notes: $('#ro_notes').value.trim() },
+    { history: arrayUnion(historyEntry('Admission rounds: fees explained by the Admin Manager')) });
   if ($('#rp_save')) $('#rp_save').onclick = () => {
     const signed = $('#rp_sign').checked;
     save($('#rp_save'), 'prin', { place: $('#rp_place').value, section: $('#rp_sec').value.trim(), conditions: $('#rp_cond').value.trim(), notes: $('#rp_notes').value.trim(), signed },
@@ -1493,7 +1544,7 @@ async function studentDetail(s) {
   let sibs = [];
   try { sibs = (await getDocs(query(collection(db, 'students'), where('familyId', '==', s.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => x.id !== s.id); } catch (e) { /* ignore */ }
   if (S.profile.role === 'admin') { try { const pr = await getDoc(doc(db, 'profiles', s.id)); s.scorecard = pr.exists() ? pr.data() : null; } catch (e) { s.scorecard = null; } }
-  const R = !s.existing && ROUND_STAGES.includes(s.status || 'Enquiry') && ['admin', 'office'].includes(S.profile.role) ? await getRounds(s.id) : {};
+  const R = !s.existing && ROUND_STAGES.includes(s.status || 'Enquiry') && ['admin', 'office'].includes(S.profile.role) ? await getRounds(s.id, s.familyId) : {};
   const hist = (s.history || []).slice().reverse().map((h) => `<tr><td>${esc(fmtDate(h.at))}</td><td>${esc(h.what)}</td><td class="muted">${esc(h.by || '')}</td></tr>`).join('');
   const st = s.status || 'Enquiry';
   pane.innerHTML = `<div><button class="btn ghost small" id="back">← All students</button></div>

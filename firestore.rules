@@ -144,10 +144,15 @@ service cloud.firestore {
       allow create, update: if request.auth != null && request.auth.token.email == em && request.auth.token.email_verified == true;
     }
     // Admission rounds (Student Interaction, Vice Principal, Principal) – never readable by parents
+    // Vice Principal's notes about the family (once for brothers and sisters) – never readable by parents
+    match /famRounds/{fid} {
+      allow read: if isAdmin() || hasRole('office');
+      allow write: if isAdmin();
+    }
     match /rounds/{sid} {
       allow read: if isAdmin() || hasRole('office');
       allow create, update: if isAdmin()
-        || (hasRole('office') && request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys().hasOnly(['inter', 'studentId', 'campus', 'updated']));
+        || (hasRole('office') && request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys().hasOnly(['inter', 'office', 'studentId', 'campus', 'updated']));
       allow delete: if isAdmin();
     }
     match /students/{sid} {
