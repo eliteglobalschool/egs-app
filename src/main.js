@@ -1494,9 +1494,9 @@ async function saveScores(s) {
 function stuStrip(s, R) {
   const st = s.status || 'Enquiry', i = STATUS.indexOf(st), f = (() => { try { return feeInfo(s); } catch (e) { return {}; } })();
   const steps = s.existing ? [] : [
-    ['Application + ₹500', !!(s.appSubmitted && s.appFee), 'acts'], ['Slot', !!s.slot, 'acts'], ['Documents', i >= 3, 'nextstep'],
+    ['Application', !!(s.appSubmitted && s.appFee), 'st1'], ['Slot', !!s.slot, 'st2'], ['Documents', i >= 3, 'st3'],
     ['Interaction', !!((R.inter || {}).at) || i >= 4, 'rcard'], ['Vice Principal', !!((R.vp || {}).at), 'rcard'], ['Principal', !!s.prinSigned, 'rcard'],
-    ['Fees & referral', !!((R.office || {}).at), 'rcard'], ['Offered', i >= 6, 'rcard'], ['Fees paid', i >= 6 && !f.balance, 'nextstep'], ['Confirmed', st === 'Enrolment Confirmed', 'nextstep']];
+    ['Fees & referral', !!((R.office || {}).at), 'rcard'], ['Offered', i >= 6, 'rcard'], ['Fees paid', i >= 6 && !f.balance, 'st9'], ['Confirmed', st === 'Enrolment Confirmed', 'st10']];
   const cur = steps.findIndex((x) => !x[1]);
   return `<div class="stustrip"><div class="row" style="align-items:center;gap:10px"><div class="grow"><b>${esc(s.name)}</b> <span class="small muted">· ${esc((s.application || {}).grade || s.grade)} · ${campShort(s.campus)}${s.admissionNo ? ' · ' + esc(s.admissionNo) : ''}</span></div>${statusPill(s)}</div>
     ${steps.length ? `<div class="hsteps">${steps.map(([l, done, go], k) => `<button class="hs ${done ? 'done' : ''} ${k === cur ? 'cur' : ''}" data-go="${go}"><i>${done ? '✓' : k + 1}</i><span>${esc(l)}</span></button>`).join('')}</div>` : ''}</div>`;
@@ -1672,7 +1672,7 @@ async function studentDetail(s) {
   ${s.existing ? curFeeCard(s) : (() => {
     const app = adminAppCard(s), k = app.indexOf('<div class="card" data-fold><h2>Documents'), appA = k >= 0 ? app.slice(0, k) : app, appD = k >= 0 ? app.slice(k) : '';
     const P = officeSteps(s, R.__strip), i = STATUS.indexOf(st);
-    const stage = (no, title, sum, inner, done) => `<div class="card stg" data-fold="${!done && /<button|data-pay/.test(inner) ? 'open' : ''}"><h2><span class="stn ${done ? 'ok' : ''}">${done ? '✓' : no}</span>${esc(title)} <span class="fsum">${sum}</span></h2>${inner || '<p class="small muted" style="margin:0">Nothing here yet.</p>'}</div>`;
+    const stage = (no, title, sum, inner, done) => `<div class="card stg" id="st${no}" data-fold="${!done && /<button|data-pay/.test(inner) ? 'open' : ''}"><h2><span class="stn ${done ? 'ok' : ''}">${done ? '✓' : no}</span>${esc(title)} <span class="fsum">${sum}</span></h2>${inner || '<p class="small muted" style="margin:0">Nothing here yet.</p>'}</div>`;
     const slotSum = s.slot ? `${esc(niceDay(s.slot.date))}, ${esc(s.slot.time || '')}` : 'Not booked yet';
     const nd = DOC_LIST.filter((x) => ((s.application || {}).docs || {})[x.k]).length;
     const f = (() => { try { return feeInfo(s); } catch (e) { return {}; } })();
