@@ -733,14 +733,42 @@ async function viewParent(pv) {
     const kids = pv ? pv.kids : (await getDocs(query(collection(db, 'students'), where('familyId', '==', p.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() }));
     if (!pv) { S.famKids = kids; bottomNav(); }
     if (!kids.length) { $('#kids').innerHTML = '<div class="card">No children are linked yet. Please contact the school office.</div>'; return; }
-    $('#kids').innerHTML = famHero(p, kids) + (kids.length > 1 ? `<div class="ktabs" role="tablist">${kids.map((k, i) => `<button role="tab" class="ktab ${i ? '' : 'on'}" data-ktab="${k.id}"><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span><span><b>${esc(k.name.split(' ')[0])}</b><small>${esc(k.grade || '')}</small></span></button>`).join('')}</div>` : '') + kids.map((k, i) => `<div class="card kidcard ${i ? 'khide' : ''}" id="kid-${k.id}">
-      <div class="row kidhead"><span class="av big ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span><div class="grow"><div style="font-size:18px;font-weight:700">${esc(k.name)}</div>
-      <div class="muted small">${esc(k.grade)} · ${esc(CAMPUSES[k.campus] || '')}${k.admissionNo ? ` · Adm. No. <b>${esc(k.admissionNo)}</b>` : ''}</div></div>${statusPill(k)}</div>
-      ${k.existing && !(contCardHtml(k) + paidListHtml(k)).trim() ? yearStripHtml(k) + '</div>' : kidBody(k)}`).join('') +
-      `<div class="soon"><b>Coming soon in this app</b><span>🗓️ Attendance</span><span>📚 Homework</span><span>⏰ Timetable</span><span>📢 Circulars</span></div>`;
-    const showKid = (id) => { $$('.kidcard').forEach((c) => c.classList.toggle('khide', c.id !== 'kid-' + id)); $$('[data-ktab]').forEach((t) => t.classList.toggle('on', t.dataset.ktab === id)); };
-    $$('[data-ktab]').forEach((t) => (t.onclick = () => showKid(t.dataset.ktab)));
-    $$('[data-goto]').forEach((b) => (b.onclick = () => { showKid(b.dataset.goto); const el = $('#kid-' + b.dataset.goto); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400); } }));
+    let cur = kids.find((x) => x.id === (S.curKid || localStorage.getItem('egs_curkid'))) || kids.find((x) => !x.existing && !['Withdrawn', 'Admission could not be offered'].includes(x.status)) || kids[0];
+    S.curKid = cur.id; try { localStorage.setItem('egs_curkid', cur.id); } catch (e) { /* private mode */ }
+    const k = cur, first = (x) => String(x.name || '').split(' ')[0];
+    // header: the child's name, and a profile switcher (top right)
+    const tt = $('.top .t'); if (tt) tt.innerHTML = `<small>${esc(k.grade || '')} · ${esc(CAMPUSES[k.campus] || '')}</small><h1>${esc(k.name)}</h1>`;
+    const av = (x, cls = '') => `<span class="av ${cls} ${x.campus === 'STAR' ? 'star' : ''}">${esc(initials(x.name))}</span>`;
+    if (!$('#kidsw') && $('#helpb')) $('#helpb').insertAdjacentHTML('beforebegin', `<div class="kswrap"><button id="kidsw" class="kidsw" aria-haspopup="true" title="Switch child">${av(k, 'sm')}<span class="kswn">${esc(first(k))}</span>${kids.length > 1 ? '<span class="kswc">▾</span>' : ''}</button>
+      <div class="kswmenu" id="kswmenu" hidden><div class="kswh">${esc(p.name || 'Parent')}</div>${kids.map((x) => `<button data-kid="${x.id}" class="${x.id === k.id ? 'on' : ''}">${av(x)}<span><b>${esc(x.name)}</b><small>${esc(x.grade || '')} · ${esc(campusShort(x.campus))}</small></span>${x.id === k.id ? '<i>✓</i>' : ''}</button>`).join('')}
+      <button data-kmenu="fam"><span class="av ghost">👪</span><span><b>My family</b><small>Contact details</small></span></button></div></div>`);
+    const camp = k.campus, tel = camp === 'STAR' ? '919498070404' : '919677792342';
+    const d = k.existing && isContKid(k) && (k.cont2728 || {}).choice === 'continue' ? feeDues(k) : null;
+    const nx = contPlan(k), cc = k.cont2728 || {};
+    const others = kids.filter((x) => x.id !== k.id);
+    const tile = (id, ic, t, sub, attrs = '') => `<button class="kdt" id="${id}" ${attrs}><i>${ic}</i><b>${t}</b><small>${sub}</small></button>`;
+    $('#kids').innerHTML = famHero(p, [k]).replace(/<section class="hello">[\s\S]*$/, '') + `
+      <section class="kdhero ${k.campus === 'STAR' ? 'star' : 'smart'}"><div class="kdav">${esc(initials(k.name))}</div>
+        <div class="kdid"><div class="kdk">${esc(k.existing ? '2026–27' : '2027–28 admission')} · ${esc(k.grade || '')} · ${esc(CAMPUSES[k.campus] || '')}</div><h2>${esc(k.name)}</h2>
+          <div class="kdmeta">${k.admissionNo ? `Adm. No. <b>${esc(k.admissionNo)}</b>` : k.appSlNo ? `Application No. <b>${esc(k.appSlNo)}</b>` : ''} ${statusPill(k)}</div></div>
+        ${k.existing && nx ? `<div class="kdyr"><span>2027–28</span><b>${esc(nx.next)}</b><small>${cc.choice === 'continue' ? '✓ Confirmed' : cc.choice === 'discontinue' ? 'Not continuing' : 'Plans to share'}</small></div>` : ''}</section>
+      <div class="kdtiles">
+        ${tile('hq_pay', '💳', 'Fees &amp; receipts', d && d.bal ? `Next: ${rupees(d.fullChosen ? d.full : d.t1 || d.t2)}` : 'Pay and download')}
+        ${k.existing && isContKid(k) ? tile('hq_plan', '🎒', '2027–28 plans', cc.choice === 'continue' ? 'Confirmed ✓' : cc.choice ? 'Answered' : 'Tell us by ' + esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, '')), `data-cont="${k.id}"`) : ''}
+        ${tile('hq_fam', '👪', 'My family', 'Contact details')}
+        ${tile('hq_help', '❓', 'Help &amp; FAQs', 'Answers in one tap')}
+        <a class="kdt" href="tel:+${tel}"><i>📞</i><b>Call the campus</b><small>${campusShort(camp)} office</small></a>
+        <a class="kdt" href="https://wa.me/${tel}" target="_blank" rel="noopener"><i>💬</i><b>WhatsApp</b><small>Message the office</small></a></div>
+      <div class="card kidcard" id="kid-${k.id}">${k.existing && !(contCardHtml(k) + paidListHtml(k)).trim() ? yearStripHtml(k) : kidBody(k)}</div>
+      ${others.length ? `<div class="kdothers"><span>Also in your family:</span>${others.map((x) => `<button data-kid="${x.id}">${av(x)}<b>${esc(first(x))}</b><small>${esc(x.grade || '')}${isContKid(x) && !x.cont2728 && contOpen() ? ' · <em>2027–28 plans to share</em>' : ''}</small></button>`).join('')}</div>` : ''}
+      <div class="soon"><b>Coming soon in this app</b><span>🗓️ Attendance</span><span>📚 Homework</span><span>⏰ Timetable</span><span>📢 Circulars</span></div>`;
+    const go = (id) => { S.curKid = id; viewParent(pv); window.scrollTo(0, 0); };
+    $$('[data-kid]').forEach((b) => (b.onclick = () => go(b.dataset.kid)));
+    if ($('#kidsw')) $('#kidsw').onclick = (e) => { e.stopPropagation(); const m = $('#kswmenu'); m.hidden = !m.hidden; };
+    document.addEventListener('click', (e) => { const m = $('#kswmenu'); if (m && !m.hidden && !e.target.closest('.kswrap')) m.hidden = true; });
+    if ($('[data-kmenu="fam"]')) $('[data-kmenu="fam"]').onclick = () => (pv ? toast('Preview only.') : parentTab('fam'));
+    const showKid = (id) => go(id);
+    $$('[data-goto]').forEach((b) => (b.onclick = () => { if (b.dataset.goto !== k.id) return showKid(b.dataset.goto); const el = $('#kid-' + k.id); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400); } }));
     if ($('#hq_pay')) $('#hq_pay').onclick = () => (pv ? toast('Preview only.') : parentTab('pay'));
     if ($('#hq_fam')) $('#hq_fam').onclick = () => (pv ? toast('Preview only.') : parentTab('fam'));
     if ($('#hq_help')) $('#hq_help').onclick = () => (pv ? toast('Preview only.') : parentTab('help'));
@@ -3989,43 +4017,44 @@ async function viewContinue(k) {
   const refC = (await refCreditsByChild(k.familyId))[k.id] || 0;
   const ln = (a, b, cls2 = '') => `<div class="ln ${cls2}"><span>${a}</span><span>${b}</span></div>`;
   const fk = (S.planKids || [k]).filter((x) => isContKid(x));
-  render(`<div class="wrap mid">${topBar('2027–28', k.name)}<div class="body">
+  const co = concOff2728(k), c1 = Math.round(co * 0.6), concs = (k.concessions || []).filter((c) => ['term', 'kit', 'all'].includes(c.appliesTo));
+  const pay = Math.max(0, p.youPay - co - refC), T1 = Math.max(0, p.t1 - c1 - refC), T2 = Math.max(0, p.t2 - (co - c1)), FY = Math.max(0, p.full - co - refC);
+  const ddl = esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, '')), t2d = esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''));
+  const inc = ['Tuition for the full year', 'Learning kit – books, notebooks, uniform material, school bag, shoes and stationery', 'Remedial classes for children who need extra help', ...(p.campus === 'SMART' ? [`Evening sports – one martial art and one sport (worth ${rupees(SMART_SPORTS_FREE)} a term)`] : [])];
+  const exc = ['School transport – by route and stop', ...(p.campus === 'STAR' ? [`Evening sports at Star Campus – optional, ${rupees(SPORTS_FEE)} a term for one sport`] : []), ...(p.next === 'Grade 9' ? ['JEE / NEET foundation (Grade 9) – optional, details before it begins'] : []), 'Optional: field trips, competition and Olympiad fees, event costumes, extra uniform sets, lost books or ID cards'];
+  render(`<div class="wrap mid">${topBar('2027–28', k.name)}<div class="body cform">
   ${fk.length > 1 ? `<div class="ktabs">${fk.map((x) => `<button class="ktab ${x.id === k.id ? 'on' : ''}" data-kgo="${x.id}"><span class="av ${x.campus === 'STAR' ? 'star' : ''}">${esc(initials(x.name))}</span><span><b>${esc(x.name.split(' ')[0])}</b><small>${x.cont2728 ? '✓ Answered' : 'To answer'}</small></span></button>`).join('')}</div>` : ''}
-  <div class="steps3"><span class="on" id="st1">1 · See the fee</span><span id="st2">2 · Your choice</span><span id="st3">3 · Details &amp; send</span></div>
-  <details class="card contcard" id="cp_fee"><summary class="feesum"><span class="stepn">1</span><b>See ${esc(k.name.split(' ')[0])}'s 2027–28 fee</b><span class="small muted"> – what is included and what is not. Tap to open.</span></summary>
-    <h2 style="margin:10px 0 2px">${esc(k.name)} – ${esc(cls)}, 2027–28</h2><div class="muted small">${p.star5 ? 'Grade 6 onwards is at Smart Campus, Madhavaram. The campus-transfer benefit of ₹2,000 is included.' : esc(CAMPUSES[p.campus] || '')}</div>
-    <div class="feecard">${ln(`2027–28 fee for ${esc(p.next)}`, p.newYear.toLocaleString('en-IN'))}
-      ${p.benefit ? ln('Your Elite family benefit', '− ' + p.benefit.toLocaleString('en-IN'), 'g') : ''}
-      ${(k.concessions || []).filter((c) => ['term', 'kit', 'all'].includes(c.appliesTo)).map((c) => ln(esc(c.label) + ' (approved)', '− ' + concEstimate(k, c).toLocaleString('en-IN'), 'g')).join('')}
-      ${refC ? ln('Referral benefit, 2027–28 (off your next payment)', '− ' + refC.toLocaleString('en-IN'), 'g') : ''}
-      ${(() => { const co = concOff2728(k), c1 = Math.round(co * 0.6); return `<div class="ln t"><b>You pay for 2027–28</b><span class="big">${rupees(Math.max(0, p.youPay - co - refC))}</span></div>
-      ${ln('Term 1, by 5 Feb 2027 (includes the learning kit)', Math.max(0, p.t1 - c1 - refC).toLocaleString('en-IN'), 'm')}${ln(`Term 2, by ${niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')}`, Math.max(0, p.t2 - (co - c1)).toLocaleString('en-IN'), 'm')}${ln('Or the full year in one payment (₹2,000 more off)', Math.max(0, p.full - co - refC).toLocaleString('en-IN'), 'm')}`; })()}
-      <div class="save">A new family joining ${esc(p.next)} pays ${rupees(p.newFirst)} in the first year. <b>Staying with Elite saves you ${rupees(p.saving)}.</b></div></div>
-    <div class="small muted" style="margin-top:6px">The learning kit (books, notebooks, uniform material, school bag, shoes and stationery) is part of the Term 1 fee. Fees as per the school's fee schedule and Terms.</div>
-    <div class="note agegood" style="margin-top:12px;font-size:13.5px"><b>Included in the fee above:</b><ul style="margin:6px 0 0 18px;padding:0">
-      <li>Tuition for the full year</li>
-      <li>The learning kit – books, notebooks, uniform material, school bag, shoes and stationery</li>
-      <li>Remedial classes for children who need extra help</li>
-      ${p.campus === 'SMART' ? `<li>Evening sports at Smart Campus in 2027–28 – one martial art and one sport (worth ${rupees(SMART_SPORTS_FREE)} a term)</li>` : ''}</ul></div>
-    <div class="note" style="margin-top:12px;font-size:13.5px"><b>Not included in the fee above – charged separately:</b><ul style="margin:6px 0 0 18px;padding:0">
-      <li>School transport – by route and stop, for children who use the bus</li>
-      ${p.campus === 'STAR' ? `<li>Evening sports at Star Campus – optional, ${rupees(SPORTS_FEE)} a term for one sport (${SPORTS_SESSIONS} sessions)</li>` : ''}
-      ${p.next === 'Grade 9' ? '<li>JEE / NEET foundation (Grade 9) – optional; details and fees are shared before it begins</li>' : ''}
-      <li>Optional costs, informed in advance: field trips, competition and Olympiad entry fees, event costumes, extra uniform sets, and replacing lost books or ID cards</li></ul></div>
-    <details class="note" style="margin-top:10px;font-size:13.5px"><summary><b>Good to know before you confirm</b></summary><ul style="margin:6px 0 0 18px;padding:0">${GOOD_TO_KNOW().map((x) => `<li>${x}</li>`).join('')}</ul></details></details>
-  <div class="card" id="cp_choice"><div class="kicker" style="margin:0"><span class="stepn">2</span> Your choice</div>
-    <h2 style="margin:6px 0 4px">What would you like to do in 2027–28?</h2>
-    <p class="muted" style="margin:0 0 10px">Next year ${esc(k.name.split(' ')[0])} moves to <b>${esc(cls)}</b>.</p>
-    <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn grow" id="cp_pickyes">Continue at Elite</button><button class="btn ghost grow" id="cp_no">We will not continue</button></div></div>
+  <section class="cf-hero ${p.campus === 'STAR' ? 'star' : 'smart'}"><div class="kdav">${esc(initials(k.name))}</div>
+    <div class="kdid"><div class="kdk">2027–28 plans · please answer by ${ddl}</div><h2>${esc(k.name)}</h2>
+      <div class="cf-move"><span>${esc(k.grade)}<small>2026–27</small></span><i>→</i><span class="nx">${esc(p.next)}<small>2027–28 · ${esc(campusShort(p.campus))} Campus${p.star5 ? ' (moves from Star)' : ''}</small></span></div></div></section>
+  <div class="steps3 cf-steps"><span class="on" id="st1"><i>1</i>See the fee</span><span id="st2"><i>2</i>Your choice</span><span id="st3"><i>3</i>Details &amp; send</span></div>
+  <details class="card contcard cf-fee" id="cp_fee" open><summary class="feesum"><span class="stepn">1</span><b>${esc(k.name.split(' ')[0])}'s 2027–28 fee</b><span class="small muted"> – tap to hide</span></summary>
+    <div class="cf-total"><div><span>You pay for 2027–28</span><b>${rupees(pay)}</b><small>${esc(p.next)} · ${esc(CAMPUSES[p.campus] || '')}</small></div>
+      <div class="cf-save">Staying with Elite saves you <b>${rupees(p.saving + co + refC)}</b><small>A new family joining ${esc(p.next)} pays ${rupees(p.newFirst)} in the first year</small></div></div>
+    <div class="cf-terms"><div class="cf-term"><span>Term 1</span><b>${rupees(T1)}</b><small>by 5 Feb 2027 · includes the learning kit</small></div>
+      <div class="cf-term"><span>Term 2</span><b>${rupees(T2)}</b><small>by ${t2d}</small></div>
+      <div class="cf-term fy"><span>Or full year</span><b>${rupees(FY)}</b><small>one payment · ₹2,000 more off</small></div></div>
+    <div class="cf-break"><div class="ln"><span>2027–28 fee for ${esc(p.next)}</span><span>${rupees(p.newYear)}</span></div>
+      ${p.benefit ? `<div class="ln g"><span>Elite family benefit${p.star5 ? ' (incl. campus transfer ₹2,000)' : ''}</span><span>− ${rupees(p.benefit)}</span></div>` : ''}
+      ${concs.map((c) => `<div class="ln g"><span>${esc(c.label)} · approved</span><span>− ${rupees(concEstimate(k, c))}</span></div>`).join('')}
+      ${refC ? `<div class="ln g"><span>Referral benefit</span><span>− ${rupees(refC)}</span></div>` : ''}
+      <div class="ln t"><span>You pay</span><span>${rupees(pay)}</span></div></div>
+    <div class="cf-inex"><div class="cf-in"><h4>✓ Included</h4>${inc.map((x) => `<div><i>✓</i>${esc(x)}</div>`).join('')}</div>
+      <div class="cf-ex"><h4>Charged separately</h4>${exc.map((x) => `<div><i>+</i>${esc(x)}</div>`).join('')}</div></div>
+    <details class="cf-know"><summary><b>Good to know before you confirm</b></summary><ul>${GOOD_TO_KNOW().map((x) => `<li>${x}</li>`).join('')}</ul></details></details>
+  <div class="card cf-choice" id="cp_choice"><div class="kicker" style="margin:0"><span class="stepn">2</span> Your choice</div>
+    <h2 style="margin:6px 0 12px">What would you like to do in 2027–28?</h2>
+    <div class="cf-opts"><button class="cf-opt yes" id="cp_pickyes"><i>🎓</i><b>Continue at Elite</b><small>${esc(k.name.split(' ')[0])} moves to ${esc(p.next)}</small></button>
+      <button class="cf-opt no" id="cp_no"><i>👋</i><b>We will not continue</b><small>Tell us why – we will call you</small></button></div></div>
   <div id="cp_yesbox" style="display:none">
 
-  <div class="card"><div class="kicker" style="margin:0 0 6px"><span class="stepn">3</span> A few details</div><h3 style="margin:0 0 8px">How would you like to pay?</h3>
+  <div class="card"><div class="kicker" style="margin:0 0 6px"><span class="stepn">3</span> A few details</div><h3 class="cf-q" style="margin:0 0 8px"><i>💳</i>How would you like to pay?</h3>
     ${seg('cp_plan', ['Term 1 + Term 2', 'Full year (₹2,000 off)', 'Tell me about Big Savings'], c.plan || 'Term 1 + Term 2')}
     <div class="small muted" style="margin-top:6px">Big Savings: pay the term fees for 3, 5 or 7 years at today's rate and save 7%, 10% or 15%. Accounts will call you.</div>
-    <h3 style="margin:16px 0 8px">School bus in 2027–28</h3>
+    <h3 class="cf-q" style="margin:18px 0 8px"><i>🚌</i>School bus in 2027–28</h3>
     ${seg('cp_bus', ['Yes, we need the bus', 'No bus'], (c.bus || {}).use || '')}
     <div id="cp_stopw" style="margin-top:8px;${(c.bus || {}).use === 'Yes, we need the bus' ? '' : 'display:none'}"><label for="cp_stop">Bus stop / area</label><input id="cp_stop" value="${esc((c.bus || {}).stop || '')}" placeholder="e.g. Kolathur, near the post office"></div>
-    <h3 style="margin:16px 0 8px">Please check your details</h3>
+    <h3 class="cf-q" style="margin:18px 0 8px"><i>🏠</i>Please check your details</h3>
     <div class="grid2"><div><label>Mobile (login)</label><input value="${esc(k.parentMobile || k.familyId || '')}" disabled></div>
       <div><label for="cp_mail">Email</label><input id="cp_mail" type="email" value="${esc(c.email || fam.email || (k.application || {}).email || '')}"></div></div>
     <label for="cp_addr">Home address</label><textarea id="cp_addr" rows="2">${esc(c.address || fam.address || (k.application || {}).address || '')}</textarea></div>
@@ -4041,15 +4070,14 @@ async function viewContinue(k) {
   $$('input[name=cp_bus]').forEach((r) => r.addEventListener('change', () => { $('#cp_stopw').style.display = radio('cp_bus') === 'Yes, we need the bus' ? '' : 'none'; }));
   $('#cp_back').onclick = () => (S.planKids ? viewPlans(S.planKids) : viewParent());
   $$('[data-kgo]').forEach((b) => (b.onclick = () => viewContinue(fk.find((x) => x.id === b.dataset.kgo))));
-  let feeSeen = !!c.choice; const stp = (n) => [1, 2, 3].forEach((i) => $('#st' + i).classList.toggle('on', i <= n));
+  let feeSeen = true; const stp = (n) => [1, 2, 3].forEach((i) => $('#st' + i).classList.toggle('on', i <= n));
   $('#cp_fee').addEventListener('toggle', () => { if ($('#cp_fee').open) { feeSeen = true; stp(Math.max(2, $('#cp_yesbox').style.display === '' || $('#cp_nocard').style.display === '' ? 3 : 2)); } });
-  const pick = (yes) => { if (!feeSeen) { $('#cp_fee').open = true; $('#cp_fee').scrollIntoView({ behavior: 'smooth', block: 'start' }); return toast('Please look at the 2027–28 fee first (step 1).'); } stp(3); $('#cp_yesbox').style.display = yes ? '' : 'none'; $('#cp_nocard').style.display = yes ? 'none' : ''; $('#cp_pickyes').classList.toggle('ghost', !yes); $('#cp_no').classList.toggle('ghost', yes);
+  const pick = (yes) => { if (!feeSeen) { $('#cp_fee').open = true; $('#cp_fee').scrollIntoView({ behavior: 'smooth', block: 'start' }); return toast('Please look at the 2027–28 fee first (step 1).'); } stp(3); $('#cp_yesbox').style.display = yes ? '' : 'none'; $('#cp_nocard').style.display = yes ? 'none' : ''; $('#cp_pickyes').classList.toggle('sel', yes); $('#cp_no').classList.toggle('sel', !yes);
     (yes ? $('#cp_yesbox') : $('#cp_nocard')).scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   $('#cp_pickyes').onclick = () => pick(true);
   $('#cp_no').onclick = () => pick(false);
-  if (c.choice === 'continue') { $('#cp_yesbox').style.display = ''; $('#cp_pickyes').classList.remove('ghost'); }
-  else if (c.choice === 'discontinue') { $('#cp_nocard').style.display = ''; }
-  else $('#cp_no').classList.add('ghost');
+  if (c.choice === 'continue') { $('#cp_yesbox').style.display = ''; $('#cp_pickyes').classList.add('sel'); }
+  else if (c.choice === 'discontinue') { $('#cp_nocard').style.display = ''; $('#cp_no').classList.add('sel'); }
   if (c.choice) stp(3);
   const save = async (choice, btn) => {
     if (vaOn && vaOn()) return toast('View-as mode: nothing is saved.');
@@ -4066,7 +4094,7 @@ async function viewContinue(k) {
       catch (e) { return toast(niceError(e)); }
       const nx2 = nextPlanKid(S.planKids, k.id);
       render(`<div class="wrap mid">${topBar('2027–28', k.name)}<div class="body"><div class="card" style="text-align:center">${choice === 'continue'
-        ? `<div style="font-size:44px">🎉</div><h2>Thank you! ${esc(k.name)} is confirmed for ${esc(cls)}, 2027–28.</h2><p>Term 1: <b>${rupees(Math.max(0, p.t1 - Math.round(concOff2728(k) * 0.6) - refC))}</b> by 5 Feb 2027 (includes the learning kit) · Term 2: <b>${rupees(Math.max(0, p.t2 - (concOff2728(k) - Math.round(concOff2728(k) * 0.6))))}</b> by ${esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''))}${v.plan === 'Full year (₹2,000 off)' ? `, or the full year <b>${rupees(p.full)}</b>` : ''}. You can pay in this app or at the campus office.</p>${v.plan === 'Tell me about Big Savings' ? '<p class="small">Accounts will call you about Big Savings.</p>' : ''}`
+        ? `<div style="font-size:44px">🎉</div><h2>Thank you! ${esc(k.name)} is confirmed for ${esc(cls)}, 2027–28.</h2><p>Term 1: <b>${rupees(Math.max(0, p.t1 - Math.round(concOff2728(k) * 0.6) - refC))}</b> by 5 Feb 2027 (includes the learning kit) · Term 2: <b>${rupees(Math.max(0, p.t2 - (concOff2728(k) - Math.round(concOff2728(k) * 0.6))))}</b> by ${esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''))}${v.plan === 'Full year (₹2,000 off)' ? `, or the full year <b>${rupees(Math.max(0, p.full - concOff2728(k) - refC))}</b>` : ''}. You can pay in this app or at the campus office.</p>${v.plan === 'Tell me about Big Savings' ? '<p class="small">Accounts will call you about Big Savings.</p>' : ''}`
         : `<h2>Thank you for letting us know.</h2><p>Thank you for being part of the Elite family. The campus office will call you to help with the next steps.</p>`}
         ${nx2 ? `<button class="btn gold" id="cp_next" style="margin-top:8px">Next: ${esc(nx2.name.split(' ')[0])}'s plans →</button><br>` : ''}<button class="${nx2 ? 'linkbtn' : 'btn'}" id="cp_home" style="margin-top:8px">Back to home</button></div></div></div>`);
       bindOut(); bottomNav(); $('#cp_home').onclick = () => viewParent(); if (nx2) $('#cp_next').onclick = () => viewContinue(nx2);
@@ -4457,8 +4485,11 @@ function viewPlans(kids) {
   const toAnswer = kids.filter((k) => isContKid(k));
   const tile = (ic, t) => `<div class="pl-ic"><i>${ic}</i><span>${t}</span></div>`;
   const sp = (x) => `<div class="pl-sp"><i>${SPORT_ICON[x] || '🏅'}</i><span>${esc(x)}</span></div>`;
-  const camp = (img, name, place, tag, tiles) => `<article class="pl-camp">
-    <div class="pl-img" style="background-image:url('${imgUrl(img)}')"></div>
+  // the campus each child will be at in 2027–28 (Star Grade 5 moves to Smart)
+  const myCamps = new Set(kids.map((k) => (k.existing && contPlan(k) ? contPlan(k).campus : (k.application || {}).campus || k.campus)));
+  const mine = (c) => (myCamps.has(c) ? `<span class="pl-mine">${kids.length > 1 ? 'Your children\'s campus' : 'Your child\'s campus'}</span>` : '');
+  const camp = (img, name, place, tag, tiles) => `<article class="pl-camp ${myCamps.has(name.startsWith('Star') ? 'STAR' : 'SMART') ? 'mine' : ''}">
+    <div class="pl-img" style="background-image:url('${imgUrl(img)}')">${mine(name.startsWith('Star') ? 'STAR' : 'SMART')}</div>
     <div class="pl-cb"><div class="pl-tag">${tag}</div><h3>${name} <span class="pl-place">· ${place}</span></h3><div class="pl-icons">${tiles.join('')}</div></div></article>`;
   const first = nextPlanKid(toAnswer) || toAnswer[0];
   const hifz = kids.some(isMuslim), hz = hifz ? [tile('📖', 'Pre-Hifz programme')] : [];
@@ -4478,11 +4509,11 @@ function viewPlans(kids) {
 
     <div class="pl-h" id="pl-sports"><span>02</span><div><h2>Evening sports</h2><p>Coached sessions after school – 32 sessions a term for each sport.</p></div></div>
     <div class="pl-sportcols">
-      <div class="pl-spc smart"><div class="pl-free"><div class="pl-freek">Smart Campus</div><div class="pl-freev">Included in 2027–28</div><div class="pl-frees">One martial art and one sport for every Smart Campus student – a <b>${rupees(SMART_SPORTS_FEE_TXT())}</b>-a-term programme at no extra cost to you</div></div>
+      <div class="pl-spc star ${myCamps.has('STAR') ? 'mine' : ''}"><div class="pl-paid"><div class="pl-freek">Star Campus ${myCamps.has('STAR') ? '· your campus' : ''}</div><div class="pl-paidv">${rupees(SPORTS_FEE)} <small>a term</small></div><div class="pl-frees">for one sport, 32 sessions – optional, 2027–28</div></div>
+        <div class="pl-pick"><span class="pl-pickn">1</span> Choose one sport</div><div class="pl-sports">${STAR_SPORTS.map(sp).join('')}</div></div>
+      <div class="pl-spc smart ${myCamps.has('SMART') ? 'mine' : ''}"><div class="pl-free"><div class="pl-freek">Smart Campus ${myCamps.has('SMART') ? '· your campus' : ''}</div><div class="pl-freev">Included in 2027–28</div><div class="pl-frees">One martial art and one sport for every Smart Campus student – a <b>${rupees(SMART_SPORTS_FEE_TXT())}</b>-a-term programme at no extra cost to you</div></div>
         <div class="pl-pick"><span class="pl-pickn">1</span> Choose one martial art</div><div class="pl-sports">${MARTIAL.map(sp).join('')}</div>
-        <div class="pl-pick"><span class="pl-pickn">2</span> Choose one sport</div><div class="pl-sports">${GAMES.map(sp).join('')}</div></div>
-      <div class="pl-spc star"><div class="pl-paid"><div class="pl-freek">Star Campus</div><div class="pl-paidv">${rupees(SPORTS_FEE)} <small>a term</small></div><div class="pl-frees">for one sport, 32 sessions – optional, 2027–28</div></div>
-        <div class="pl-pick"><span class="pl-pickn">1</span> Choose one sport</div><div class="pl-sports">${STAR_SPORTS.map(sp).join('')}</div></div></div>
+        <div class="pl-pick"><span class="pl-pickn">2</span> Choose one sport</div><div class="pl-sports">${GAMES.map(sp).join('')}</div></div></div>
 
     <div class="pl-h" id="pl-ref"><span>03</span><div><h2>Ready to save more on your child's tuition fee?</h2><p>Bring a family you trust to Elite – for 2027–28.</p></div></div>
     ${refCardHtml(kids)}
