@@ -612,3 +612,6 @@ details.contcard:not([open]) .feesum::before{content:'▸ ';color:#C9A24B}
 .pl-hifz{display:flex;gap:12px;align-items:center;margin-top:12px;padding:12px 14px;border-radius:14px;background:linear-gradient(90deg,#EAF6F0,#F7FCF9);border:1px solid #BFE6CD}
 .pl-hifz i{font-style:normal;font-size:24px}.pl-hifz b{display:block;font-size:14.5px}.pl-hifz span{font-size:13.5px;color:#3d5a4a}
 .pl-camps{align-items:start}
+.rsteps4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 10px}.rsteps4 span{font-size:12.5px;font-weight:700;text-align:center;padding:8px 4px;border-radius:10px;background:#EEF1FA;color:#6B7390}.rsteps4 span.on{background:#E3F5EA;color:#1f7a4d}
+@media(max-width:640px){.rsteps4{grid-template-columns:1fr 1fr}}
+details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin-top:8px}details.rnd summary{cursor:pointer}
