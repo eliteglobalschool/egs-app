@@ -1665,6 +1665,7 @@ function curFeeCard(s) {
     ${isMoney() && d ? '<button class="btn small" id="cf_go" style="margin-top:10px">Collect fee</button>' : ''}</div>`;
 }
 async function studentDetail(s) {
+  try { s._ref = ((await refCreditsByChild(s.familyId)) || {})[s.id] || 0; } catch (e) { /* no referral credits */ }
   const pane = $('#pane');
   const fam = s.familyId ? (await getDoc(doc(db, 'families', s.familyId))).data() || {} : {};
   let sibs = [];
@@ -3974,7 +3975,7 @@ const isContKid = (k) => !!k.existing && !!contPlan(k);
 function contCardHtml(k) {
   if (!isContKid(k)) return '';
   const c = k.cont2728, p = contPlan(k), cls = `${p.next}${p.star5 ? ' at Smart Campus, Madhavaram' : ''}`;
-  if (c && c.choice === 'continue') return `<div class="note agegood" style="margin-top:12px">✅ <b>${esc(k.name)} is confirmed for ${esc(c.nextClass || cls)}, 2027–28.</b> Term 1: <b>${rupees(c.fee?.t1 || p.t1)}</b> by 5 Feb 2027 (includes the learning kit) · Term 2: <b>${rupees(c.fee?.t2 || p.t2)}</b> by ${esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''))}.${contOpen() ? ` <button class="linkbtn small" data-cont="${k.id}">Change my answer</button>` : ''}</div>`;
+  if (c && c.choice === 'continue') return `<div class="note agegood" style="margin-top:12px">✅ <b>${esc(k.name)} is confirmed for ${esc(c.nextClass || cls)}, 2027–28.</b> ${(() => { const d = feeDues(k); return d && d.fullChosen ? `Full year: <b>${rupees(d.full)}</b> due` : `Term 1: <b>${rupees(d ? d.t1 : p.t1)}</b> by 5 Feb 2027 (includes the learning kit) · Term 2: <b>${rupees(d ? d.t2 : p.t2)}</b>`; })()} by ${esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''))}.${contOpen() ? ` <button class="linkbtn small" data-cont="${k.id}">Change my answer</button>` : ''}</div>`;
   if (c && c.choice === 'discontinue') return `<div class="note" style="margin-top:12px">You told us ${esc(k.name)} will not continue in 2027–28. The campus office will call you. ${contOpen() ? `<button class="linkbtn small" data-cont="${k.id}">Change my answer</button>` : ''}</div>`;
   return '';
   return `<div class="note adv" style="margin-top:12px"><b>2027–28 is coming!</b> See what's new at Elite next year and tell us your plans for ${esc(k.name.split(' ')[0])}.
@@ -3995,9 +3996,10 @@ async function viewContinue(k) {
     <h2 style="margin:10px 0 2px">${esc(k.name)} – ${esc(cls)}, 2027–28</h2><div class="muted small">${p.star5 ? 'Grade 6 onwards is at Smart Campus, Madhavaram. The campus-transfer benefit of ₹2,000 is included.' : esc(CAMPUSES[p.campus] || '')}</div>
     <div class="feecard">${ln(`2027–28 fee for ${esc(p.next)}`, p.newYear.toLocaleString('en-IN'))}
       ${p.benefit ? ln('Your Elite family benefit', '− ' + p.benefit.toLocaleString('en-IN'), 'g') : ''}
+      ${(k.concessions || []).filter((c) => ['term', 'kit', 'all'].includes(c.appliesTo)).map((c) => ln(esc(c.label) + ' (approved)', '− ' + concEstimate(k, c).toLocaleString('en-IN'), 'g')).join('')}
       ${refC ? ln('Referral benefit, 2027–28 (off your next payment)', '− ' + refC.toLocaleString('en-IN'), 'g') : ''}
-      <div class="ln t"><b>You pay for 2027–28</b><span class="big">${rupees(p.youPay - refC)}</span></div>
-      ${ln('Term 1, by 5 Feb 2027 (includes the learning kit)', p.t1.toLocaleString('en-IN'), 'm')}${ln(`Term 2, by ${niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')}`, p.t2.toLocaleString('en-IN'), 'm')}${ln('Or the full year in one payment (₹2,000 more off)', p.full.toLocaleString('en-IN'), 'm')}
+      ${(() => { const co = concOff2728(k), c1 = Math.round(co * 0.6); return `<div class="ln t"><b>You pay for 2027–28</b><span class="big">${rupees(Math.max(0, p.youPay - co - refC))}</span></div>
+      ${ln('Term 1, by 5 Feb 2027 (includes the learning kit)', Math.max(0, p.t1 - c1 - refC).toLocaleString('en-IN'), 'm')}${ln(`Term 2, by ${niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')}`, Math.max(0, p.t2 - (co - c1)).toLocaleString('en-IN'), 'm')}${ln('Or the full year in one payment (₹2,000 more off)', Math.max(0, p.full - co - refC).toLocaleString('en-IN'), 'm')}`; })()}
       <div class="save">A new family joining ${esc(p.next)} pays ${rupees(p.newFirst)} in the first year. <b>Staying with Elite saves you ${rupees(p.saving)}.</b></div></div>
     <div class="small muted" style="margin-top:6px">The learning kit (books, notebooks, uniform material, school bag, shoes and stationery) is part of the Term 1 fee. Fees as per the school's fee schedule and Terms.</div>
     <div class="note agegood" style="margin-top:12px;font-size:13.5px"><b>Included in the fee above:</b><ul style="margin:6px 0 0 18px;padding:0">
@@ -4064,7 +4066,7 @@ async function viewContinue(k) {
       catch (e) { return toast(niceError(e)); }
       const nx2 = nextPlanKid(S.planKids, k.id);
       render(`<div class="wrap mid">${topBar('2027–28', k.name)}<div class="body"><div class="card" style="text-align:center">${choice === 'continue'
-        ? `<div style="font-size:44px">🎉</div><h2>Thank you! ${esc(k.name)} is confirmed for ${esc(cls)}, 2027–28.</h2><p>Term 1: <b>${rupees(p.t1)}</b> by 5 Feb 2027 (includes the learning kit) · Term 2: <b>${rupees(p.t2)}</b> by ${esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''))}${v.plan === 'Full year (₹2,000 off)' ? `, or the full year <b>${rupees(p.full)}</b>` : ''}. You can pay in this app or at the campus office.</p>${v.plan === 'Tell me about Big Savings' ? '<p class="small">Accounts will call you about Big Savings.</p>' : ''}`
+        ? `<div style="font-size:44px">🎉</div><h2>Thank you! ${esc(k.name)} is confirmed for ${esc(cls)}, 2027–28.</h2><p>Term 1: <b>${rupees(Math.max(0, p.t1 - Math.round(concOff2728(k) * 0.6) - refC))}</b> by 5 Feb 2027 (includes the learning kit) · Term 2: <b>${rupees(Math.max(0, p.t2 - (concOff2728(k) - Math.round(concOff2728(k) * 0.6))))}</b> by ${esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''))}${v.plan === 'Full year (₹2,000 off)' ? `, or the full year <b>${rupees(p.full)}</b>` : ''}. You can pay in this app or at the campus office.</p>${v.plan === 'Tell me about Big Savings' ? '<p class="small">Accounts will call you about Big Savings.</p>' : ''}`
         : `<h2>Thank you for letting us know.</h2><p>Thank you for being part of the Elite family. The campus office will call you to help with the next steps.</p>`}
         ${nx2 ? `<button class="btn gold" id="cp_next" style="margin-top:8px">Next: ${esc(nx2.name.split(' ')[0])}'s plans →</button><br>` : ''}<button class="${nx2 ? 'linkbtn' : 'btn'}" id="cp_home" style="margin-top:8px">Back to home</button></div></div></div>`);
       bindOut(); bottomNav(); $('#cp_home').onclick = () => viewParent(); if (nx2) $('#cp_next').onclick = () => viewContinue(nx2);
@@ -4121,7 +4123,7 @@ function feeInfo(s) {
   const canConcession = !waiver && day0 && day0 >= FEE.concessionFrom[camp] && day0 <= FEE.concessionTill;
   const advPaid = s.advanceFee ? s.advanceFee.amount : 0;
   const advOnTime = s.advanceFee && isoDay(s.advanceFee.at) <= resEnd;
-  const enrol = waiver ? 0 : canConcession && advOnTime ? FEE.enrol - FEE.concession : FEE.enrol;
+  const enrol = waiver ? 0 : Math.max(0, (canConcession && advOnTime ? FEE.enrol - FEE.concession : FEE.enrol) - concOffEnrol(s));
   const paidAfter = (s.payments || []).reduce((t, p) => t + (Number(p.amount) || 0), 0);
   const balance = Math.max(0, enrol - advPaid - paidAfter);
   const offerDay = s.offeredAt ? isoDay(s.offeredAt) : '';
@@ -5401,6 +5403,8 @@ function feeRow(s, y) {
     const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? 40000 : 0); if (!t) return null;
     total = t + KIT_FEE_2728; t1 = Math.round(t * 0.6) + KIT_FEE_2728;
   }
+  const fullPaid = y === '2027–28' && pays.some((p) => /^Full year/.test(p.for || p.feeFor || ''));
+  if (fullPaid && !(s.existing && (s.cont2728 || {}).plan === 'Full year (₹2,000 off)')) disc += 2000;
   disc += Number((s.feeConc || {})[feeKey(y)] || 0) + Number(s._ref || 0) + (y === '2027–28' ? concOff2728(s) : 0);
   return { total, disc, paid: inApp, pending: Math.max(0, total - disc - inApp), overdue: 0, t1 };
 }
@@ -5412,7 +5416,7 @@ function feeDues(s, y = '2027–28') {
   else { const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? 40000 : 0); if (!t) return null; t1n = Math.round(t * 0.6) + KIT_FEE_2728; t2n = t - Math.round(t * 0.6); fulln = t + KIT_FEE_2728 - 2000; }
   const co = concOff2728(s), coT1 = Math.round(co * 0.6); t1n -= coT1; t2n -= co - coT1; // an approved concession is shared 60 : 40 between the two terms
   const extra = Number((s.feeConc || {})[feeKey(y)] || 0) + Number(s._ref || 0), paid = r.paid; fulln -= co;
-  const fullChosen = ((s.cont2728 || {}).plan || '').startsWith('Full year');
+  const fullChosen = ((s.cont2728 || {}).plan || '').startsWith('Full year') || (s.feePays || []).some((p) => p.year === y && !p.void && /^Full year/.test(p.for || p.feeFor || ''));
   if (fullChosen) { const d = Math.max(0, fulln - extra - paid); return { r, t1: d, t2: 0, full: d, bal: d, fullChosen }; }
   const t1 = Math.max(0, t1n - extra - paid), t2 = Math.max(0, t2n - Math.max(0, paid + extra - t1n));
   return { r, t1, t2, full: paid > 0 ? t1 + t2 : Math.max(0, fulln - extra), bal: t1 + t2 };
@@ -5955,7 +5959,9 @@ function concBase(s, head) {
   return head === 'term' ? t : head === 'enrol' ? FEE.enrol : head === 'kit' ? KIT_FEE_2728 : head === 'all' ? (t ? t + KIT_FEE_2728 : 0) : 0;
 }
 // Approved concessions for 2027–28 fees (term / kit; the Enrolment Fee is handled in the admission steps)
-const concOff2728 = (s) => (s.concessions || []).filter((c) => ['term', 'kit', 'all'].includes(c.appliesTo)).reduce((a, c) => a + concEstimate(s, c), 0);
+const concOff2728 = (s) => (s.concessions || []).filter((c) => ['term', 'kit', 'all'].includes(c.appliesTo) && !(c.type === 'transfer' && (contPlan(s) || {}).star5)).reduce((a, c) => a + concEstimate(s, c), 0);
+// Approved concessions on the Enrolment Fee (new admissions)
+const concOffEnrol = (s) => (s.concessions || []).filter((c) => c.appliesTo === 'enrol').reduce((a, c) => a + (c.mode === 'amt' ? Number(c.value) || 0 : Math.round((FEE.enrol * (Number(c.value) || 0)) / 100)), 0);
 function concEstimate(s, c) { if (c.mode === 'amt') return Number(c.value) || 0; const b = concBase(s, c.appliesTo); return b ? Math.round((b * (Number(c.value) || 0)) / 100) : 0; }
 const concText = (c) => `${esc(c.label)} – ${c.mode === 'pct' ? `${esc(String(c.value))}%` : rupees(c.value)} on the ${esc(concHeadName(c.appliesTo).toLowerCase())}`;
 const canAskConc = () => ['admin', 'office', 'accounts'].includes(myRole());
