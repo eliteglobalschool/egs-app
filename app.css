@@ -819,3 +819,4 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .pl-uf figcaption{padding:10px 12px;text-align:center;display:flex;flex-direction:column;gap:2px}.pl-uf b{font-size:15px}.pl-uf span{font-size:13px;color:#5A6385}.pl-uf em{font-style:normal;color:#9A6A00;font-size:12.5px}
 @media (max-width:600px){.pl-uni{grid-template-columns:1fr 1fr 1fr;gap:6px}.pl-ui{height:170px}.pl-uf figcaption{padding:6px}.pl-uf span{font-size:11.5px}}
 .pl-rules.open{margin-top:10px;background:#F8F9FD;border-radius:14px;padding:10px 14px}.pl-rh{display:block;margin-bottom:4px}.pl-rules.open ol{margin:0;padding-left:20px;font-size:13.5px;line-height:1.5}
+.pl-ui{background-color:#fff}

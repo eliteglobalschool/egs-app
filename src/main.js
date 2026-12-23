@@ -4601,7 +4601,7 @@ function viewPlans(kids) {
 
     <div class="pl-h" id="pl-uni"><span>04</span><div><h2>School uniform from 2027–28</h2><p>The new uniform for all students from the 2027–28 academic year.</p></div></div>
     <section class="pl-uni"><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${imgUrl('uniform-boy.jpg')}')"></div><figcaption><b>Boys</b><span>Shirt + trouser + tie + waistcoat</span></figcaption></figure><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${imgUrl('uniform-girl.jpg')}')"></div><figcaption><b>Girls</b><span>Churidar + waistcoat</span></figcaption></figure><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${imgUrl('uniform-girl-hs.jpg')}')"></div><figcaption><b>Girls</b><span>Churidar + headscarf + waistcoat<br><em>Abaaya available on additional payment</em></span></figcaption></figure></section>
-    <div class="pl-soon"><b>Before school reopens on 7 April 2027, we will share:</b><span>⏰ School timings</span><span>🗓️ Academic calendar</span><span>📚 Book and kit dates</span></div>
+    <div class="pl-soon"><b>Before school reopens on 7th April 2027, we will share:</b><span>⏰ School timings</span><span>🗓️ Academic calendar</span><span>📚 Book and kit dates</span></div>
 
     ${toAnswer.length && contOpen() ? `<section class="pl-cta" id="pl-cta"><div class="yb-k" style="color:#C9A24B">Next step</div><h2>Tell us your plans for 2027–28</h2>
       <p class="muted" style="margin:4px 0 12px">${toAnswer.length > 1 ? `One short form for each child – ${toAnswer.map((k) => `${esc(k.name)}${k.cont2728 ? ' ✓' : ''}`).join(', ')}.` : 'One short form – about 2 minutes.'}</p>

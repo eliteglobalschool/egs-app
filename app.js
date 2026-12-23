@@ -894,7 +894,7 @@ Elite Global School`)}`,B=r[0];B?(s.innerHTML=`<div class="note ${B.status==="ca
 
     <div class="pl-h" id="pl-uni"><span>04</span><div><h2>School uniform from 2027\u201328</h2><p>The new uniform for all students from the 2027\u201328 academic year.</p></div></div>
     <section class="pl-uni"><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${_l("uniform-boy.jpg")}')"></div><figcaption><b>Boys</b><span>Shirt + trouser + tie + waistcoat</span></figcaption></figure><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${_l("uniform-girl.jpg")}')"></div><figcaption><b>Girls</b><span>Churidar + waistcoat</span></figcaption></figure><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${_l("uniform-girl-hs.jpg")}')"></div><figcaption><b>Girls</b><span>Churidar + headscarf + waistcoat<br><em>Abaaya available on additional payment</em></span></figcaption></figure></section>
-    <div class="pl-soon"><b>Before school reopens on 7 April 2027, we will share:</b><span>\u23F0 School timings</span><span>\u{1F5D3}\uFE0F Academic calendar</span><span>\u{1F4DA} Book and kit dates</span></div>
+    <div class="pl-soon"><b>Before school reopens on 7th April 2027, we will share:</b><span>\u23F0 School timings</span><span>\u{1F5D3}\uFE0F Academic calendar</span><span>\u{1F4DA} Book and kit dates</span></div>
 
     ${t.length&&Yr()?`<section class="pl-cta" id="pl-cta"><div class="yb-k" style="color:#C9A24B">Next step</div><h2>Tell us your plans for 2027\u201328</h2>
       <p class="muted" style="margin:4px 0 12px">${t.length>1?`One short form for each child \u2013 ${t.map(u=>`${p(u.name)}${u.cont2728?" \u2713":""}`).join(", ")}.`:"One short form \u2013 about 2 minutes."}</p>
