@@ -1365,6 +1365,7 @@ async function paneClasses() {
   draw();
 }
 
+const isMoney = () => ['admin', 'office', 'accounts'].includes(S.profile?.role);
 // Current students: no admission steps – just this year's and next year's fee
 function curFeeCard(s) {
   const c = s.cont2728 || {}, d = feeDues(s), p = contPlan(s);
