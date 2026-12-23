@@ -109,10 +109,34 @@ service cloud.firestore {
       // a parent may update only their own contact details (My family page)
       allow update: if signedIn() && myFamily() == fid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email', 'area', 'address', 'otherName', 'otherMobile', 'otherRelation', 'parentUpdated']);
+      // referral 2027–28: the family counts the codes it has used (one more per code, at most 3), together with the code itself
+      allow update: if signedIn() && myFamily() == fid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['refUsed2728', 'refLast'])
+        && request.resource.data.refUsed2728 == resource.data.get('refUsed2728', 0) + 1
+        && request.resource.data.refUsed2728 <= 3
+        && get(/databases/$(db)/documents/refcodes/$(request.resource.data.refLast)).data.status == 'ready'
+        && get(/databases/$(db)/documents/refcodes/$(request.resource.data.refLast)).data.referrerFamilyId == fid
+        && getAfter(/databases/$(db)/documents/refcodes/$(request.resource.data.refLast)).data.status == 'redeemed';
       // the call desk gives parent logins: makes / updates the family (one per mobile)
       allow create, update: if hasRole('calldesk') && request.resource.data.parentMobile == fid;
       // the Apps Script server login turns a new online enquiry into a family (one per mobile)
       allow create, update: if isBackup() && request.resource.data.parentMobile == fid;
+    }
+    // Referral codes 2027–28: made by the office / accounts after the new child's Term 1; each code can be used
+    // only by the family it was made for, only once, only for that family's own child, and only with the family counter (max 3)
+    match /refcodes/{code} {
+      allow read: if isStaff() || (signedIn() && resource.data.referrerFamilyId == myFamily());
+      allow create: if isMoney() && request.resource.data.status == 'ready' && request.resource.data.amount == 5000
+        && request.resource.data.referrerFamilyId is string && request.resource.data.referrerFamilyId.size() == 10
+        && exists(/databases/$(db)/documents/students/$(request.resource.data.newStudentId));
+      allow update: if isAdmin()
+        || (signedIn() && resource.data.referrerFamilyId == myFamily() && resource.data.status == 'ready'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'childId', 'childName', 'redeemedAt'])
+          && request.resource.data.status == 'redeemed'
+          && get(/databases/$(db)/documents/students/$(request.resource.data.childId)).data.familyId == myFamily()
+          && getAfter(/databases/$(db)/documents/families/$(myFamily())).data.refLast == code
+          && getAfter(/databases/$(db)/documents/families/$(myFamily())).data.refUsed2728 == get(/databases/$(db)/documents/families/$(myFamily())).data.get('refUsed2728', 0) + 1);
+      allow delete: if isAdmin();
     }
     match /students/{sid} {
       allow read: if isStaff() || (signedIn() && myFamily() == resource.data.familyId);

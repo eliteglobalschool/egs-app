@@ -1273,6 +1273,7 @@ async function studentDetail(s) {
   ${adminAppCard(s)}
   ${scorecardCard(s)}
   ${concCardHtml(s)}
+  ${refStaffCard(s)}
   <div class="card" data-fold><h2>History <span class="fsum">${(s.history || []).length} entries</span></h2><div class="scroll"><table><tr><th>Date</th><th>What happened</th><th>By</th></tr>${hist || '<tr><td colspan="3" class="muted">No history yet.</td></tr>'}</table></div></div>`;
   $('#back').onclick = () => paneStudents();
   foldCards(pane);
@@ -1290,6 +1291,7 @@ async function studentDetail(s) {
   $('#inv').onclick = () => busy($('#inv'), () => makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: fam.parentMobile || s.parentMobile, familyId: s.familyId }, $('#invout'), [s.name, ...sibs.map((x) => x.name)].join(' & ')));
   const reload = async () => { const fresh = await getDoc(doc(db, 'students', s.id)); studentDetail({ id: s.id, ...fresh.data() }); };
   bindOfficeSteps(s, reload);
+  bindRefStaff(s, reload);
   if ($('#mrg')) $('#mrg').onclick = () => mergeDialog(s, sibs);
   if ($('#delstu')) $('#delstu').onclick = () => busy($('#delstu'), async () => {
     if (!confirm(`Delete ${s.name} permanently? Use this only for test or duplicate records. It cannot be undone.`)) return;
@@ -3410,6 +3412,7 @@ async function viewContinue(k) {
   const c = k.cont2728 || {}, fam = await getDoc(doc(db, 'families', k.familyId)).then((d) => (d.exists() ? d.data() : {})).catch(() => ({}));
   document.body.dataset.view = 'parent'; window.scrollTo(0, 0);
   const cls = `${p.next}${p.star5 ? ' – Smart Campus, Madhavaram' : ''}`;
+  const refC = (await refCreditsByChild(k.familyId))[k.id] || 0;
   const ln = (a, b, cls2 = '') => `<div class="ln ${cls2}"><span>${a}</span><span>${b}</span></div>`;
   const fk = (S.planKids || [k]).filter((x) => isContKid(x));
   render(`<div class="wrap mid">${topBar('2027–28', k.name)}<div class="body">
@@ -3419,7 +3422,8 @@ async function viewContinue(k) {
     <h2 style="margin:10px 0 2px">${esc(k.name)} – ${esc(cls)}, 2027–28</h2><div class="muted small">${p.star5 ? 'Grade 6 onwards is at Smart Campus, Madhavaram. The campus-transfer benefit of ₹2,000 is included.' : esc(CAMPUSES[p.campus] || '')}</div>
     <div class="feecard">${ln(`2027–28 fee for ${esc(p.next)}`, p.newYear.toLocaleString('en-IN'))}
       ${p.benefit ? ln('Your Elite family benefit', '− ' + p.benefit.toLocaleString('en-IN'), 'g') : ''}
-      <div class="ln t"><b>You pay for 2027–28</b><span class="big">${rupees(p.youPay)}</span></div>
+      ${refC ? ln('Referral benefit, 2027–28 (off your next payment)', '− ' + refC.toLocaleString('en-IN'), 'g') : ''}
+      <div class="ln t"><b>You pay for 2027–28</b><span class="big">${rupees(p.youPay - refC)}</span></div>
       ${ln('Term 1, by 5 Feb 2027 (includes the learning kit)', p.t1.toLocaleString('en-IN'), 'm')}${ln(`Term 2, by ${niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')}`, p.t2.toLocaleString('en-IN'), 'm')}${ln('Or the full year in one payment (₹2,000 more off)', p.full.toLocaleString('en-IN'), 'm')}
       <div class="save">A new family joining ${esc(p.next)} pays ${rupees(p.newFirst)} in the first year. <b>Staying with Elite saves you ${rupees(p.saving)}.</b></div></div>
     <div class="small muted" style="margin-top:6px">The learning kit (books, notebooks, uniform material, school bag, shoes and stationery) is part of the Term 1 fee. Fees as per the school's fee schedule and Terms.</div>
@@ -3667,16 +3671,7 @@ const EVE_SPORTS = ['Karate', 'Silambam', 'Basketball', 'Cricket', 'Football', '
 const SPORTS_FEE = 2800, SPORTS_SESSIONS = 32;
 const imgUrl = (f) => location.origin + location.pathname.replace(/[^/]*$/, '') + f;
 // Each family's own referral code – the same every time, from the family's login number
-const famCode = (m) => { let x = 5381; for (const ch of String(m || '')) x = ((x * 33) ^ ch.charCodeAt(0)) >>> 0; return 'ELITE-' + x.toString(36).toUpperCase().padStart(6, '0').slice(-6); };
-const REF_RULES = [
-  'You receive <b>₹5,000 for every new child</b> who joins Elite Global School through your referral, for the 2027–28 academic year.',
-  'Only <b>new families</b> count – not a family that had already enquired or applied before your referral, not a former Elite student rejoining, and not children of school staff.',
-  'The new family must give <b>your referral code</b> (or your name and mobile number) when they first enquire or apply. It cannot be added after the admission is offered.',
-  'The benefit is earned when the new child\'s admission is <b>confirmed and their Term 1 fee is paid</b>.',
-  'It is credited against the <b>Elite school fees of your own children</b>. It is not paid in cash and <b>cannot be transferred</b> to another family.',
-  'In a year, your referral benefit can be <b>up to the tuition fee of one of your children</b> for that year.',
-  'Each new child can be referred by one family only – the first valid referral counts. Brothers and sisters of current students get the sibling concession instead.',
-  'The school may change or end the scheme with notice; referrals already made are honoured. The school\'s decision on a referral is final.'];
+
 // Line drawing of a school front (gold lines on navy) – used in the 2027–28 headers instead of a photo
 const SKYLINE = (() => {
   const r = [];
@@ -3703,18 +3698,121 @@ function contBannerHtml(kids) {
     <div class="yb-f"><span>⚽ Evening sports</span><span>📚 Evening classes</span><span>🎁 Refer a family</span></div>
     <button class="btn gold" data-cont="${ks[0].id}">See 2027–28 at Elite →</button></div></section>`;
 }
-function refCardHtml(fam) {
-  const code = famCode(fam), link = appLink('form=enquiry&ref=' + encodeURIComponent(code));
-  const msg = `Assalamu Alaikum! Our children study at Elite Global School and we are very happy with the school. Admissions for 2027–28 are open – you can enquire here: ${link}\n(Referral code: ${code})`;
+// ---------- Elite Family Referral 2027–28 (one code per new student, locked to the referring family) ----------
+const REF_AMOUNT = 5000, REF_CAP = 3, REF_YEAR = '2027-28';
+const REF_RULES = [
+  'This referral benefit is for the <b>2027–28 academic year</b> only.',
+  'When a new family joins Elite on your referral, they tell the admissions office <b>your name and your registered mobile number</b> (the number you use with the school).',
+  'After the new child\'s <b>Term 1 fee is paid</b>, the school sends the new family a <b>referral code</b> on WhatsApp. They pass it on to you.',
+  'Enter the code in the app and choose your child. <b>₹5,000 comes off that child\'s 2027–28 tuition fee.</b>',
+  'Each code works only for the family it was made for, and only once. It is not paid in cash and cannot be transferred.',
+  'One code is made for each new child who joins. A family can use up to <b>3 codes (₹15,000)</b> in 2027–28 – all on one child or spread across your children, as you wish.',
+  'Only new families count – not a family that had already applied, a former Elite student rejoining, or children of school staff.',
+  'The school\'s decision on a referral is final.'];
+const REF_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const newRefCode = () => { const a = new Uint32Array(8); crypto.getRandomValues(a); return 'ELITE-R-' + [...a].map((x) => REF_ALPHA[x % REF_ALPHA.length]).join(''); };
+const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^ELITER/, '');
+async function myRefCodes() {
+  try { return (await getDocs(query(collection(db, 'refcodes'), where('referrerFamilyId', '==', S.profile.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) { return []; }
+}
+// Parent: "Ready to save more on your child's tuition fee?" + enter a code
+function refCardHtml(kids) {
+  const own = kids.filter((k) => k.existing || ['Admission Offered', 'Enrolment Confirmed'].includes(k.status));
   const step = (n, ic, t, d) => `<li><span class="rs-n">${n}</span><i>${ic}</i><b>${t}</b><small>${d}</small></li>`;
-  return `<section class="pl-ref"><div class="pl-refl"><div class="pl-gift">🎁</div><div class="pl-refamt">₹5,000</div><div class="pl-refsub">for every new child<br>who joins</div></div>
-    <div class="pl-refr"><div class="pl-k">Elite Family Referral</div><h3>How it works</h3>
-      <ol class="rsteps">${step(1, '📲', 'Share your code', 'Send your link to a family you trust')}${step(2, '📝', 'They enquire', 'Using your code, before they apply')}${step(3, '✅', 'Their child joins', 'Admission confirmed and Term 1 paid')}${step(4, '🎁', 'You receive ₹5,000', 'Off your own children\'s fees')}</ol>
-      <div class="pl-code"><span>Your code</span><b>${esc(code)}</b></div>
-      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px"><a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">Share on WhatsApp</a><button class="btn ghost small" data-copyref="${esc(link)}">Copy link</button></div>
+  return `<section class="pl-ref"><div class="pl-refl"><div class="pl-gift">🎁</div><div class="pl-refamt">₹5,000</div><div class="pl-refsub">off your child's<br>tuition fee</div></div>
+    <div class="pl-refr"><div class="pl-k">Elite Family Referral · 2027–28</div><h3>Ready to save more on your child's tuition fee?</h3>
+      <p>Bring a family you trust to Elite. For every new child who joins, you get ₹5,000 off your child's 2027–28 tuition fee – up to ₹15,000.</p>
+      <ol class="rsteps">${step(1, '🤝', 'Refer a family', 'They give your name and registered mobile at the admissions office')}${step(2, '✅', 'Their child joins', 'They pay the Term 1 fee')}${step(3, '📲', 'They get a code', 'Sent to them on WhatsApp – they pass it to you')}${step(4, '🎁', 'Enter it here', '₹5,000 off your child\'s tuition fee')}</ol>
+      ${own.length ? `<div class="refin"><label for="rc_code">Received a referral code?</label><div class="row" style="gap:8px;flex-wrap:wrap">
+        <input id="rc_code" placeholder="ELITE-R-XXXXXXXX" autocomplete="off" spellcheck="false" style="flex:1;min-width:180px;text-transform:uppercase">
+        ${own.length > 1 ? `<select id="rc_kid" style="width:auto">${own.map((k) => `<option value="${esc(k.id)}">${esc(k.name.split(' ')[0])}</option>`).join('')}</select>` : `<input type="hidden" id="rc_kid" value="${esc(own[0].id)}">`}
+        <button class="btn" id="rc_go">Use code</button></div><div id="rc_list" class="small" style="margin-top:8px"></div></div>` : ''}
       <details class="pl-rules"><summary>Full rules</summary><ol>${REF_RULES.map((r) => `<li>${r}</li>`).join('')}</ol></details></div></section>`;
 }
-function bindRef(root) { $$('[data-copyref]', root).forEach((b) => (b.onclick = () => navigator.clipboard.writeText(b.dataset.copyref).then(() => toast('Link copied.')))); }
+async function bindRef(root, kids) {
+  const list = $('#rc_list', root); if (!list) return;
+  const show = async () => {
+    const used = (await myRefCodes()).filter((c) => c.status === 'redeemed');
+    list.innerHTML = used.length ? `<b>Your referral benefit (2027–28): ${rupees(used.length * REF_AMOUNT)}</b> · ${used.length} of ${REF_CAP} codes used<br>${used.map((c) => `✓ ${esc(c.id)} – ${rupees(c.amount)} off ${esc(c.childName || '')}'s tuition fee`).join('<br>')}` : `You can use up to ${REF_CAP} codes in 2027–28.`;
+  };
+  show();
+  $('#rc_go', root).onclick = () => busy($('#rc_go', root), async () => {
+    const code = 'ELITE-R-' + normCode($('#rc_code', root).value), kid = kids.find((k) => k.id === $('#rc_kid', root).value);
+    if (code.length < 16) return toast('Please type the full code, e.g. ELITE-R-AB12CD34.');
+    try {
+      const ref = doc(db, 'refcodes', code), snap = await getDoc(ref);
+      if (!snap.exists()) return toast('This code is not for your family, or it is not correct. Please check it with the family who gave it to you.');
+      const c = snap.data();
+      if (c.status === 'redeemed') return toast('This code has already been used.');
+      if (c.status !== 'ready') return toast('This code cannot be used.');
+      const famRef = doc(db, 'families', S.profile.familyId), fam = (await getDoc(famRef)).data() || {}, usedN = Number(fam.refUsed2728 || 0);
+      if (usedN >= REF_CAP) return toast(`Your family has already used ${REF_CAP} codes – the most allowed for 2027–28.`);
+      const b = writeBatch(db);
+      b.update(ref, { status: 'redeemed', childId: kid.id, childName: kid.name, redeemedAt: serverTimestamp() });
+      b.update(famRef, { refUsed2728: usedN + 1, refLast: code });
+      await b.commit();
+      $('#rc_code', root).value = ''; toast(`₹5,000 will come off ${kid.name.split(' ')[0]}'s 2027–28 tuition fee.`); show();
+    } catch (e) { toast(/permission/i.test(String(e)) ? 'This code is not for your family, or it is not correct.' : niceError(e)); }
+  });
+}
+// Office: the referral question on a new student's page, and the code after Term 1
+function refStaffCard(s) {
+  if (s.existing || !['Admission Offered', 'Enrolment Confirmed'].includes(s.status)) return '';
+  const r = s.referral || {};
+  return `<div class="card" data-fold id="refcard"><h2>Referral (2027–28) <span class="fsum">${r.answer === 'yes' ? esc(r.name || r.mobile) : r.answer === 'no' ? 'Not referred' : 'Ask the parent'}</span></h2>
+    <p class="small" style="margin:0 0 8px">Ask politely, before mentioning any benefit: <i>"Dear Sir / Madam, did any of our existing parents refer you to Elite? If yes, may we have their name and registered mobile number?"</i></p>
+    ${canAdm(s.campus) ? `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+      <div><label for="rf_m">Referring parent's registered mobile</label><input id="rf_m" inputmode="numeric" maxlength="10" value="${esc(r.mobile || '')}" style="width:170px"></div>
+      <button class="btn small" id="rf_save">Find and save</button><button class="btn ghost small" id="rf_no">Not referred</button></div>` : ''}
+    <div id="rf_out" class="small" style="margin-top:8px">${r.answer === 'yes' ? `Referred by <b>${esc(r.name || '')}</b> (${esc(r.mobile)}).` : ''}</div>
+    <div id="rf_code" style="margin-top:8px"></div></div>`;
+}
+async function bindRefStaff(s, reload) {
+  if (!$('#refcard')) return;
+  const r = s.referral || {}, out = $('#rf_code');
+  const famOf = async (m) => {
+    const f = await getDoc(doc(db, 'families', m)); if (!f.exists()) return null;
+    const ks = (await getDocs(query(collection(db, 'students'), where('familyId', '==', m)))).docs.map((d) => d.data()).filter((k) => k.existing || k.status === 'Enrolment Confirmed');
+    return ks.length ? { id: m, name: f.data().parentName || ks[0].parentName || '', kids: ks.map((k) => k.name) } : null;
+  };
+  if ($('#rf_save')) $('#rf_save').onclick = () => busy($('#rf_save'), async () => {
+    const m = mobile10($('#rf_m').value); if (!/^\d{10}$/.test(m)) return toast('Enter the 10-digit mobile number.');
+    if (m === s.familyId) return toast('That is this family\'s own number.');
+    const f = await famOf(m);
+    if (!f) { $('#rf_out').innerHTML = '<span class="err">No current Elite family has this registered number. Please check the number with the parent.</span>'; return; }
+    try { await updateDoc(doc(db, 'students', s.id), { referral: { answer: 'yes', mobile: m, familyId: m, name: f.name, kids: f.kids, by: S.profile.name || '', at: new Date().toISOString() }, history: arrayUnion(historyEntry(`Referral: referred by ${f.name} (${m})`)) }); toast('Saved.'); reload(); } catch (e) { toast(niceError(e)); }
+  });
+  if ($('#rf_no')) $('#rf_no').onclick = () => busy($('#rf_no'), async () => {
+    try { await updateDoc(doc(db, 'students', s.id), { referral: { answer: 'no', by: S.profile.name || '', at: new Date().toISOString() } }); toast('Saved.'); reload(); } catch (e) { toast(niceError(e)); }
+  });
+  if (r.answer !== 'yes') return;
+  let codes = [];
+  try { codes = (await getDocs(query(collection(db, 'refcodes'), where('newStudentId', '==', s.id)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) { /* ignore */ }
+  const fr = feeRow(s, '2027–28'), t1Paid = fr && fr.paid >= Math.max(0, fr.t1 - fr.disc);
+  const fam = await getDoc(doc(db, 'families', s.familyId)), pm = mobile10((fam.data() || {}).parentMobile || s.parentMobile || s.familyId), pn = (fam.data() || {}).parentName || s.parentName || '';
+  const wa = (c) => `https://wa.me/91${pm}?text=${encodeURIComponent(`Assalamu Alaikum ${pn},\n\nThank you for joining the Elite family! You were referred to us by ${r.name}.\n\nPlease share this referral code with them, so they can receive their referral benefit for 2027–28:\n\n*${c}*\n\nElite Global School`)}`;
+  const c = codes[0];
+  if (c) out.innerHTML = `<div class="note agegood">Referral code <b>${esc(c.id)}</b> – ${c.status === 'redeemed' ? `✓ used by ${esc(c.referrerName || '')} for ${esc(c.childName || '')}` : 'not used yet'}. <a class="btn small" target="_blank" rel="noopener" href="${wa(c.id)}" style="margin-left:6px">Send on WhatsApp again</a></div>`;
+  else if (!t1Paid) out.innerHTML = '<div class="note">The referral code is made after this child\'s Term 1 fee is paid.</div>';
+  else if (isMoney()) {
+    out.innerHTML = `<button class="btn gold small" id="rf_make">Make the referral code and send it on WhatsApp</button>`;
+    $('#rf_make').onclick = () => busy($('#rf_make'), async () => {
+      const code = newRefCode();
+      try {
+        await setDoc(doc(db, 'refcodes', code), { amount: REF_AMOUNT, year: REF_YEAR, status: 'ready', newStudentId: s.id, newStudentName: s.name, newFamilyId: s.familyId,
+          referrerFamilyId: r.familyId, referrerName: r.name || '', referrerMobile: r.mobile, createdAt: serverTimestamp(), createdBy: S.profile.name || '' });
+        window.open(wa(code), '_blank'); toast('Code made. Send the WhatsApp message to the new parent.'); reload();
+      } catch (e) { toast(niceError(e)); }
+    });
+  }
+}
+// referral credits per child (staff Fees page and the parent's fee box)
+async function refCreditsByChild(fam) {
+  try {
+    const q = fam ? query(collection(db, 'refcodes'), where('referrerFamilyId', '==', fam)) : query(collection(db, 'refcodes'), where('status', '==', 'redeemed'));
+    const m = {}; (await getDocs(q)).docs.forEach((d) => { const c = d.data(); if (c.status === 'redeemed' && c.childId) m[c.childId] = (m[c.childId] || 0) + (Number(c.amount) || 0); }); return m;
+  } catch (e) { return {}; }
+}
 const MARTIAL = ['Karate', 'Silambam'], GAMES = ['Basketball', 'Cricket', 'Football', 'Table tennis', 'Throwball', 'Volleyball', 'Basic fitness'];
 const SMART_SPORTS_FREE = 2 * SPORTS_FEE; // two sports a term at Smart Campus
 const isMuslim = (k) => /muslim|islam/i.test(k.religion || (k.application || {}).religion || '');
@@ -3746,14 +3844,14 @@ function viewPlans(kids) {
 
     <div class="pl-h" id="pl-sports"><span>02</span><div><h2>Evening sports</h2><p>Coached sessions after school – 32 sessions a term for each sport.</p></div></div>
     <div class="pl-sportcols">
-      <div class="pl-spc smart"><div class="pl-free"><div class="pl-freek">Smart Campus · 2027–28</div><div class="pl-freev">FREE</div><div class="pl-frees">2 sports for every Smart Campus student – worth <b>${rupees(SMART_SPORTS_FEE_TXT())}</b> a term</div></div>
+      <div class="pl-spc smart"><div class="pl-free"><div class="pl-freek">Smart Campus</div><div class="pl-freev">Included in 2027–28</div><div class="pl-frees">One martial art and one sport for every Smart Campus student – a <b>${rupees(SMART_SPORTS_FEE_TXT())}</b>-a-term programme at no extra cost to you</div></div>
         <div class="pl-pick"><span class="pl-pickn">1</span> Choose one martial art</div><div class="pl-sports">${MARTIAL.map(sp).join('')}</div>
         <div class="pl-pick"><span class="pl-pickn">2</span> Choose one sport</div><div class="pl-sports">${GAMES.map(sp).join('')}</div></div>
-      <div class="pl-spc star"><div class="pl-paid"><div class="pl-freek">Star Campus</div><div class="pl-paidv">${rupees(SPORTS_FEE)} <small>a term</small></div><div class="pl-frees">for one sport, 32 sessions – optional</div></div>
+      <div class="pl-spc star"><div class="pl-paid"><div class="pl-freek">Star Campus</div><div class="pl-paidv">${rupees(SPORTS_FEE)} <small>a term</small></div><div class="pl-frees">for one sport, 32 sessions – optional, 2027–28</div></div>
         <div class="pl-pick"><span class="pl-pickn">1</span> Choose one sport</div><div class="pl-sports">${STAR_SPORTS.map(sp).join('')}</div></div></div>
 
     <div class="pl-h" id="pl-ref"><span>03</span><div><h2>Grow the Elite family</h2><p>Know a family who would love Elite?</p></div></div>
-    ${refCardHtml(k0.familyId || k0.parentMobile)}
+    ${refCardHtml(kids)}
     <div class="pl-soon"><b>Before school reopens on 7 April 2027, we will share:</b><span>⏰ School timings</span><span>🗓️ Academic calendar</span><span>📚 Book and kit dates</span></div>
 
     ${toAnswer.length && contOpen() ? `<section class="pl-cta" id="pl-cta"><div class="yb-k" style="color:#C9A24B">Next step</div><h2>Tell us your plans for 2027–28</h2>
@@ -3761,7 +3859,7 @@ function viewPlans(kids) {
       ${first ? `<button class="btn gold block" data-plan="${esc(first.id)}">${first.cont2728 ? 'See or change my answers' : `Start with ${esc(first.name.split(' ')[0])} →`}</button>` : ''}</section>` : ''}
     <button class="linkbtn" id="pl_back" style="display:block;margin:14px auto">← Back to home</button></div>
 </div>`);
-  bindOut(); bottomNav(); bindRef(document);
+  bindOut(); bottomNav(); bindRef(document, kids);
   $$('.pl-jump a').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const el = $(a.getAttribute('href')); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
   $('#pl_back').onclick = () => viewParent();
   $$('[data-plan]').forEach((b) => (b.onclick = () => viewContinue(kids.find((x) => x.id === b.dataset.plan))));
@@ -4675,7 +4773,7 @@ function feeRow(s, y) {
     const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? 40000 : 0); if (!t) return null;
     total = t + KIT_FEE_2728; t1 = Math.round(t * 0.6) + KIT_FEE_2728;
   }
-  disc += Number((s.feeConc || {})[feeKey(y)] || 0);
+  disc += Number((s.feeConc || {})[feeKey(y)] || 0) + Number(s._ref || 0);
   return { total, disc, paid: inApp, pending: Math.max(0, total - disc - inApp), overdue: 0, t1 };
 }
 function feeStatus(r, y) {
@@ -4688,6 +4786,7 @@ async function paneFees() {
   const pane = $('#pane'); pane.innerHTML = '<div class="card muted">Loading…</div>';
   let studs = [];
   try { studs = await loadStudents(); } catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
+  { const rc = await refCreditsByChild(); studs.forEach((x) => { x._ref = rc[x.id] || 0; }); }
   const camp = myCampus(), canImport = ['admin', 'accounts'].includes(myRole());
   const F = { y: S.feeYear || '2027–28', q: '', c: '', g: '', sec: '', st: '', n: 50 };
   const all = () => studs.filter((s) => s.status !== 'Withdrawn' && (camp === 'BOTH' || s.campus === camp)).map((s) => ({ s, r: feeRow(s, F.y) })).filter((x) => x.r);
