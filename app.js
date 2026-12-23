@@ -1067,7 +1067,8 @@ You can pay at the campus office. If already paid, please ignore this message.
     <table class="rcf"><tr><th>Particulars</th><th style="text-align:right">Amount (\u20B9)</th></tr><tr><td>${m(n.feeName)} \u2013 Academic year ${m(n.year||"2027\u201328")}</td><td style="text-align:right">${Number(n.amount).toLocaleString("en-IN")}.00</td></tr>
       <tr><td><b>Total</b></td><td style="text-align:right"><b>${Number(n.amount).toLocaleString("en-IN")}.00</b></td></tr></table>
     <p>Rupees <b>${m(iF(n.amount))} Only</b></p>
-    <p>Paid by: <b>${m(LA(n.mode))}</b>${n.ref?` \xB7 Ref.: ${m(n.ref)}`:""}${n.by&&n.by!=="Cashfree"?` \xB7 Received by: ${m(n.by)}`:""}</p>
+    <p>Paid by: <b>${m(LA(n.mode))}</b>${n.cfTxn?` \xB7 Cashfree Transaction ID: <b>${m(n.cfTxn)}</b>`:""}${n.by&&n.by!=="Cashfree"?` \xB7 Received by: ${m(n.by)}`:""}</p>
+    ${n.cfOrder||n.ref?`<p class="small" style="margin-top:-6px">${n.cfOrder?`Cashfree Order ID: ${m(n.cfOrder)}`:""}${n.bankRef?` \xB7 Bank ref. (UTR): ${m(n.bankRef)}`:""}${n.ref?`${n.cfOrder?" \xB7 ":""}${n.cfTxn?"Payment link":"Ref."}: ${m(n.ref)}`:""}</p>`:""}
     <p class="s">This is a computer-generated receipt and does not need a signature. For any question about fees, write to accounts@eliteglobalschools.com or contact the school office.</p></div>`}var fF=`body{font-family:Arial,sans-serif;color:#111;margin:0;padding:16px;background:#eef1f7}.rc{max-width:720px;margin:0 auto;background:#fff;padding:28px 32px;border:1px solid #ccc}
 .rch{display:flex;gap:16px;align-items:center;border-bottom:2px solid #24336A;padding-bottom:12px}.rch img{width:110px}.rch b{font-size:17px;color:#24336A}.s{font-size:12px;color:#444;margin-top:2px}
 .rct{text-align:center;font-weight:700;letter-spacing:2px;margin:14px 0;color:#24336A}table{width:100%;border-collapse:collapse;margin:8px 0;font-size:14px}.rcm td{padding:5px 6px;border:1px solid #ddd}.rcm td:nth-child(odd){color:#555;width:18%}

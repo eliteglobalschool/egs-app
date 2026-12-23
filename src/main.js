@@ -5380,7 +5380,8 @@ function receiptHtml(r) {
     <table class="rcf"><tr><th>Particulars</th><th style="text-align:right">Amount (₹)</th></tr><tr><td>${esc(r.feeName)} – Academic year ${esc(r.year || '2027–28')}</td><td style="text-align:right">${Number(r.amount).toLocaleString('en-IN')}.00</td></tr>
       <tr><td><b>Total</b></td><td style="text-align:right"><b>${Number(r.amount).toLocaleString('en-IN')}.00</b></td></tr></table>
     <p>Rupees <b>${esc(inWords(r.amount))} Only</b></p>
-    <p>Paid by: <b>${esc(prettyMode(r.mode))}</b>${r.ref ? ` · Ref.: ${esc(r.ref)}` : ''}${r.by && r.by !== 'Cashfree' ? ` · Received by: ${esc(r.by)}` : ''}</p>
+    <p>Paid by: <b>${esc(prettyMode(r.mode))}</b>${r.cfTxn ? ` · Cashfree Transaction ID: <b>${esc(r.cfTxn)}</b>` : ''}${r.by && r.by !== 'Cashfree' ? ` · Received by: ${esc(r.by)}` : ''}</p>
+    ${r.cfOrder || r.ref ? `<p class="small" style="margin-top:-6px">${r.cfOrder ? `Cashfree Order ID: ${esc(r.cfOrder)}` : ''}${r.bankRef ? ` · Bank ref. (UTR): ${esc(r.bankRef)}` : ''}${r.ref ? `${r.cfOrder ? ' · ' : ''}${r.cfTxn ? 'Payment link' : 'Ref.'}: ${esc(r.ref)}` : ''}</p>` : ''}
     <p class="s">This is a computer-generated receipt and does not need a signature. For any question about fees, write to accounts@eliteglobalschools.com or contact the school office.</p></div>`;
 }
 const RECEIPT_CSS = `body{font-family:Arial,sans-serif;color:#111;margin:0;padding:16px;background:#eef1f7}.rc{max-width:720px;margin:0 auto;background:#fff;padding:28px 32px;border:1px solid #ccc}
