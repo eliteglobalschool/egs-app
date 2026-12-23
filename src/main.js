@@ -623,9 +623,10 @@ async function doInstall(b) {
 }
 function topBar(title, sub, switchLabel = '') {
   const sw = canSwitch() && switchLabel ? `<button id="sw">${esc(switchLabel)}</button>` : '';
-  return `<div class="top"><div class="in"><a href="#" id="home" class="homelink" title="Home"><img class="mark" src="logo-mark.png" alt="Home"></a><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}${installBtn()}<button id="helpb" title="Help and FAQs">Help</button><button id="bell" title="Notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><b id="belln" class="bn" hidden></b></button><button id="rf" title="Refresh" aria-label="Refresh">↻</button><button id="out" title="Sign out" aria-label="Sign out"><span class="lbl">Sign out</span><svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button></div></div><div id="pushbar"></div>`;
+  return `${vaOn() && S.profile.role === 'parent' ? vaBar() : ''}<div class="top"><div class="in"><a href="#" id="home" class="homelink" title="Home"><img class="mark" src="logo-mark.png" alt="Home"></a><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}${installBtn()}<button id="helpb" title="Help and FAQs">Help</button><button id="bell" title="Notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><b id="belln" class="bn" hidden></b></button><button id="rf" title="Refresh" aria-label="Refresh">↻</button><button id="out" title="Sign out" aria-label="Sign out"><span class="lbl">Sign out</span><svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button></div></div><div id="pushbar"></div>`;
 }
 function bindOut() {
+  if ($('#vaback')) $('#vaback').onclick = endViewAs;
   $('#out').onclick = () => { if (vaOn()) return endViewAs(); sessionStorage.removeItem('egs_mode'); signOut(auth); };
   const rf = $('#rf'); if (rf) rf.onclick = () => location.reload(); // fresh data and the newest version of the app
   // Parent pages other than Home get a Back button next to Help (goes to Home)
@@ -1404,7 +1405,7 @@ async function studentDetail(s) {
   bindAdminApp(s);
   bindScorecard(s);
   if ($('#cask')) $('#cask').onclick = () => { S.concFor = s.id; S.tab = 'conc'; viewAdmin(); window.scrollTo({ top: 0 }); };
-  if ($('#pvs')) $('#pvs').onclick = () => openParentPreview({ real: true, parentName: fam.parentName || s.parentName || 'Parent', kids: [s, ...sibs], back: () => studentDetail(s) });
+  if ($('#pvs')) $('#pvs').onclick = () => startViewAs({ kind: 'family', id: s.familyId, name: fam.parentName || s.parentName || 'Parent', mobile: fam.parentMobile || s.parentMobile || s.familyId, role: 'parent', familyId: s.familyId });
   $('#inv').onclick = () => busy($('#inv'), () => makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: fam.parentMobile || s.parentMobile, familyId: s.familyId }, $('#invout'), [s.name, ...sibs.map((x) => x.name)].join(' & ')));
   const reload = async () => { const fresh = await getDoc(doc(db, 'students', s.id)); studentDetail({ id: s.id, ...fresh.data() }); };
   bindOfficeSteps(s, reload);
@@ -2410,7 +2411,7 @@ async function giveAppLogin(l, out) {
 const admYear = (iso) => { const y = Number(iso.slice(0, 4)), m = Number(iso.slice(5, 7)), s = m >= 6 ? y + 1 : y; return `${s}-${String(s + 1).slice(2)}`; };
 const callKidRow = (k) => `<div class="ckid grid2" style="margin-bottom:6px"><input class="ckn" placeholder="Child's name" value="${esc(k.name && k.name !== '?' ? k.name : '')}"><select class="ckg"><option value="">Class</option>${GRADES.map((g) => `<option ${g === k.grade ? 'selected' : ''}>${g}</option>`).join('')}</select></div>`;
 // WhatsApp opened on the caller's own phone with the new enquiry form link already typed (like the old portal)
-const waFormLink = (l) => `https://wa.me/91${mobile10(l.mobile)}?text=${encodeURIComponent(`Assalamu Alaikum ${l.parentName || ''},\n\nThank you for your interest in Elite Global School. Please fill in this short enquiry form and we will contact you for the next steps:\n${appLink('form=enquiry&m=' + mobile10(l.mobile))}\n\n— Elite Global School`)}`;
+const waFormLink = (l) => `https://wa.me/91${mobile10(l.mobile)}?text=${encodeURIComponent(`Assalamu Alaikum and warm greetings, ${l.parentName || ''},\n\nThank you for your interest in Elite Global School. Please fill in this short enquiry form and we will contact you for the next steps:\n${appLink('form=enquiry&m=' + mobile10(l.mobile))}\n\n— Elite Global School`)}`;
 async function markFormSent(l, how) {
   const ch = { formSentAt: new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 19), formSentBy: `${S.profile.name || S.profile.mobile || ''}${how ? ' (' + how + ')' : ''}`, updated: serverTimestamp() };
   if (['New', 'Not answered', 'Call back', 'Lost', ''].includes(l.stage || '')) ch.stage = 'Form sent';
@@ -2509,7 +2510,7 @@ async function healPaidEnquiries() {
 async function paneDashboard() {
   healPaidEnquiries();
   await paneDashboard0();
-  if (S.profile.role !== 'admin' || !$('#pane')) return;
+  return;
   const c = document.createElement('div'); c.className = 'card'; c.style.cssText = 'display:flex;gap:12px;align-items:center;flex-wrap:wrap';
   c.innerHTML = '<div class="grow"><b>Parent view</b> <span class="muted small">– see the parent app at each stage (sample child, nothing is saved)</span></div><button class="btn small" id="pvopen">Open parent view</button>';
   $('#pane').prepend(c);
@@ -2713,7 +2714,7 @@ async function paneEnquiries() {
     return out.sort((a, b) => (!!a.done - !!b.done) || (a.r.ok - b.r.ok));
   })();
   const ageMsg = (x) => { const c = x.campus === 'STAR' ? 'STAR' : 'SMART', ph = (SCHOOL_HEAD[c] || {}).ph || '', nm = x.child || 'your child', cut = niceDay(x.r.cutoff).replace(/^\w+, /, '');
-    return `Assalamu Alaikum ${x.parent || ''},\n\nThank you for choosing Elite Global School for ${nm}.\n\nFor 2027–28 the school goes by the child's age on ${cut}. ${nm} will be ${ymTxt(x.r.age)} on that date.\n\n` +
+    return `Assalamu Alaikum and warm greetings, ${x.parent || ''},\n\nThank you for choosing Elite Global School for ${nm}.\n\nFor 2027–28 the school goes by the child's age on ${cut}. ${nm} will be ${ymTxt(x.r.age)} on that date.\n\n` +
       (x.r.ok ? `The required age for ${x.grade} is ${ymTxt(x.r.need)}. As ${nm} will be ${ymTxt(x.r.age)}, the admission can be considered on an undertaking letter from the parent (a tick box in the application form, and the signed letter on the Interaction Slot day). Please note this is only a request for consideration – the final decision rests with the school.`
         : `${x.grade} needs at least ${ymTxt(x.r.low)}, so ${nm} is eligible for ${x.r.fits || 'a class next year'}${!x.r.fits ? '' : gradesFor(c).includes(x.r.fits) ? '. We will gladly take the application for ' + x.r.fits + ' – please reply YES and we will change it for you' : ', which is at our Smart Campus, Madhavaram. Please reply YES if you would like us to move the application there'}.`) +
       `\n\nFor any question please call us on ${ph}.\n\n— Admissions Office, ${c === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram'}`; };
@@ -3627,7 +3628,7 @@ async function paneContinue() {
   const hasLogin = new Set(users.map((u) => u.familyId || u.mobile));
   const st = (s) => (s.cont2728 ? s.cont2728.choice : 'none');
   const cnt = (f) => studs.filter(f).length;
-  const msg = (s) => { const p = contPlan(s); return `Assalamu Alaikum ${s.parentName || ''},\n\n${s.name}'s place in ${p.next}${p.star5 ? ' (Smart Campus, Madhavaram)' : ''} for 2027–28 is ready.\nAs part of the Elite family, ${s.name} gets a benefit of ₹${p.benefit.toLocaleString('en-IN')} on the 2027–28 fee – a saving of ₹${p.saving.toLocaleString('en-IN')} compared with a new admission.\n\nPlease open the Elite Global School app and confirm by ${niceDay(CONT_DEADLINE())}:\n${appLink('').replace(/\?$/, '')}\n\n— ${s.campus === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram'}`; };
+  const msg = (s) => { const p = contPlan(s); return `Assalamu Alaikum and warm greetings, ${s.parentName || ''},\n\n${s.name}'s place in ${p.next}${p.star5 ? ' (Smart Campus, Madhavaram)' : ''} for 2027–28 is ready.\nAs part of the Elite family, ${s.name} gets a benefit of ₹${p.benefit.toLocaleString('en-IN')} on the 2027–28 fee – a saving of ₹${p.saving.toLocaleString('en-IN')} compared with a new admission.\n\nPlease open the Elite Global School app and confirm by ${niceDay(CONT_DEADLINE())}:\n${appLink('').replace(/\?$/, '')}\n\n— ${s.campus === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram'}`; };
   const byClass = {}; studs.forEach((s) => { const k = `${campusShort(s.campus)} · ${s.grade}`; const b = (byClass[k] = byClass[k] || { c: 0, d: 0, n: 0 }); b[st(s) === 'continue' ? 'c' : st(s) === 'discontinue' ? 'd' : 'n']++; });
   pane.innerHTML = `<div class="card"><h2 style="margin:0">Continue 2027–28</h2><p class="muted small" style="margin:4px 0 10px">Existing students only (added with "Add existing student"). Parents answer in the app until ${esc(niceDay(CONT_DEADLINE()))}.</p>
     <div class="rkpis"><div><span>Students</span><b>${studs.length}</b></div><div><span>Continue</span><b style="color:#0B7A1F">${cnt((s) => st(s) === 'continue')}</b></div><div><span>Not continuing</span><b style="color:#B3261E">${cnt((s) => st(s) === 'discontinue')}</b></div><div><span>No answer yet</span><b>${cnt((s) => st(s) === 'none')}</b></div><div><span>Parent has no app login</span><b>${cnt((s) => !hasLogin.has(s.familyId))}</b></div></div></div>
@@ -3966,7 +3967,7 @@ async function bindRefStaff(s, reload) {
   try { codes = (await getDocs(query(collection(db, 'refcodes'), where('newStudentId', '==', s.id)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) { /* ignore */ }
   const fr = feeRow(s, '2027–28'), t1Paid = fr && fr.paid >= Math.max(0, fr.t1 - fr.disc);
   const fam = await getDoc(doc(db, 'families', s.familyId)), pm = mobile10((fam.data() || {}).parentMobile || s.parentMobile || s.familyId), pn = (fam.data() || {}).parentName || s.parentName || '';
-  const wa = (c) => `https://wa.me/91${pm}?text=${encodeURIComponent(`Assalamu Alaikum ${pn},\n\nThank you for joining the Elite family! You were referred to us by ${r.name}.\n\nPlease share this referral code with them, so they can receive their referral benefit for 2027–28:\n\n*${c}*\n\nElite Global School`)}`;
+  const wa = (c) => `https://wa.me/91${pm}?text=${encodeURIComponent(`Assalamu Alaikum and warm greetings, ${pn},\n\nThank you for joining the Elite family! You were referred to us by ${r.name}.\n\nPlease share this referral code with them, so they can receive their referral benefit for 2027–28:\n\n*${c}*\n\nElite Global School`)}`;
   const c = codes[0];
   if (c) {
     out.innerHTML = `<div class="note ${c.status === 'cancelled' ? 'agebad' : 'agegood'}">Referral code <b>${esc(c.id)}</b> – ${c.status === 'redeemed' ? `✓ used by ${esc(c.referrerName || '')} for ${esc(c.childName || '')}` : c.status === 'cancelled' ? 'cancelled' : 'not used yet'}.
@@ -4069,7 +4070,7 @@ function contPopup(kids, force) {
   const m = document.createElement('div'); m.className = 'modal';
   m.innerHTML = `<div class="mbox giftbox"><div class="gifthead welhead"><div class="yb-art">${SKYLINE}</div>
       <div class="kicker" style="margin:0;color:#F2C46B">Elite Global School · 2027–28</div>
-      <h2>Assalamu Alaikum, ${esc((ks[0].parentName || '').split(' ')[0] || 'dear parent')}!</h2></div>
+      <h2>Assalamu Alaikum and warm greetings, ${esc((ks[0].parentName || '').split(' ')[0] || 'dear parent')}!</h2></div>
     <div class="giftbody"><p style="margin:0 0 8px">Thank you for being part of the Elite family. It has been a joy to see ${names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.slice(-1) : names[0]} learn and grow with us this year.</p>
       <p style="margin:0 0 12px">We are planning an exciting 2027–28 at both our campuses – new sports, evening classes and more. Have a look at what is coming, and tell us your plans for next year.</p>
       <button class="btn block gold" id="gcont">See what's coming in 2027–28</button><button class="btn block ghost" id="glater" style="margin-top:8px">Later</button>
@@ -5019,7 +5020,7 @@ async function paneFees() {
 }
 function feeReminder(s, r, y) {
   const c = s.campus === 'STAR' ? 'Star Campus, Villivakkam – 94980 70404' : 'Smart Campus, Madhavaram – 96777 92342';
-  return `Assalamu Alaikum ${s.parentName || ''},\n\nThis is a gentle reminder from Elite Global School. The ${y} fee balance for ${s.name} (${s.grade}) is ${rupees(r.pending)}.` +
+  return `Assalamu Alaikum and warm greetings, ${s.parentName || ''},\n\nThis is a gentle reminder from Elite Global School. The ${y} fee balance for ${s.name} (${s.grade}) is ${rupees(r.pending)}.` +
     (y === '2027–28' ? ' Term 1 is due by 5 February 2027.' : ' Please clear it at the earliest, and in any case by 5 February 2027.') +
     `\n\nYou can pay at the campus office. If already paid, please ignore this message.\n\n— Accounts, ${c}`;
 }
@@ -5639,13 +5640,36 @@ async function paneViewAs() {
   };
   $('#vq').oninput = draw; $('#vr').onchange = draw; draw();
 }
+// View as needs the administrator's password again (valid 30 minutes)
+function askAdminPassword() {
+  if ((S.vaOk || 0) > Date.now()) return Promise.resolve(true);
+  return new Promise((done) => {
+    const u = auth.currentUser, isPin = /@users\.egs-app\.in$/.test(u.email || '');
+    const m = document.createElement('div'); m.className = 'modal';
+    m.innerHTML = `<div class="mbox"><h3 style="margin:0 0 6px">Confirm it's you</h3><p class="small muted" style="margin:0 0 10px">View as shows another person's app. Enter your ${isPin ? '4-digit PIN' : 'admin password'} to continue.</p>
+      <input id="vapw" type="password" ${isPin ? 'inputmode="numeric" maxlength="4"' : ''} autocomplete="current-password"><div class="err" id="vaerr"></div>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="vaok">Continue</button><button class="btn ghost" id="vano">Cancel</button></div></div>`;
+    document.body.appendChild(m); setTimeout(() => $('#vapw', m).focus(), 50);
+    const close = (r) => { m.remove(); done(r); };
+    $('#vano', m).onclick = () => close(false);
+    const ok = () => busy($('#vaok', m), async () => {
+      const v = $('#vapw', m).value;
+      try { await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, isPin ? pwFor(v) : v)); S.vaOk = Date.now() + 30 * 60000; close(true); }
+      catch (e) { $('#vaerr', m).textContent = 'That is not correct.'; }
+    });
+    $('#vaok', m).onclick = ok; $('#vapw', m).onkeydown = (e) => { if (e.key === 'Enter') ok(); };
+  });
+}
 async function startViewAs(p) {
   if (!p) return;
+  if (!(await askAdminPassword())) return;
   if (p.role === 'parent') {
-    let kids = [];
-    try { kids = (await getDocs(query(collection(db, 'students'), where('familyId', '==', p.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) { return toast(niceError(e)); }
-    if (!kids.length) return toast('This family has no children in the app yet.');
-    return openParentPreview({ real: true, parentName: p.name || 'Parent', kids, back: () => { S.tab = 'viewas'; viewAdmin(); }, label: `${p.name} (${p.mobile})` });
+    if (!p.familyId) return toast('This parent is not linked to a family yet.');
+    S.realProfile = S.realProfile || S.profile; S.realTab = 'viewas';
+    S.viewAs = { ...p, role: 'parent' }; cacheClear(); S.preview = null;
+    S.profile = { ...S.realProfile, id: p.id, name: p.name, mobile: p.mobile, role: 'parent', campus: '', staffRole: '', familyId: p.familyId };
+    S.ptab = 'home'; window.scrollTo(0, 0); sessionStorage.setItem('egs_mode', 'parent');
+    return viewParent();
   }
   S.realProfile = S.realProfile || S.profile; S.realTab = 'viewas';
   S.viewAs = p; cacheClear();
@@ -5655,12 +5679,13 @@ async function startViewAs(p) {
 }
 function endViewAs() {
   if (!S.viewAs) return;
+  sessionStorage.removeItem('egs_mode'); S.planKids = null;
   S.profile = S.realProfile; S.realProfile = null; S.viewAs = null; cacheClear();
   S.tab = 'viewas'; window.scrollTo(0, 0); viewAdmin();
 }
 function vaBar() {
   const p = S.viewAs; if (!p) return '';
-  return `<div class="pvbar"><b>Viewing as ${esc(p.name)} – ${esc(p.staffRole || ROLE_NAME[p.role] || p.role)}${p.campus && p.campus !== 'BOTH' ? ', ' + esc(campusShort(p.campus)) : ''}.</b> Nothing you do here is saved or sent. <button class="btn small" id="vaback">← Back to my view</button></div>`;
+  return `<div class="pvbar"><b>Viewing as ${esc(p.name)} – ${esc(p.staffRole || ROLE_NAME[p.role] || p.role)}${p.campus && p.campus !== 'BOTH' ? ', ' + esc(campusShort(p.campus)) : ''}.</b> You can open every page as they would; nothing you do here is saved or sent. <button class="btn small" id="vaback">← Back to my view</button></div>`;
 }
 
 // ---------- Reports page (shell) – the 13 reports themselves are in reports.js ----------
