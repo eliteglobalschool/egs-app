@@ -1631,7 +1631,8 @@ async function paneRounds() {
       <button class="btn small" data-rdo="${esc(s.id)}">Open</button></div>`; }).join('') : '<p class="muted">Nobody here.</p>';
     $$('[data-rdo]').forEach((b) => (b.onclick = () => { const s = studs.find((x) => x.id === b.dataset.rdo); studentDetail(s).then(() => $('#rcard') && $('#rcard').scrollIntoView({ block: 'start' })); }));
   };
-  $('#rdw').onchange = draw; $('#rdq').oninput = draw; draw();
+  if (S.rdw) $('#rdw').value = S.rdw; if (S.rdq) $('#rdq').value = S.rdq;
+  $('#rdw').onchange = () => { S.rdw = $('#rdw').value; draw(); }; $('#rdq').oninput = () => { S.rdq = $('#rdq').value; draw(); }; draw();
 }
 // Current students: no admission steps – just this year's and next year's fee
 function curFeeCard(s) {
@@ -1652,7 +1653,7 @@ async function studentDetail(s) {
   const hist = (s.history || []).slice().reverse().map((h) => `<tr><td>${esc(fmtDate(h.at))}</td><td>${esc(h.what)}</td><td class="muted">${esc(h.by || '')}</td></tr>`).join('');
   const st = s.status || 'Enquiry';
   R.__strip = !!roundsCard(s, R);
-  pane.innerHTML = `<div><button class="btn ghost small" id="back">← All students</button></div>${stuStrip(s, R)}
+  pane.innerHTML = `<div><button class="btn ghost small" id="back">← ${esc(S.tab === 'students' ? 'All students' : NAV_LABEL[S.tab] || 'Back')}</button></div>${stuStrip(s, R)}
   <div class="card">${R.__strip ? '' : `<div class="row"><div class="grow"><h2 style="margin:0">${esc(s.name)}</h2><div class="muted">${esc(s.grade)} · ${esc(CAMPUSES[s.campus])}${s.dob ? ` · Born ${esc(fmtDob(s.dob))}` : ''}</div></div>${statusPill(s)}</div>`}
   ${R.__strip ? '' : `${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}`}
   ${(() => { const dob = s.dob || (s.application || {}).dob, gr = (s.application || {}).grade || s.grade, r = ageCheck(dob, gr, s.ageOk); if (!r || s.existing) return '';
@@ -1689,7 +1690,7 @@ async function studentDetail(s) {
     ${S.profile.role === 'admin' && !s.existing ? '<button class="btn ghost small" id="fixst">Correct the status (pressed by mistake)</button>' : ''}
   </div></div>` : ''}
   <div class="card" data-fold><h2>History <span class="fsum">${(s.history || []).length} entries</span></h2><div class="scroll"><table><tr><th>Date</th><th>What happened</th><th>By</th></tr>${hist || '<tr><td colspan="3" class="muted">No history yet.</td></tr>'}</table></div></div>`;
-  $('#back').onclick = () => paneStudents();
+  $('#back').onclick = () => (S.tab === 'students' ? paneStudents() : viewAdmin());
   foldCards(pane);
   if ($('#savesec')) {
     $('#eg').onchange = () => { $('#es').innerHTML = '<option value="">Not given</option>' + opt(sectionsFor(s.campus, $('#eg').value), ''); };
