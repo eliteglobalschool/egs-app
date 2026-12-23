@@ -1392,6 +1392,21 @@ const VP_KID_Q = [
   ['well', 'Well-being and health', 'Health, sleep, food, feelings, worries', ['Any health condition, allergy or medicine?', 'What time does the child sleep and wake up?', 'How are the eating habits?', 'How did the child handle recent changes?', 'Any fears or worries we should know about?']],
   ['behave', 'Behaviour at home', 'Routine, play, siblings, saying no, small jobs', ['What does a normal day after school look like?', 'How does the child play with siblings and friends?', 'How does the child react when told "no"?', 'Does the child help with small jobs at home?']],
 ];
+const VP_FAM_TAGS = [
+  ['Parents\' work', ['Both working', 'Father working', 'Mother working', 'Own business', 'Professional', 'Government job', 'Working abroad']],
+  ['Education', ['Both graduates or above', 'One graduate', 'School level']],
+  ['Language at home', ['Tamil', 'Urdu', 'Malayalam', 'English', 'Hindi', 'Telugu', 'Other']],
+  ['Travel', ['School bus needed', 'Own transport', 'Walking distance']],
+  ['Family', ['Nuclear family', 'Grandparents at home', 'Returning to Chennai', 'Moved recently', 'Recent loss in the family']],
+  ['Mindset', ['All-round growth', 'Academics first', 'Values and faith', 'Very involved', 'Busy – limited time', 'Realistic expectations', 'Very high expectations']],
+];
+const VP_KID_TAGS = [
+  ['Schooling', ['First school', 'Continuous schooling', 'Gap in schooling', 'Changed schools often']],
+  ['Academics', ['Enjoys reading', 'Good with numbers', 'Creative / drawing', 'Needs reading support', 'Needs writing support', 'Parent helps with homework']],
+  ['Well-being', ['Healthy', 'Allergy / health need', 'Sleeps on time', 'Sleeps late', 'Fussy eater', 'Settled after changes', 'Needs comfort / anxious']],
+  ['Behaviour at home', ['Calm', 'Very active', 'Shy at first', 'Plays and shares well', 'Upset when told "no"', 'Helps at home']],
+];
+const tagRow = (attr, label, opts, sel, dis) => `<div class="vtr"><div class="vtl">${esc(label)}</div><div class="rchips">${opts.map((x) => `<label class="rchip ${sel.includes(x) ? 'on' : ''}"><input type="checkbox" ${attr} value="${esc(x)}" ${sel.includes(x) ? 'checked' : ''} ${dis ? 'disabled' : ''}> ${esc(x)}</label>`).join('')}</div></div>`;
 const VP_CHECK = ['Welcomed the parents and the child', 'Read the application details above', 'Read the Student Interaction notes', 'Explained that fees are with the Admin Manager'];
 const SCR_HRS = ['Less than 1 hour a day', '1–2 hours a day', '2–3 hours a day', 'More than 3 hours a day'], SCR_DEV = ['TV', 'Mobile phone', 'Tablet', 'Laptop / computer'], SCR_WHAT = ['Cartoons', 'YouTube videos', 'Games', 'Learning apps', 'Video calls with family'];
 const askList = (ask) => `<ul class="vpask">${ask.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
@@ -1448,21 +1463,16 @@ function roundsCard(s, R) {
       <label for="ri_notes">Observations and support the child may need <span class="small muted">· tap a phrase to add it</span></label>${canI ? phraseChips('ri_notes') : ''}${ta('ri_notes', I.notes, 'Strengths, interests, areas needing support…', !canI)}
       ${canI ? '<button class="btn small" id="ri_save" style="margin-top:8px">Save Interaction notes</button>' : ''}</details>
     <details class="rnd" ${I.at && !V.at ? 'open' : ''}><summary><b>2 · Vice Principal's round</b> <span class="small muted">${rWho(V)}</span></summary>
-      <p class="small muted" style="margin:4px 0 8px">Academics, well-being, behaviour at home and the family – fees are explained by the Admin Manager in step 4.</p>
-      <div class="vpq"><label>Before you start</label><div class="rchips">${VP_CHECK.map((c, i) => `<label class="rchip"><input type="checkbox" data-vchk="${i}" ${((V.checks) || []).includes(i) ? 'checked' : ''} ${isMgmt ? '' : 'disabled'}> ${esc(c)}</label>`).join('')}</div></div>
-      <h4 style="margin:6px 0 4px">About the family <span class="small muted" style="font-weight:400">${FR.at ? '· ' + rWho(FR) + ' · shared with brothers and sisters' : '· filled once for brothers and sisters'}</span></h4>
-      ${VP_FAM_Q.map(([k, l, ph, ask]) => `<div class="vpq"><label for="vf_${k}">${l}</label><div class="small muted">Ask:</div>${askList(ask)}<textarea id="vf_${k}" rows="2" placeholder="${esc(ph)}" ${isMgmt ? '' : 'disabled'}>${esc((FR.a || {})[k] || '')}</textarea></div>`).join('')}
-      ${isMgmt ? `<div class="grid2" style="margin-top:6px">${scSel(s, 'parent')}${scSel(s, 'engage')}${scSel(s, 'distance')}</div>` : ''}
-      <h4 style="margin:12px 0 4px">About ${esc(s.name.split(' ')[0])}</h4>
-      ${VP_KID_Q.map(([k, l, ph, ask]) => `<div class="vpq"><label for="vk_${k}">${l}</label><div class="small muted">Ask:</div>${askList(ask)}<textarea id="vk_${k}" rows="2" placeholder="${esc(ph)}" ${isMgmt ? '' : 'disabled'}>${esc((V.a || {})[k] || '')}</textarea></div>`).join('')}
-      <div class="vpq"><label>Screen time <span class="small muted">· ask the parents, and the child too</span></label>${askList(['How long does the child use a screen on a normal day?', 'Which devices, and what do they watch or play?', 'Are there rules at home? Any screen before bed?'])}
-        <div class="grid2"><div><label for="vs_hrs">Daily screen time</label><select id="vs_hrs" ${isMgmt ? '' : 'disabled'}><option value="">–</option>${SCR_HRS.map((x) => `<option ${(V.screen || {}).hrs === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
-        <div><label for="vs_rules">Rules at home</label><select id="vs_rules" ${isMgmt ? '' : 'disabled'}><option value="">–</option>${['Clear rules, followed', 'Some rules', 'No rules'].map((x) => `<option ${(V.screen || {}).rules === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>
-        <div class="small" style="margin-top:6px">Devices</div><div class="rchips">${SCR_DEV.map((x) => `<label class="rchip"><input type="checkbox" data-sdev value="${x}" ${((V.screen || {}).dev || []).includes(x) ? 'checked' : ''} ${isMgmt ? '' : 'disabled'}> ${x}</label>`).join('')}</div>
-        <div class="small">What they watch or play</div><div class="rchips">${SCR_WHAT.map((x) => `<label class="rchip"><input type="checkbox" data-swhat value="${x}" ${((V.screen || {}).what || []).includes(x) ? 'checked' : ''} ${isMgmt ? '' : 'disabled'}> ${x}</label>`).join('')}</div>
-        <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="vs_bed" ${(V.screen || {}).bed ? 'checked' : ''} ${isMgmt ? '' : 'disabled'} style="width:18px;min-height:18px"> Uses a screen just before bedtime</label></div>
-      ${isMgmt ? `<div class="grid2" style="margin-top:6px">${scSel(s, 'well')}</div>` : ''}
-      <label for="rv_notes">Summary <span class="small muted">· tap a phrase to add it</span></label>${isMgmt ? phraseChips('rv_notes') : ''}${ta('rv_notes', V.notes, 'Your overall impression…', !isMgmt)}
+      <p class="small muted" style="margin:4px 0 6px">Tap what applies – no typing needed. Fees are explained by the Admin Manager in step 4.</p>
+      <details class="vguide"><summary class="small"><b>Questions to ask (guide)</b></summary>${askList([...VP_FAM_Q, ...VP_KID_Q].flatMap((q) => q[3].slice(0, 2)).concat(['How long does the child use a screen each day, and on what?']))}</details>
+      <h4 style="margin:8px 0 2px">The family <span class="small muted" style="font-weight:400">${FR.at ? '· ' + rWho(FR) + ' · shared with brothers and sisters' : '· once for brothers and sisters'}</span></h4>
+      ${VP_FAM_TAGS.map(([l, o]) => tagRow('data-vft', l, o, (FR.tags || []), !isMgmt)).join('')}
+      <h4 style="margin:10px 0 2px">${esc(s.name.split(' ')[0])}</h4>
+      ${VP_KID_TAGS.map(([l, o]) => tagRow('data-vkt', l, o, (V.tags || []), !isMgmt)).join('')}
+      <div class="vtr"><div class="vtl">Screen time</div><div class="rchips">${SCR_HRS.map((x) => `<label class="rchip ${(V.screen || {}).hrs === x ? 'on' : ''}"><input type="radio" name="vs_hrs" value="${x}" ${(V.screen || {}).hrs === x ? 'checked' : ''} ${isMgmt ? '' : 'disabled'}> ${x.replace(' a day', '')}</label>`).join('')}</div></div>
+      <div class="vtr"><div class="vtl">Screens</div><div class="rchips">${[...SCR_DEV, ...SCR_WHAT, 'Rules at home', 'Screen before bed'].map((x) => `<label class="rchip ${((V.screen || {}).tags || []).includes(x) ? 'on' : ''}"><input type="checkbox" data-scr value="${x}" ${((V.screen || {}).tags || []).includes(x) ? 'checked' : ''} ${isMgmt ? '' : 'disabled'}> ${x}</label>`).join('')}</div></div>
+      ${isMgmt ? `<div class="vpts">${scSel(s, 'parent')}${scSel(s, 'engage')}${scSel(s, 'well')}${scSel(s, 'distance')}</div>` : ''}
+      <label for="rv_notes" style="margin-top:6px">One line, if needed</label><input id="rv_notes" value="${esc(V.notes || '')}" placeholder="e.g. Grandmother passed away last year – settling-in support" ${isMgmt ? '' : 'disabled'}>
       ${isMgmt ? '<button class="btn small" id="rv_save" style="margin-top:8px">Save Vice Principal\'s round</button>' : ''}</details>
     <details class="rnd" ${V.at && !P.signed ? 'open' : ''}><summary><b>3 · Principal's round (Parents Meeting)</b> <span class="small muted">${P.signed ? '✓ signed off · ' : ''}${rWho(P)}</span></summary>
       <div class="grid2"><div><label for="rp_place">Class / section placement</label><select id="rp_place" ${isMgmt ? '' : 'disabled'}>${gradeOpts(P.place)}</select></div>
@@ -1493,14 +1503,14 @@ function bindRounds(s, R, reload) {
   });
   if ($('#ri_save')) $('#ri_save').onclick = () => save($('#ri_save'), 'inter', { conductedBy: $('#ri_by').value.trim(), ready: $('#ri_ready').value, lang: $('#ri_lang').value.trim(), place: $('#ri_place').value, notes: $('#ri_notes').value.trim() },
     { history: arrayUnion(historyEntry('Admission rounds: Student Interaction notes saved')) });
+  $$('#rcard .rchip input').forEach((x) => (x.onchange = () => { if (x.type === 'radio') $$(`#rcard input[name="${x.name}"]`).forEach((y) => y.parentElement.classList.toggle('on', y.checked)); else x.parentElement.classList.toggle('on', x.checked); }));
   if ($('#rv_save')) $('#rv_save').onclick = () => busy($('#rv_save'), async () => {
-    const fa = {}, ka = {}; VP_FAM_Q.forEach(([k]) => { fa[k] = $('#vf_' + k).value.trim(); }); VP_KID_Q.forEach(([k]) => { ka[k] = $('#vk_' + k).value.trim(); });
+    const pick = (a) => $$('#rcard [' + a + ']').filter((x) => x.checked).map((x) => x.value);
     try {
       await saveScores(s);
-      if (s.familyId) await setDoc(doc(db, 'famRounds', s.familyId), { a: fa, by: me, at: now(), updated: serverTimestamp() }, { merge: true });
-      const screen = { hrs: $('#vs_hrs').value, rules: $('#vs_rules').value, bed: $('#vs_bed').checked, dev: $$('#rcard [data-sdev]').filter((x) => x.checked).map((x) => x.value), what: $$('#rcard [data-swhat]').filter((x) => x.checked).map((x) => x.value) };
-      const checks = $$('#rcard [data-vchk]').filter((x) => x.checked).map((x) => Number(x.dataset.vchk));
-      await setDoc(doc(db, 'rounds', s.id), { vp: { a: ka, screen, checks, notes: $('#rv_notes').value.trim(), by: me, at: now() }, studentId: s.id, campus: s.campus, updated: serverTimestamp() }, { merge: true });
+      if (s.familyId) await setDoc(doc(db, 'famRounds', s.familyId), { tags: pick('data-vft'), by: me, at: now(), updated: serverTimestamp() }, { merge: true });
+      const hrs = ($('#rcard input[name="vs_hrs"]:checked') || {}).value || '';
+      await setDoc(doc(db, 'rounds', s.id), { vp: { tags: pick('data-vkt'), screen: { hrs, tags: pick('data-scr') }, notes: $('#rv_notes').value.trim(), by: me, at: now() }, studentId: s.id, campus: s.campus, updated: serverTimestamp() }, { merge: true });
       await updateDoc(doc(db, 'students', s.id), { history: arrayUnion(historyEntry("Admission rounds: Vice Principal's round saved")) });
       toast('Saved.'); reload();
     } catch (e) { toast(niceError(e)); }

@@ -620,3 +620,8 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .vpq{border-left:3px solid #E6D3A3;padding:2px 0 2px 12px;margin:10px 0}.vpq>label{font-weight:700}
 .vpask{margin:2px 0 6px 18px;padding:0;font-size:13px;color:#5A6380}.vpask li{margin:1px 0}
 .rchip input{width:auto;min-height:0;margin:0 4px 0 0;vertical-align:-1px}
+.vtr{display:grid;grid-template-columns:140px 1fr;gap:8px;align-items:start;padding:6px 0;border-bottom:1px dashed #EEF0F6}.vtl{font-size:13px;font-weight:700;color:#24336A;padding-top:5px}
+@media(max-width:640px){.vtr{grid-template-columns:1fr}}
+.rchip.on{background:#E3F5EA;border-color:#BFE6CD;color:#1f7a4d}
+.vpts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}@media(max-width:760px){.vpts{grid-template-columns:1fr 1fr}}
+.vguide{margin:4px 0 6px}.vguide summary{cursor:pointer;color:#24336A}
