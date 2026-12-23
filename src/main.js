@@ -4150,7 +4150,7 @@ async function viewContinue(k) {
       <label for="cp_note" style="margin-top:8px">Anything you would like us to know (optional)</label><textarea id="cp_note" rows="2">${esc(c.note || '')}</textarea>
       <label class="chk" style="margin-top:8px"><input type="checkbox" id="cp_tc" ${c.tc ? 'checked' : ''}> I will need the Transfer Certificate</label>
       <button class="btn block" id="cp_nogo" style="margin-top:10px;background:#5A6380">Send my answer</button></div></div>
-    <div class="small muted" style="margin:10px 0">Please answer by ${esc(niceDay(CONT_DEADLINE()))}. You can change your answer until then. Questions: Smart Campus 96777 92342 · Star Campus 94980 70404.</div>
+    <div class="small muted" style="margin:10px 0">Please answer on or before ${esc(ordDate(CONT_DEADLINE()))}. You can change your answer until then. Questions: Smart Campus 96777 92342 · Star Campus 94980 70404.</div>
   <button class="linkbtn" id="cp_back">← Back to 2027–28 at Elite</button></div></div>`);
   bindOut(); bottomNav();
   $$('input[name=cp_bus]').forEach((r) => r.addEventListener('change', () => { $('#cp_stopw').style.display = radio('cp_bus') === 'Yes, we need the bus' ? '' : 'none'; }));
