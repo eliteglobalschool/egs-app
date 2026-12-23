@@ -488,7 +488,10 @@ function joinKeyFields(p) {
     <p class="small muted" style="margin:4px 0 0">or, if you know it,</p><label for="${p}a">Admission number</label><input id="${p}a" placeholder="e.g. 26517" autocomplete="off">`;
 }
 function viewJoin() {
-  render(loginShell('Set up your login', 'For parents of children already studying at Elite Global School.', `
+  render(loginShell('Welcome to the Elite Parent App', 'Assalamu Alaikum and warm greetings.', `
+    <div class="jn-intro"><b>First time here? Set up your login in three steps:</b>
+      <ol><li>Enter the <b>mobile number registered with the school</b>.</li><li>Enter your child's <b>date of birth</b> (or admission number) so we can find your child.</li><li><b>Choose your own 4-digit PIN.</b> Keep it private – the school will never ask for it.</li></ol>
+      <span>Next time, just sign in with your mobile number and PIN.</span></div>
     <label for="jm">Your mobile number (registered with the school)</label>
     <input id="jm" type="tel" inputmode="numeric" maxlength="14" placeholder="98765 43210" autocomplete="tel">
     ${joinKeyFields('j')}
@@ -764,21 +767,16 @@ async function viewParent(pv) {
       const photo = imgUrl(k.campus === 'STAR' ? 'campus-star.jpg' : 'campus-smart.jpg');
       $('#kids').innerHTML = !welcomed ? `
         <section class="wl2">
-          <div class="wl2-hero" style="background-image:linear-gradient(180deg,rgba(18,26,58,.55),rgba(18,26,58,.92)),url('${photo}')">
+          <div class="wl2-hero" style="background-image:linear-gradient(180deg,rgba(18,26,58,.5),rgba(18,26,58,.93)),url('${photo}')">
             <img src="logo-full.png" alt="Elite Global School" class="wl2-logo">
-            <div class="wl2-k">Elite Global School · Parent App</div>
-            <h1>Welcome to the Elite Parent App</h1>
-            <p>Assalamu Alaikum and warm greetings, ${esc(String(p.name || '').split(' ')[0] || 'dear parent')}. Over the coming weeks, all school communication will move to this app – one secure place for everything about your child at Elite.</p></div>
+            <div class="wl2-k">Official app of Elite Global School</div>
+            <h1>Assalamu Alaikum and warm greetings, ${esc(String(p.name || '').split(' ')[0] || 'dear parent')}</h1>
+            <p>Welcome to the Elite Global School app. From now on, the school will communicate with you through this app – circulars, updates, fees and your child's information will all be shared here, rather than on WhatsApp or Telegram.</p></div>
           <div class="wl2-body">
-            <div class="wl2-feat">
-              <div><span>${I.plan}</span><b>2027–28 admissions</b><small>Review next year's plans and confirm your child's place.</small></div>
-              <div><span>${I.fee}</span><b>Fees &amp; receipts</b><small>Pay securely online and keep every receipt in one place.</small></div>
-              <div><span>${I.hw}</span><b>Homework &amp; circulars</b><small>Class updates and school notices, as they are shared.</small></div>
-              <div><span>${I.bell}</span><b>Instant notifications</b><small>Important announcements, straight to your phone.</small></div></div>
             <div class="wl2-row">
-              <div class="wl2-tip"><span>${I.home}</span><div><b>Add the app to your home screen</b><small>${ios ? 'In Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>.' : 'In Chrome, open the <b>⋮</b> menu and tap <b>Add to Home screen</b> (or <b>Install app</b>). On a computer, bookmark this page.'}</small>${installBtn().replace('id="inst"', 'id="inst" class="btn ghost small"')}</div></div>
-              <div class="wl2-tip"><span>${I.lock}</span><div><b>Your login</b><small>Your registered mobile number and 4-digit PIN. Please keep your PIN private – the school will never ask for it.</small></div></div></div>
-            <button class="btn gold block wl2-go" id="wl_go">Get started</button></div></section>`
+              <div class="wl2-tip"><span>${I.home}</span><div><b>Please install or bookmark this app</b><small>${ios ? 'On iPhone: in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>.' : 'On Android: in Chrome, tap <b>⋮</b> and choose <b>Add to Home screen</b> (or <b>Install app</b>). On a computer: bookmark this page.'}</small>${installBtn().replace('id="inst"', 'id="inst" class="btn ghost small"')}</div></div>
+              <div class="wl2-tip"><span>${I.bell}</span><div><b>Allow notifications</b><small>So that important messages from the school reach your phone straight away.</small></div></div></div>
+            <button class="btn gold block wl2-go" id="wl_go">Continue</button></div></section>`
       : `<section class="kdhero ${k.campus === 'STAR' ? 'star' : 'smart'}"><div class="kdav">${esc(initials(k.name))}</div>
           <div class="kdid"><div class="kdk">2026–27 · ${esc(k.grade || '')} · ${esc(CAMPUSES[k.campus] || '')}</div><h2>${esc(k.name)}</h2>
             <div class="kdmeta">${k.admissionNo ? `Adm. No. <b>${esc(k.admissionNo)}</b>` : ''}</div></div>
@@ -791,6 +789,8 @@ async function viewParent(pv) {
               <p>We have been delighted to have ${esc(fn)} with us in ${esc(k.grade || '')} this year. As we prepare for 2027–28, we invite you to review what lies ahead – new learning spaces, evening sports, and ${esc(fn)}'s fee for ${esc(yr ? yr.next : 'next year')}${yr && yr.star5 ? ' at Smart Campus, Madhavaram' : ''} – and share your plans with us.</p>
               <ol class="wl2-steps"><li><b>1</b>Review the 2027–28 plans</li><li><b>2</b>See ${esc(fn)}'s fee</li><li><b>3</b>Confirm in about two minutes</li></ol>
               <button class="btn gold block wl-cta" data-cont="${k.id}">Review the 2027–28 plans</button></div></section>`}
+        <div class="wl2-more"><div class="wl2-mh">More in this app <span>– opens after you confirm ${esc(fn)}'s plans</span></div>
+          <div class="wl2-mi"><div><span>${I.fee}</span>Fees &amp; receipts</div><div><span>${I.hw}</span>Homework &amp; updates</div><div><span>${I.plan}</span>Circulars</div><div><span>${I.bell}</span>Notifications</div><div><span>${ico('<path d="M20 12v9H4v-9"/><path d="M2 7h20v5H2z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>')}</span>Referral savings</div></div></div>
         ${others.length ? `<div class="kdothers"><span>Also in your family:</span>${others.map((x) => `<button data-kid="${x.id}">${av(x)}<b>${esc(first(x))}</b><small>${esc(x.grade || '')}${contGated(x) && !x.cont2728 ? ' · <em>plans to share</em>' : (x.cont2728 || {}).choice === 'continue' ? ' · ✓ confirmed' : ''}</small></button>`).join('')}</div>` : ''}`;
       const goK = (id) => { S.curKid = id; viewParent(pv); window.scrollTo(0, 0); };
       $$('[data-kid]').forEach((b) => (b.onclick = () => goK(b.dataset.kid)));
@@ -1253,7 +1253,23 @@ async function viewParentPay() {
         if (d && d.t2) due.push([k, '2027–28 Term 2', d.t2, niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')]); }
     });
     const refBox = refEntryHtml(kids);
-    $('#ppay').innerHTML = `
+    // 2027–28 fee statement: every benefit, concession, referral and payment in one place – worked out by the app
+    const stmt = kids.map((k) => {
+      const r = feeRow(k, '2027–28'), d = feeDues(k); if (!r || !d) return '';
+      const p = k.existing ? contPlan(k) : null, co = concOff2728(k), full = d.fullChosen;
+      const line = (a, b, cls = '') => `<div class="ln ${cls}"><span>${a}</span><span>${b}</span></div>`;
+      return `<div class="fs"><div class="fsh"><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span><div><b>${esc(k.name)}</b><small>2027–28 · ${esc(p ? p.next : (k.application || {}).grade || k.grade)} · ${esc(campShort(p ? p.campus : k.campus))} Campus</small></div></div>
+        ${line('2027–28 fee (tuition + learning kit)', rupees(r.total))}
+        ${p && p.benefit ? line('Elite family benefit' + (p.star5 ? ' (incl. campus transfer)' : ''), '− ' + rupees(p.benefit), 'g') : ''}
+        ${(k.concessions || []).filter((c) => ['term', 'kit', 'all'].includes(c.appliesTo)).map((c) => line(esc(c.label) + ' (approved concession)', '− ' + rupees(concEstimate(k, c)), 'g')).join('')}
+        ${k._ref ? line('Referral savings', '− ' + rupees(k._ref), 'g') : ''}
+        ${full ? line('Full-year payment discount', '− ₹2,000', 'g') : ''}
+        ${line('Your fee for 2027–28', rupees(r.total - r.disc), 't')}
+        ${r.paid ? line('Paid so far', '− ' + rupees(r.paid)) : ''}
+        ${line('Still to pay', rupees(r.pending), 'due')}
+        ${!full && r.pending ? `<div class="fst"><span>Term 1 <b>${rupees(d.t1)}</b></span><span>Term 2 <b>${rupees(d.t2)}</b></span></div>` : ''}</div>`;
+    }).join('');
+    $('#ppay').innerHTML = (stmt ? `<div class="card"><h2 style="margin:0">2027–28 fee statement</h2><div class="small muted" style="margin-bottom:10px">Every benefit, concession, referral saving and payment is applied automatically.</div><div class="fsg">${stmt}</div></div>` : '') + `
       <div class="card"><div class="row" style="align-items:center"><div class="grow"><h2 style="margin:0">Coming up</h2><div class="small muted">What is due next, for each child</div></div></div>
         ${due.length ? `<div class="scroll"><table class="ptab"><tr><th>Child</th><th>For</th><th style="text-align:right">Amount</th><th>Due by</th></tr>${due.map(([k, w, a, d]) => `<tr><td><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span> ${esc(k.name)}</td><td>${esc(w)}</td><td style="text-align:right">${a ? '<b>' + rupees(a) + '</b>' : '–'}</td><td>${esc(d)}</td></tr>`).join('')}</table></div>` : '<p class="muted" style="margin:8px 0 0">Nothing is due right now.</p>'}</div>
       <div class="card"><div class="row" style="align-items:center"><div class="grow"><h2 style="margin:0">Paid</h2><div class="small muted">${all.length ? `${all.length} payment${all.length > 1 ? 's' : ''} · total <b>${rupees(total)}</b>` : 'No payments yet'}</div></div>${all.length > 1 ? '<button class="btn ghost small" id="rcall">All receipts</button>' : ''}</div>

@@ -758,3 +758,19 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 @media (max-width:760px){.wl2-feat{grid-template-columns:1fr 1fr}.wl2-row,.wl2-next{grid-template-columns:1fr}.wl2-ni{min-height:150px}.wl2-hero h1{font-size:24px}}
 @media (max-width:420px){.wl2-feat{grid-template-columns:1fr}}
 .kswn{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ktab b{white-space:nowrap}
+.jn-intro{background:#F6F8FC;border:1px solid #E6E9F2;border-radius:14px;padding:12px 14px;margin:0 0 14px;font-size:14px;color:#2a3358}
+.jn-intro ol{margin:8px 0 6px 18px;padding:0}.jn-intro li{margin:3px 0}.jn-intro span{color:#6B7390;font-size:13px}
+.wl2-more{background:#fff;border:1px dashed #D9DEEB;border-radius:20px;padding:14px 18px;margin:0 0 14px}
+.wl2-mh{font-weight:800;color:#2a3358;font-size:14.5px;margin-bottom:10px}.wl2-mh span{font-weight:500;color:#8A93B2}
+.wl2-mi{display:flex;gap:10px;flex-wrap:wrap}.wl2-mi>div{display:flex;align-items:center;gap:8px;background:#F6F8FC;border-radius:999px;padding:5px 14px 5px 5px;font-size:13.5px;color:#5A6385;font-weight:600}
+.wl2-mi span{width:30px;height:30px;border-radius:50%;background:#fff;display:inline-flex;align-items:center;justify-content:center;color:#24305E}.wl2-mi svg{width:16px;height:16px}
+.fsg{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.fs{border:1px solid #E6E9F2;border-radius:18px;padding:14px 16px}.fsh{display:flex;gap:10px;align-items:center;margin-bottom:8px}.fsh small{display:block;color:#7A839F;font-size:12.5px}
+.fs .ln{display:flex;justify-content:space-between;padding:4px 0;font-size:14px}.fs .ln.g span:last-child{color:#1f7a4d;font-weight:700}
+.fs .ln.t{border-top:1px solid #E6E9F2;margin-top:4px;padding-top:7px;font-weight:800}.fs .ln.due{font-weight:800;color:#C2410C;font-size:15px}
+.fst{display:flex;gap:8px;margin-top:6px}.fst span{flex:1;background:#F6F8FC;border-radius:10px;padding:6px 10px;font-size:13px;color:#5A6385}
+/* plans page: tidy, equal campus cards */
+.pl-camps{align-items:stretch}.pl-camp{display:flex;flex-direction:column}.pl-cb{flex:1}
+.pl-icons{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.pl-ic{display:flex;align-items:center;gap:10px;text-align:left;padding:8px 10px}.pl-ic i{flex:none}.pl-ic span{font-size:13.5px;line-height:1.3}
+.pl-sportcols{align-items:start}
