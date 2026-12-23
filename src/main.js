@@ -46,6 +46,19 @@ async function sendEmailCheck(e) {
 }
 // Our own page for the links in Firebase emails (Templates → Customize action URL = this app's address)
 // ---------- In-app pop-ups (never the browser's own "… says" boxes) ----------
+// Print views (receipts, letters, forms) open inside the app with Print and Close – never a new browser tab
+function inAppWin() {
+  let html = '', fr = null;
+  const show = () => {
+    const m = document.createElement('div'); m.className = 'pvbg';
+    m.innerHTML = '<div class="pvbar"><button class="btn small" id="pvprint">Print / Save as PDF</button><button class="btn ghost small" id="pvclose">✕ Close</button></div><iframe class="pvfr" title="Print view"></iframe>';
+    document.body.appendChild(m); fr = m.querySelector('iframe'); fr.srcdoc = html;
+    m.querySelector('#pvprint').onclick = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { /* ignore */ } };
+    m.querySelector('#pvclose').onclick = () => m.remove();
+  };
+  return { document: { write: (t) => { html += t; }, close: () => show() }, print: () => { try { fr && fr.contentWindow.print(); } catch (e) { /* ignore */ } }, focus: () => {}, close: () => { const x = $('.pvbg'); if (x) x.remove(); } };
+}
+
 function askBox(msg, { input = false, value = '', ok = 'OK', cancel = 'Cancel', danger = false, optional = false } = {}) {
   return new Promise((resolve) => {
     const m = document.createElement('div'); m.className = 'askbg';
@@ -1550,7 +1563,7 @@ function roundsCard(s, R) {
       <label for="ro_notes">Admin Manager's notes <span class="small muted">· tap a phrase to add it</span></label>${canI ? phraseChips('ro_notes') : ''}${ta('ro_notes', O.notes, 'Plan chosen, questions asked, follow-ups…', !canI)}
       ${canI ? '<button class="btn small" id="ro_save" style="margin-top:8px">Save fee explanation</button>' : ''}
       <div class="r4sub">${refStaffCard(s).replace('data-fold ', 'data-fold="open" ')}</div>
-      <div class="r4sub"><h4 style="margin:0 0 4px">8 · Offer admission</h4>${s.admissionNo ? `<div class="note agegood">✓ ${esc(N('offered'))} · Admission No. <b>${esc(s.admissionNo)}</b></div>`
+      <div class="r4sub"><h4 style="margin:0 0 4px">8 · Offer admission</h4>${(() => { const ar = ageCheck(s.dob || (s.application || {}).dob, (s.application || {}).grade || s.grade, s.ageOk); return ar && (ar.warn || (ar.relaxed && ar.age < ar.need)) && !s.undertakingSigned ? '<div class="note adv" style="margin:0 0 8px">⚠️ Below the required age: collect the <b>signed undertaking letter</b> first (Print it from the Age box at the top, then tick “Signed letter received”).</div>' : ''; })()}${s.admissionNo ? `<div class="note agegood">✓ ${esc(N('offered'))} · Admission No. <b>${esc(s.admissionNo)}</b></div>`
         : (s.status || '') === 'Parents Meeting done' ? (s.prinSigned ? `${canI ? `<div class="row"><button class="btn gold small" data-a="offer">Admission Offered + give the admission number</button><button class="btn ghost small" data-a="notoffered">${esc(N('notOffered'))}</button></div><p class="small muted" style="margin:6px 0 0">Admission is decided only on age, documents and seat availability.</p>` : ''}` : '<p class="small muted" style="margin:0">Opens once the Principal signs off the Parents Meeting (step 3).</p>')
         : `<p class="small muted" style="margin:0">Opens after Documents, Interaction and the Parents Meeting (now: ${esc(s.status || 'Enquiry')}).</p>`}</div></details>
     </div>`;
@@ -1662,7 +1675,7 @@ async function studentDetail(s) {
   <div class="card">${R.__strip ? '' : `<div class="row"><div class="grow"><h2 style="margin:0">${esc(s.name)}</h2><div class="muted">${esc(s.grade)} · ${esc(CAMPUSES[s.campus])}${s.dob ? ` · Born ${esc(fmtDob(s.dob))}` : ''}</div></div>${statusPill(s)}</div>`}
   ${R.__strip ? '' : `${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}`}
   ${(() => { const dob = s.dob || (s.application || {}).dob, gr = (s.application || {}).grade || s.grade, r = ageCheck(dob, gr, s.ageOk); if (!r || s.existing) return '';
-    const dc = (s.application || {}).ageDeclared; return `<div class="${!r.ok ? 'note agebad' : r.warn ? 'note adv' : 'note agegood'}" style="margin-top:10px;font-size:13.5px"><b>Age:</b> ${ageLine(r, s.name, gr, true)}${r.warn ? (dc && dc.grade === gr ? ` <b>Undertaking ticked in the form</b> ${esc(fmtDate(dc.at))} – collect the signed request letter on the Interaction Slot day.` : ' <b>Undertaking not given yet.</b>') : ''}${r.warn ? `<div style="margin-top:8px"><button class="btn ghost small" data-undert="${esc(s.id)}">Print request letter</button></div>` : ''}${r.relaxed ? ` <span class="small muted">(${esc(s.ageOk.by || '')}${s.ageOk.note ? ': ' + esc(s.ageOk.note) : ''})</span>` : ''}
+    const dc = (s.application || {}).ageDeclared; return `<div class="${!r.ok ? 'note agebad' : r.warn ? 'note adv' : 'note agegood'}" style="margin-top:10px;font-size:13.5px"><b>Age:</b> ${ageLine(r, s.name, gr, true)}${r.warn ? (dc && dc.grade === gr ? ` <b>Undertaking ticked in the form</b> ${esc(fmtDate(dc.at))} – collect the signed request letter on the Interaction Slot day.` : ' <b>Undertaking not given yet.</b>') : ''}${r.warn || (r.relaxed && r.age < r.need) ? `<div class="row" style="margin-top:8px;gap:8px;align-items:center"><button class="btn ghost small" data-undert="${esc(s.id)}">Print undertaking letter</button>${canAdm(s.campus) ? `<label style="display:flex;gap:6px;align-items:center;font-weight:600;margin:0"><input type="checkbox" data-undsig="${esc(s.id)}" ${s.undertakingSigned ? 'checked' : ''} style="width:18px;min-height:18px"> Signed letter received${s.undertakingSigned ? ` <span class="small muted" style="font-weight:400">(${esc(s.undertakingSigned.by || '')}, ${esc(fmtDate(s.undertakingSigned.at))})</span>` : ''}</label>` : ''}</div>${!s.undertakingSigned ? '<div class="small" style="margin-top:4px"><b>Collect the signed undertaking letter before the admission is offered.</b></div>' : ''}` : ''}${r.relaxed ? ` <span class="small muted">(${esc(s.ageOk.by || '')}${s.ageOk.note ? ': ' + esc(s.ageOk.note) : ''})</span>` : ''}
       ${S.profile.role === 'admin' && !r.ok ? `<div class="row" style="gap:6px;margin-top:8px;align-items:center"><input id="agen" placeholder="Reason (e.g. Principal approved, sibling, transfer)" style="flex:1;min-width:180px"><button class="btn small" data-ageok="${esc(s.id)}" data-g="${esc(gr)}">Allow ${esc(gr)} (age relaxation)</button></div>` : ''}
       ${S.profile.role === 'admin' && r.relaxed ? `<button class="linkbtn small" data-ageno="${esc(s.id)}">Remove the relaxation</button>` : ''}</div>`; })()}
   <p style="margin:10px 0 0">${s.existing ? '' : `Application SL. No.: <b>${esc(s.appSlNo || (s.appFee ? '–' : 'After ₹500 is paid'))}</b> · `}Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
@@ -2752,7 +2765,7 @@ function showFormQr() {
     <div class="row" style="justify-content:center;gap:8px"><button class="btn small" id="qrpng">Download picture (PNG)</button><button class="btn ghost small" id="qrprint">Print</button></div>`);
   const svg = $('#qrbox svg', m).outerHTML;
   $('#qrpng', m).onclick = () => { const img = new Image(), c = document.createElement('canvas'); c.width = c.height = 1200; img.onload = () => { const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 1200, 1200); x.drawImage(img, 0, 0, 1200, 1200); const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'EGS enquiry form QR.png'; a.click(); }; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1200"')); };
-  $('#qrprint', m).onclick = () => { const w = window.open('', '_blank'); if (!w) return toast('Please allow pop-ups.'); w.document.write(`<!doctype html><title>Enquiry QR</title><body style="font-family:Arial;text-align:center;padding:40px"><h1 style="color:#24336A">Elite Global School</h1><h2>Admission enquiry 2027–28</h2><div style="width:420px;margin:20px auto">${svg}</div><p style="font-size:18px">Scan with your phone camera to fill the enquiry form</p><p style="color:#555">${esc(link)}</p><script>setTimeout(()=>print(),300)<\/script></body>`); w.document.close(); };
+  $('#qrprint', m).onclick = () => { const w = inAppWin(); if (!w) return toast('Please allow pop-ups.'); w.document.write(`<!doctype html><title>Enquiry QR</title><body style="font-family:Arial;text-align:center;padding:40px"><h1 style="color:#24336A">Elite Global School</h1><h2>Admission enquiry 2027–28</h2><div style="width:420px;margin:20px auto">${svg}</div><p style="font-size:18px">Scan with your phone camera to fill the enquiry form</p><p style="color:#555">${esc(link)}</p><script>setTimeout(()=>print(),300)<\/script></body>`); w.document.close(); };
 }
 function leadDetail(l, back) {
   const pane = $('#pane');
@@ -3817,13 +3830,18 @@ document.addEventListener('click', async (e) => {
   } catch (err) { toast(niceError(err)); }
 });
 // Printable undertaking letter for a child below the required age (signed by the parent on the Interaction Slot day)
+document.addEventListener('change', async (e) => {
+  const c = e.target.closest && e.target.closest('[data-undsig]'); if (!c) return;
+  try { await updateDoc(doc(db, 'students', c.dataset.undsig), { undertakingSigned: c.checked ? { by: S.profile.name || S.profile.mobile, at: new Date().toISOString() } : null, history: arrayUnion(historyEntry(c.checked ? 'Signed age undertaking letter received' : 'Signed age undertaking letter un-ticked')) }); toast(c.checked ? 'Marked as received.' : 'Un-ticked.'); }
+  catch (err) { c.checked = !c.checked; toast(niceError(err)); }
+});
 document.addEventListener('click', async (e) => {
   const b = e.target.closest && e.target.closest('[data-undert]'); if (!b) return;
   let st = null; try { const d = await getDoc(doc(db, 'students', b.dataset.undert)); st = d.exists() ? { id: d.id, ...d.data() } : null; } catch (err) { return toast(niceError(err)); }
   if (!st) return;
   const a = st.application || {}, gr = a.grade || st.grade, dob = st.dob || a.dob, r = ageCheck(dob, gr, st.ageOk); if (!r) return toast('Date of birth missing.');
   const c = (a.campus || st.campus) === 'STAR' ? 'STAR' : 'SMART', h = SCHOOL_HEAD[c] || SCHOOL_HEAD.SMART, par = (a.father || {}).name || (a.mother || {}).name || st.parentName || '';
-  const w = window.open('', '_blank'); if (!w) return toast('Please allow pop-ups to print.');
+  const w = inAppWin(); if (!w) return toast('Please allow pop-ups to print.');
   const kids = a.father || {}, mom = a.mother || {}, base = location.origin + location.pathname.replace(/[^/]*$/, '');
   const rel = kids.name ? 'Father' : mom.name ? 'Mother' : 'Parent / Guardian', mob = mobile10(kids.mobile || mom.mobile || st.parentMobile || '');
   const addr = String(a.address || '').trim(), cutTxt = niceDay(r.cutoff).replace(/^\w+, /, ''), today = niceDay(isoDay(new Date())).replace(/^\w+, /, '');
@@ -4728,7 +4746,7 @@ function qpEdit(q, redraw) {
 
 // Printable A4 paper (or answer key). The browser's Print → "Save as PDF" makes the PDF.
 function qpPrint(p, sections, key) {
-  const w = window.open('', '_blank'); if (!w) return toast('Please allow pop-ups for this site.');
+  const w = inAppWin(); if (!w) return toast('Please allow pop-ups for this site.');
   const staff = p.kind === 'Staff', camp = p.campus === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram';
   const title = staff ? 'Staff Recruitment · Written Test (Round 1)' : 'Student Interaction · Written activity';
   const total = sections.reduce((a, s) => a + qpSum(s.items), 0); let n = 0;
@@ -4948,7 +4966,7 @@ async function bindPlanSettings(p, savePlan) {
 
 function printDaySheet(date, campus, list, p) {
   const rows = daySchedule(list, p), fm = (r) => `${min2t12(r[0])} – ${min2t12(r[1])}`;
-  const w = window.open('', '_blank'); if (!w) return toast('Please allow pop-ups for this site.');
+  const w = inAppWin(); if (!w) return toast('Please allow pop-ups for this site.');
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Day sheet ${esc(dmy(date))}</title><style>body{font-family:Arial,sans-serif;margin:20px;color:#1c2333}h1{font-size:20px;margin:0}table{border-collapse:collapse;width:100%;margin-top:12px;font-size:13px}th,td{border:1px solid #c9cfdb;padding:6px 8px;text-align:left;vertical-align:top}th{background:#eef1f7}.bar button{background:#24336A;color:#fff;border:0;border-radius:8px;padding:9px 14px;cursor:pointer}@media print{.bar{display:none}}</style></head><body>
     <div class="bar"><button onclick="window.print()">Print</button></div>
     <h1>${esc(N('slot'))}s – ${esc(dmy(date))} · ${esc(campusName(campus))}</h1><p style="margin:4px 0 0;color:#555">${rows.length} famil${rows.length === 1 ? 'y' : 'ies'}. Times worked out by the app; the meeting times follow the order of arrival.</p>
@@ -5264,7 +5282,7 @@ const APPDOC_CSS = `
 `;
 // Opens the filled form in a new window, ready to print or "Save as PDF"
 function downloadApplication(s, a) {
-  const w = window.open('', '_blank');
+  const w = inAppWin();
   if (!w) return toast('Please allow pop-ups for this site to download.');
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Application – ${esc((a || {}).childName || s.name)}</title>
     <style>body{margin:0;background:#eef1f7;padding:16px}@page{size:A4;margin:12mm 14mm}${APPDOC_CSS}.bar{max-width:794px;margin:0 auto 12px;font-family:Arial,sans-serif;display:flex;gap:10px;align-items:center}.bar button{background:#24336A;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:14px;cursor:pointer}@media print{.bar{display:none}body{padding:0}}</style></head>
@@ -5776,7 +5794,7 @@ const RECEIPT_CSS = `body{font-family:Arial,sans-serif;color:#111;margin:0;paddi
 .bar button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #24336A;background:#24336A;color:#fff;cursor:pointer}@page{size:A5 landscape;margin:8mm}
 @media print{body{background:#fff;padding:0}.bar{display:none}.rc{border:0;padding:0;max-width:none}}`;
 function openReceipts(list) {
-  const w = window.open('', '_blank');
+  const w = inAppWin();
   if (!w) return toast('Please allow pop-ups for this site to download.');
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Receipt ${esc(list.map((r) => r.rno).join(', '))}</title><style>${RECEIPT_CSS}.rc+.rc{margin-top:16px;page-break-before:always}</style></head>
     <body><div class="bar"><button onclick="window.print()">Download / Print (choose "Save as PDF")</button></div>${list.map(receiptHtml).join('')}</body></html>`);
@@ -6156,7 +6174,7 @@ function rptTableBind(id, t) {
   draw();
 }
 function rptPrint(title, range, R) {
-  const w = window.open('', '_blank'); if (!w) return toast('Please allow pop-ups for this site.');
+  const w = inAppWin(); if (!w) return toast('Please allow pop-ups for this site.');
   const tb = (t) => `<h2>${esc(t.title)} (${t.rows.length})</h2><table><tr>${t.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr>${t.rows.slice(0, 400).map((r) => `<tr>${r.map((c) => `<td>${esc(c ?? '')}</td>`).join('')}</tr>`).join('')}</table>${t.rows.length > 400 ? `<p class="m">First 400 of ${t.rows.length} rows – download Excel for all.</p>` : ''}`;
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)} – Elite Global School</title><style>
     body{font-family:Arial,sans-serif;color:#18203A;margin:24px;font-size:12.5px}.hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #24336A;padding-bottom:8px;margin-bottom:12px}
