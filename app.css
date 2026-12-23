@@ -616,3 +616,4 @@ details.contcard:not([open]) .feesum::before{content:'▸ ';color:#C9A24B}
 @media(max-width:640px){.rsteps4{grid-template-columns:1fr 1fr}}
 details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin-top:8px}details.rnd summary{cursor:pointer}
 .vpsc>.card{box-shadow:none;border:1px solid #EEF0F6;margin:8px 0;padding:12px}
+.rchips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 6px}.rchip{font:inherit;font-size:12.5px;padding:5px 10px;border-radius:999px;border:1px solid #D6DCEB;background:#F5F7FC;color:#24336A;cursor:pointer}.rchip.on{background:#E3F5EA;border-color:#BFE6CD;color:#1f7a4d}

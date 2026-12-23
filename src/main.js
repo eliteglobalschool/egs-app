@@ -1374,6 +1374,12 @@ const ROUND_STAGES = ['Enquiry', 'Application submitted', 'Slot booked', 'Docume
 const READY = ['Settling in well', 'Needs a little time', 'Needs support'];
 async function getRounds(sid) { try { const d = await getDoc(doc(db, 'rounds', sid)); return d.exists() ? d.data() : {}; } catch (e) { return {}; } }
 const rWho = (x) => (x && x.by ? `${esc(x.by)} · ${esc(fmtDate(x.at))}` : '');
+const RN_PHRASES = {
+  ri_notes: ['Settled in quickly and joined the activities', 'Shy at first, warmed up with a little support', 'Follows simple instructions', 'Recognises letters and numbers', 'Good attention for the age', 'Needs help to stay focused', 'Needs support with writing / pencil grip', 'Speaks mainly the mother tongue – English support suggested', 'Enjoys drawing / stories / music'],
+  rv_notes: ["Parents' expectations discussed and aligned", 'Fee plan and due dates explained', 'Parents asked for a payment plan', 'Transport needed – route noted', 'Sibling / relative already at Elite', 'Interested in Smart Campus / transfer', 'Follow-up call needed', 'Both parents attended'],
+  rp_notes: ['Parents Meeting held – both parents present', 'Placement in the class applied for', 'Remedial support suggested in Term 1', 'English language support suggested', 'Parents agreed to support learning at home', 'Age request letter signed by the parent', 'Parents briefed on school values and routines'],
+};
+const phraseChips = (id) => `<div class="rchips">${(RN_PHRASES[id] || []).map((x) => `<button type="button" class="rchip" data-ph="${id}">${esc(x)}</button>`).join('')}</div>`;
 const scM = (s) => ({ ...scAuto(s), ...((s.scorecard || {}).m || {}) });
 function scSel(s, k) {
   const it = SC_ITEMS.find((x) => x.k === k), m = scM(s);
@@ -1406,24 +1412,25 @@ function roundsCard(s, R) {
       <div><label for="ri_lang">Language (speaking / understanding)</label><input id="ri_lang" value="${esc(I.lang || '')}" placeholder="e.g. Tamil fluent, English basic" ${canI ? '' : 'disabled'}></div>
       <div><label for="ri_place">Class placement suggestion</label><select id="ri_place" ${canI ? '' : 'disabled'}>${gradeOpts(I.place)}</select></div></div>
       ${isMgmt ? `<div class="grid2" style="margin-top:6px">${scSel(s, 'written')}</div>` : ''}
-      <label for="ri_notes">Observations and support the child may need</label>${ta('ri_notes', I.notes, 'Strengths, interests, areas needing support…', !canI)}
+      <label for="ri_notes">Observations and support the child may need <span class="small muted">· tap a phrase to add it</span></label>${canI ? phraseChips('ri_notes') : ''}${ta('ri_notes', I.notes, 'Strengths, interests, areas needing support…', !canI)}
       ${canI ? '<button class="btn small" id="ri_save" style="margin-top:8px">Save Interaction notes</button>' : ''}</details>
     <details class="rnd" ${I.at && !V.at ? 'open' : ''}><summary><b>2 · Vice Principal's round</b> <span class="small muted">${rWho(V)}</span></summary>
       ${isMgmt ? `<div class="grid2" style="margin-top:6px">${scSel(s, 'parent')}${scSel(s, 'engage')}${scSel(s, 'income')}${scSel(s, 'distance')}</div>` : ''}
-      <label for="rv_notes">Vice Principal's notes</label>${ta('rv_notes', V.notes, 'About the family, expectations explained, follow-ups…', !isMgmt)}
+      <label for="rv_notes">Vice Principal's notes <span class="small muted">· tap a phrase to add it</span></label>${isMgmt ? phraseChips('rv_notes') : ''}${ta('rv_notes', V.notes, 'About the family, expectations explained, follow-ups…', !isMgmt)}
       ${isMgmt ? '<button class="btn small" id="rv_save" style="margin-top:8px">Save Vice Principal\'s round</button>' : ''}</details>
     <details class="rnd" ${V.at && !P.signed ? 'open' : ''}><summary><b>3 · Principal's round (Parents Meeting)</b> <span class="small muted">${P.signed ? '✓ signed off · ' : ''}${rWho(P)}</span></summary>
       <div class="grid2"><div><label for="rp_place">Class / section placement</label><select id="rp_place" ${isMgmt ? '' : 'disabled'}>${gradeOpts(P.place)}</select></div>
       <div><label for="rp_sec">Section (if decided)</label><input id="rp_sec" value="${esc(P.section || '')}" placeholder="e.g. A" ${isMgmt ? '' : 'disabled'}></div></div>
       ${isMgmt ? `<div class="grid2" style="margin-top:6px">${scSel(s, 'child')}</div>` : ''}
       <label for="rp_cond">Support or conditions agreed with the parents</label><input id="rp_cond" value="${esc(P.conditions || '')}" placeholder="e.g. remedial support in Term 1" ${isMgmt ? '' : 'disabled'}>
-      <label for="rp_notes">Principal's notes</label>${ta('rp_notes', P.notes, 'Points discussed in the Parents Meeting…', !isMgmt)}
+      <label for="rp_notes">Principal's notes <span class="small muted">· tap a phrase to add it</span></label>${isMgmt ? phraseChips('rp_notes') : ''}${ta('rp_notes', P.notes, 'Points discussed in the Parents Meeting…', !isMgmt)}
       ${isMgmt ? `<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin-top:8px"><input id="rp_sign" type="checkbox" ${P.signed ? 'checked' : ''} style="width:18px;min-height:18px"> Parents Meeting held – signed off by the Principal</label>
       <button class="btn small" id="rp_save" style="margin-top:8px">Save Principal's round</button>` : (P.signed ? '' : '<p class="small muted">Waiting for the Principal.</p>')}</details>
     <div class="small" style="margin-top:10px">${P.signed ? '✓ The admin office can now offer admission.' : '<b>Admission Offered</b> opens once the Principal signs off the Parents Meeting.'}</div></div>`;
 }
 function bindRounds(s, R, reload) {
   if (!$('#rcard')) return;
+  $$('#rcard [data-ph]').forEach((b) => (b.onclick = () => { const t = $('#' + b.dataset.ph); if (!t) return; const v = t.value.trim(); if (v.includes(b.textContent)) return; t.value = (v ? v + '\n' : '') + '• ' + b.textContent; b.classList.add('on'); }));
   const me = S.profile.name || S.profile.mobile, now = () => new Date().toISOString();
   const save = (btn, key, val, extra) => busy(btn, async () => {
     try {
