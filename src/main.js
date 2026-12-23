@@ -1114,17 +1114,22 @@ async function viewParentPay() {
   bindOut(); bottomNav();
   try {
     const kids = await parentKids(); let rcs = [];
+    { const rc = await refCreditsByChild(S.profile.familyId); kids.forEach((k) => { k._ref = rc[k.id] || 0; }); }
     try { rcs = (await getDocs(query(collection(db, 'receipts'), where('familyId', '==', S.profile.familyId)))).docs.map((d) => d.data()); } catch (e) { /* receipts are optional */ }
     const all = kids.flatMap((k) => paymentsOf(k).map((x, i) => ({ k, x, i }))).sort((a, b) => String(b.x.rec.at || '').localeCompare(String(a.x.rec.at || '')));
     const total = all.reduce((t, r) => t + (Number(r.x.rec.amount) || 0), 0);
     const due = [];
     kids.forEach((k) => {
       const c = k.cont2728 || {};
-      if (c.choice === 'continue') { const p = contPlan(k) || {}; const f = c.fee || {}; due.push([k, `2027–28 Term 1 (includes the learning kit)`, f.t1 || p.t1, '5 Feb 2027'], [k, '2027–28 Term 2', f.t2 || p.t2, niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')]); }
+      if (c.choice === 'continue' && feeDues(k)) { const d = feeDues(k); if (d.fullChosen) { if (d.t1) due.push([k, '2027–28 full year (includes the learning kit)', d.t1, '5 Feb 2027']); } else { if (d.t1) due.push([k, '2027–28 Term 1 (includes the learning kit)', d.t1, '5 Feb 2027']); if (d.t2) due.push([k, '2027–28 Term 2', d.t2, niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')]); } }
+      else if (false) { const p = contPlan(k) || {}; const f = c.fee || {}; due.push([k, `2027–28 Term 1 (includes the learning kit)`, f.t1 || p.t1, '5 Feb 2027'], [k, '2027–28 Term 2', f.t2 || p.t2, niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')]); }
       else if (isContKid(k) && !c.choice && contOpen()) due.push([k, 'Please confirm 2027–28 first', null, niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, '')]);
       if (!k.existing) { let f = {}; try { f = feeInfo(k); } catch (e) { /* ignore */ }
         if (f.showAdvance && !k.advanceFee) due.push([k, `${N('advanceFee')} (saves ₹5,000)`, 10000, niceDay(f.resEnd).replace(/^\w+, 0?/, '')]);
-        if (k.status === 'Admission Offered' && f.balance > 0) due.push([k, 'Balance fees', f.balance, 'as shown on the card']); }
+        if (k.status === 'Admission Offered' && f.balance > 0) due.push([k, N('enrolFee') + ' – balance', f.balance, 'as shown on the card']);
+        const d = ['Admission Offered', 'Enrolment Confirmed'].includes(k.status) ? feeDues(k) : null;
+        if (d && d.t1) due.push([k, '2027–28 Term 1 (includes the learning kit)', d.t1, k.status === 'Admission Offered' ? 'with the admission' : '5 Feb 2027']);
+        if (d && d.t2) due.push([k, '2027–28 Term 2', d.t2, niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')]); }
     });
     const refBox = refEntryHtml(kids);
     $('#ppay').innerHTML = `
@@ -4963,6 +4968,18 @@ function feeRow(s, y) {
   disc += Number((s.feeConc || {})[feeKey(y)] || 0) + Number(s._ref || 0);
   return { total, disc, paid: inApp, pending: Math.max(0, total - disc - inApp), overdue: 0, t1 };
 }
+function feeDues(s, y = '2027–28') {
+  const r = feeRow(s, y); if (!r) return null;
+  if (y !== '2027–28') return { r, t1: 0, t2: 0, full: 0, bal: r.pending };
+  let t1n, t2n, fulln;
+  if (s.existing) { const p = contPlan(s); if (!p) return null; t1n = p.t1; t2n = p.t2; fulln = p.full; }
+  else { const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? 40000 : 0); if (!t) return null; t1n = Math.round(t * 0.6) + KIT_FEE_2728; t2n = t - Math.round(t * 0.6); fulln = t + KIT_FEE_2728 - 2000; }
+  const extra = Number((s.feeConc || {})[feeKey(y)] || 0) + Number(s._ref || 0), paid = r.paid;
+  const fullChosen = ((s.cont2728 || {}).plan || '').startsWith('Full year');
+  if (fullChosen) { const d = Math.max(0, fulln - extra - paid); return { r, t1: d, t2: 0, full: d, bal: d, fullChosen }; }
+  const t1 = Math.max(0, t1n - extra - paid), t2 = Math.max(0, t2n - Math.max(0, paid + extra - t1n));
+  return { r, t1, t2, full: paid > 0 ? t1 + t2 : Math.max(0, fulln - extra), bal: t1 + t2 };
+}
 function feeStatus(r, y) {
   if (r.pending <= 0) return ['Paid', 'g'];
   if (y === '2026–27') return r.paid > 0 ? ['Part paid', 'y'] : ['Pending', 'r'];
@@ -5025,15 +5042,19 @@ function feeReminder(s, r, y) {
     `\n\nYou can pay at the campus office. If already paid, please ignore this message.\n\n— Accounts, ${c}`;
 }
 function collectFee(s, y, done) {
-  const r = feeRow(s, y) || { pending: 0 };
+  const r = feeRow(s, y) || { pending: 0 }, du = feeDues(s, y) || {};
   const FOR = y === '2027–28' ? ['Term 1 fee (with learning kit)', 'Term 2 fee', 'Full year fee', 'Transport', 'Other'] : ['2026–27 fee balance', 'Transport', 'Other'];
   const m = modalBox(`Collect fee – ${esc(s.name)}`, `<p class="small muted">${esc(s.grade || '')} · ${campShort(s.campus)} Campus · Adm. No. ${esc(s.admissionNo || '–')} · ${y} pending <b>${rupees(r.pending)}</b></p>
     <div class="grid2"><div><label for="cfor">For</label><select id="cfor">${FOR.map((x) => `<option>${x}</option>`).join('')}</select></div>
-    <div><label for="camt">Amount (₹)</label><input id="camt" type="number" min="1" value="${r.pending || ''}"></div>
+    <div><label for="camt">Amount (₹)</label><input id="camt" type="number" min="1" value=""><div class="small muted" id="camtw"></div></div>
     <div><label for="cmode">Mode</label><select id="cmode">${['Cash', 'UPI', 'Card', 'Cheque', 'Bank transfer'].map((x) => `<option>${x}</option>`).join('')}</select></div>
     <div><label for="cref">Reference (UPI / cheque no.)</label><input id="cref"></div>
     <div><label for="cday">Date received</label><input id="cday" type="date" value="${todayIso()}"></div></div>
     <button class="btn block" id="csave2" style="margin-top:12px">Save and make receipt</button>`);
+  const amtFor = (f) => (/^Term 1/.test(f) ? du.t1 : /^Term 2/.test(f) ? du.t2 : /^Full year/.test(f) ? du.full : /2026–27/.test(f) ? r.pending : 0);
+  const fill = () => { const f = $('#cfor', m).value, a = amtFor(f); $('#camt', m).value = a || ''; $('#camtw', m).textContent = a ? 'Filled in from the fee – change it for a part payment.' : /Transport|Other/.test(f) ? 'Type the amount.' : 'Nothing due for this.'; };
+  if (y === '2027–28') $('#cfor', m).value = du.t1 ? FOR[0] : du.t2 ? FOR[1] : FOR[0];
+  $('#cfor', m).onchange = fill; fill();
   $('#csave2', m).onclick = () => busy($('#csave2', m), async () => {
     const amount = Number($('#camt', m).value);
     if (!(amount > 0)) return toast('Enter the amount.');
