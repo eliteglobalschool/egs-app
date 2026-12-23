@@ -4127,7 +4127,7 @@ async function viewContinue(k) {
       <div class="save">A new family joining ${esc(p.next)} pays ${rupees(p.newFirst)} in the first year. <b>Staying with Elite saves you ${rupees(p.saving + co + refC)}.</b></div></div>
     <div class="cf-inex" style="margin-top:12px"><div class="cf-in"><h4>✓ Included in the fee above</h4>${inc.map((x) => `<div><i>✓</i>${esc(x)}</div>`).join('')}</div>
       <div class="cf-ex"><h4>Not included – charged separately</h4>${exc.map((x) => `<div><i>+</i>${esc(x)}</div>`).join('')}</div></div></div>
-  ${refCardHtml([k]).replace('<details class="pl-rules">', '<div class="pl-rules open">').replace('<summary>Full rules</summary>', '<b class="pl-rh">Referral rules</b>').replace('</ol></details>', '</ol></div>')}
+  ${refCardHtml([k]).replace('<details class="pl-rules">', '<div class="pl-rules open">').replace('<summary>Referral Benefit 2027–28 – full rules</summary>', '<b class="pl-rh">Referral Benefit 2027–28</b>').replace('</ol></details>', '</ol></div>')}
   <div class="card cf-choice" id="cp_choice"><div class="kicker" style="margin:0"><span class="stepn">2</span> Your choice</div>
     <h2 style="margin:6px 0 12px">What would you like to do in 2027–28?</h2>
     <div class="cf-opts"><button class="cf-opt yes" id="cp_pickyes"><i>🎓</i><b>Continue at Elite</b><small>${esc(k.name)} moves to ${esc(p.next)}</small></button>
@@ -4382,13 +4382,13 @@ const SPORT_ICON = { Karate: '🥋', Silambam: SILAMBAM_SVG, Basketball: '🏀',
 const REF_AMOUNT = 5000, REF_CAP = 3, REF_YEAR = '2027-28';
 const REF_RULES = [
   'This referral benefit is for the <b>2027–28 academic year</b> only.',
-  'It is for bringing a <b>new family</b> to Elite. Your own children, brothers and sisters, and any child of the same household do not count – even if a different parent\'s mobile number, name or address is used. Brothers and sisters get the sibling concession instead.',
-  'These do not count either: a family that had already enquired or applied before you referred them, a former Elite student rejoining, and children of school staff. A staff member cannot refer a family for this benefit.',
-  'The new family must give <b>your name and your registered mobile number</b> (the number you use with the school) at the admissions office. It cannot be added later.',
-  'After the new child\'s <b>Term 1 fee is paid</b>, the school sends the new family a <b>referral code</b> on WhatsApp. They pass it on to you.',
-  'Enter the code on the <b>Payments</b> page of the app and choose your child. <b>₹5,000 comes off that child\'s 2027–28 tuition fee.</b>',
-  'One code is made for each new child who joins. A family can use up to <b>3 codes (₹15,000)</b> in 2027–28 – all on one child or spread across your children, as you wish.',
-  'Each code works only for the family it was made for, and only once. It is not paid in cash, cannot be transferred, and cannot be carried to another year.',
+  'It is for bringing a <b>completely new family</b> to Elite. A family that already has a child studying at Elite is not a new family. A child of your own household does not count, even if a different parent\'s mobile number, name or address is used.',
+  'These also do not count: a family that had already enquired or applied before you referred them, a former Elite student rejoining, and children of school staff. A staff member cannot refer a family for this benefit.',
+  'The new family must give <b>your name and your registered mobile number</b> (the number you use with the school) at the admissions office <b>at the time the admission is confirmed</b>. It cannot be added later.',
+  'After the new child\'s <b>Term 1 fee is paid</b>, the school sends the new family a <b>referral code</b> on WhatsApp, and they pass it on to you. No code is issued if the family joins on their own without naming a referring parent.',
+  'Enter the code on the <b>Payments</b> page of the app and choose your child. <b>₹5,000 comes off that child\'s tuition fee.</b> You can redeem it against the Term 1 or Term 2 fee.',
+  'One code is made for each new child who joins. A family can use up to <b>3 codes (₹15,000)</b> in 2027–28, all on one child or spread across your children, as you wish.',
+  'Each code works only for the family it was made for, and only once. It is not paid in cash and cannot be transferred to a bank account or to a student outside your family. It can be carried over to the next year only if the full year\'s fee has already been paid.',
   'If the new child leaves and their fee is refunded, the referral benefit is cancelled. If your own child does not continue, the unused benefit lapses.',
   'Each new child can be referred by one family only. The school checks every referral, and its decision is final. A false referral cancels the benefit.'];
 const REF_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -4402,11 +4402,11 @@ function refCardHtml(kids) {
   const own = kids.filter((k) => k.existing || ['Admission Offered', 'Enrolment Confirmed'].includes(k.status));
   const step = (n, ic, t, d) => `<li><span class="rs-n">${n}</span><i>${ic}</i><b>${t}</b><small>${d}</small></li>`;
   return `<section class="pl-ref"><div class="pl-refl"><div class="pl-gift">🎁</div><div class="pl-refamt">₹5,000</div><div class="pl-refsub">off your child's<br>tuition fee</div></div>
-    <div class="pl-refr"><div class="pl-k">Elite Family Referral · 2027–28</div><h3>How it works</h3>
+    <div class="pl-refr"><div class="pl-k">Elite Family Referral · 2027–28</div><h3>Would you like to gain more discount on your child's tuition fee?</h3>
       <p>Bring a family you trust to Elite. For every new child who joins, you get ₹5,000 off your child's 2027–28 tuition fee – up to ₹15,000.</p>
       <ol class="rsteps">${step(1, '🤝', 'Refer a family', 'They give your name and registered mobile at the admissions office')}${step(2, '✅', 'Their child joins', 'They pay the Term 1 fee')}${step(3, '📲', 'They get a code', 'Sent to them on WhatsApp – they pass it to you')}${step(4, '🎁', 'Enter it here', '₹5,000 off your child\'s tuition fee')}</ol>
       ${own.length ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="rc_topay">Received a code? Enter it on the Payments page →</button></div>` : ''}
-      <details class="pl-rules"><summary>Full rules</summary><ol>${REF_RULES.map((r) => `<li>${r}</li>`).join('')}</ol></details></div></section>`;
+      <details class="pl-rules"><summary>Referral Benefit 2027–28 – full rules</summary><ol>${REF_RULES.map((r) => `<li>${r}</li>`).join('')}</ol></details></div></section>`;
 }
 function refEntryHtml(kids) {
   const own = kids.filter((k) => k.existing || ['Admission Offered', 'Enrolment Confirmed'].includes(k.status)); if (!own.length) return '';
