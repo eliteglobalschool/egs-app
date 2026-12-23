@@ -2145,7 +2145,7 @@ async function paneStaff() {
       const u = users[x.mobile], acc = x.access || 'none', canSet = grant.includes(acc);
       return `<tr><td>${esc(x.empId || '')}</td><td><a href="#" data-ed="${esc(x.id)}"><b>${esc(x.name)}</b></a>${x.appMaster ? ' <span class="ref" title="Kept in the app – the Employee Master no longer changes this person">App</span>' : ''}</td><td class="small">${esc(x.designation || '')}</td><td>${campusName(x.campus)}</td><td>${x.mobile ? esc(x.mobile) : '<span class="err" style="margin:0">missing</span>'}</td>
         <td>${canSet ? `<select data-acc="${esc(x.id)}" style="width:auto;min-height:34px;padding:4px 8px">${grant.map((k) => `<option value="${k}" ${k === acc ? 'selected' : ''}>${ROLE_SHORT[k]}</option>`).join('')}</select>` : esc(ROLE_SHORT[acc])}</td>
-        <td>${u ? `<span class="pill g">Has login${u.role !== acc && acc !== 'none' ? ' · update' : ''}</span>${myRole() === 'admin' ? ` <button class="linkbtn small" data-rpin="${esc(u.id)}">Reset PIN</button>` : ''}` : ''}${!u && x.invitedAt ? `<span class="small muted">Link emailed ${esc(dmy(x.invitedAt))}</span>` : ''}${acc !== 'none' && x.mobile && (!u || u.role !== acc) ? ` <button class="btn ghost small" data-inv="${esc(x.id)}">${u ? 'Update access' : x.invitedAt ? 'Email again' : 'Email login link'}</button>` : ''}${!x.email && !u && acc !== 'none' ? '<div class="small err" style="margin:0">no email</div>' : ''}<div data-o="${esc(x.id)}"></div></td></tr>`;
+        <td>${u ? `<span class="pill g">Has login${u.role !== acc && acc !== 'none' ? ' · update' : ''}</span>${myRole() === 'admin' ? ` <button class="linkbtn small" data-rpin="${esc(u._id || u.id || '')}">Reset PIN</button>` : ''}` : ''}${!u && x.invitedAt ? `<span class="small muted">Link emailed ${esc(dmy(x.invitedAt))}</span>` : ''}${acc !== 'none' && x.mobile && (!u || u.role !== acc) ? ` <button class="btn ghost small" data-inv="${esc(x.id)}">${u ? 'Update access' : x.invitedAt ? 'Email again' : 'Email login link'}</button>` : ''}${!x.email && !u && acc !== 'none' ? '<div class="small err" style="margin:0">no email</div>' : ''}<div data-o="${esc(x.id)}"></div></td></tr>`;
     }).join('') : '<tr><td class="muted">No staff yet. Import the Employee Master above.</td></tr>';
     $$('[data-acc]').forEach((el) => (el.onchange = async () => {
       const x = staff.find((y) => y.id === el.dataset.acc);
@@ -2892,7 +2892,7 @@ document.addEventListener('click', async (e) => {
   try {
     let us = [];
     if (b.dataset.rpin) { const d = await getDoc(doc(db, 'users', b.dataset.rpin)); if (d.exists()) us = [{ id: d.id, ...d.data() }]; }
-    else us = (await getDocs(query(collection(db, 'users'), where('familyId', '==', b.dataset.rpinfam)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+    else if (b.dataset.rpinfam) us = (await getDocs(query(collection(db, 'users'), where('familyId', '==', b.dataset.rpinfam)))).docs.map((d) => ({ id: d.id, ...d.data() }));
     if (!us.length) return toast('This family has no app login yet – use Send parent login link.');
     await makePinReset(us.find((u) => u.role === 'parent') || us[0], out);
   } catch (err) { toast(niceError(err)); }
