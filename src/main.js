@@ -5410,7 +5410,8 @@ function feeDues(s, y = '2027–28') {
   let t1n, t2n, fulln;
   if (s.existing) { const p = contPlan(s); if (!p) return null; t1n = p.t1; t2n = p.t2; fulln = p.full; }
   else { const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? 40000 : 0); if (!t) return null; t1n = Math.round(t * 0.6) + KIT_FEE_2728; t2n = t - Math.round(t * 0.6); fulln = t + KIT_FEE_2728 - 2000; }
-  const extra = Number((s.feeConc || {})[feeKey(y)] || 0) + Number(s._ref || 0) + concOff2728(s), paid = r.paid;
+  const co = concOff2728(s), coT1 = Math.round(co * 0.6); t1n -= coT1; t2n -= co - coT1; // an approved concession is shared 60 : 40 between the two terms
+  const extra = Number((s.feeConc || {})[feeKey(y)] || 0) + Number(s._ref || 0), paid = r.paid; fulln -= co;
   const fullChosen = ((s.cont2728 || {}).plan || '').startsWith('Full year');
   if (fullChosen) { const d = Math.max(0, fulln - extra - paid); return { r, t1: d, t2: 0, full: d, bal: d, fullChosen }; }
   const t1 = Math.max(0, t1n - extra - paid), t2 = Math.max(0, t2n - Math.max(0, paid + extra - t1n));
