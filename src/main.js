@@ -755,29 +755,40 @@ async function viewParent(pv) {
       const welcomed = (() => { try { return localStorage.getItem('egs_welcome_' + p.familyId) === '1'; } catch (e) { return true; } })();
       const yr = contPlan(k), cc = k.cont2728 || {}, fn = first(k), ddl = esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, ''));
       const ios = isIOS();
+      const ico = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+      const I = { plan: ico('<path d="M4 19V6a2 2 0 0 1 2-2h12v15H6a2 2 0 0 0-2 2z"/><path d="M8 8h6M8 12h6"/>'), fee: ico('<rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M2.5 10h19M7 15h3"/>'),
+        hw: ico('<path d="M4 4h12l4 4v12H4z"/><path d="M8 12h8M8 16h5"/>'), bell: ico('<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>'),
+        lock: ico('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'), home: ico('<path d="M12 18h.01"/><rect x="7" y="2.5" width="10" height="19" rx="2.5"/>') };
+      const photo = imgUrl(k.campus === 'STAR' ? 'campus-star.jpg' : 'campus-smart.jpg');
       $('#kids').innerHTML = !welcomed ? `
-        <section class="wl-card"><div class="wl-logo"><img src="logo-full.png" alt="Elite Global School"></div>
-          <div class="wl-k">Welcome to the Elite Global School app</div>
-          <h2>Assalamu Alaikum and warm greetings, ${esc(String(p.name || '').split(' ')[0] || 'dear parent')}!</h2>
-          <p>This app is now <b>Elite Global School's own channel</b> for you. We are moving step by step from the old ERP to this app – from now on, the school will reach you here.</p>
-          <div class="wl-list"><div><i>🎒</i><b>Next year's plans</b><span>See 2027–28 and confirm your child's place</span></div>
-            <div><i>💳</i><b>Fees and receipts</b><span>Pay online and download receipts</span></div>
-            <div><i>📚</i><b>Homework and updates</b><span>Homework, circulars and school news</span></div>
-            <div><i>🔔</i><b>Notifications</b><span>Important messages, straight to your phone</span></div></div>
-          <div class="wl-inst"><b>📌 Keep this app one tap away</b>
-            <span>${ios ? 'On iPhone: tap <b>Share</b> <span aria-hidden="true">⬆️</span> at the bottom of Safari, then <b>Add to Home Screen</b>.' : 'Tap <b>Install app</b> below – or in Chrome, open the <b>⋮</b> menu and choose <b>Add to Home screen</b>. On a computer, bookmark this page.'}</span>
-            ${installBtn().replace('id="inst"', 'id="inst" class="btn ghost small"')}</div>
-          <button class="btn gold block" id="wl_go">Continue →</button></section>`
+        <section class="wl2">
+          <div class="wl2-hero" style="background-image:linear-gradient(180deg,rgba(18,26,58,.55),rgba(18,26,58,.92)),url('${photo}')">
+            <img src="logo-full.png" alt="Elite Global School" class="wl2-logo">
+            <div class="wl2-k">Elite Global School · Parent App</div>
+            <h1>Welcome to the Elite Parent App</h1>
+            <p>Assalamu Alaikum and warm greetings, ${esc(String(p.name || '').split(' ')[0] || 'dear parent')}. Over the coming weeks, all school communication will move to this app – one secure place for everything about your child at Elite.</p></div>
+          <div class="wl2-body">
+            <div class="wl2-feat">
+              <div><span>${I.plan}</span><b>2027–28 admissions</b><small>Review next year's plans and confirm your child's place.</small></div>
+              <div><span>${I.fee}</span><b>Fees &amp; receipts</b><small>Pay securely online and keep every receipt in one place.</small></div>
+              <div><span>${I.hw}</span><b>Homework &amp; circulars</b><small>Class updates and school notices, as they are shared.</small></div>
+              <div><span>${I.bell}</span><b>Instant notifications</b><small>Important announcements, straight to your phone.</small></div></div>
+            <div class="wl2-row">
+              <div class="wl2-tip"><span>${I.home}</span><div><b>Add the app to your home screen</b><small>${ios ? 'In Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>.' : 'In Chrome, open the <b>⋮</b> menu and tap <b>Add to Home screen</b> (or <b>Install app</b>). On a computer, bookmark this page.'}</small>${installBtn().replace('id="inst"', 'id="inst" class="btn ghost small"')}</div></div>
+              <div class="wl2-tip"><span>${I.lock}</span><div><b>Your login</b><small>Your registered mobile number and 4-digit PIN. Please keep your PIN private – the school will never ask for it.</small></div></div></div>
+            <button class="btn gold block wl2-go" id="wl_go">Get started</button></div></section>`
       : `<section class="kdhero ${k.campus === 'STAR' ? 'star' : 'smart'}"><div class="kdav">${esc(initials(k.name))}</div>
           <div class="kdid"><div class="kdk">2026–27 · ${esc(k.grade || '')} · ${esc(CAMPUSES[k.campus] || '')}</div><h2>${esc(k.name)}</h2>
-            <div class="kdmeta">${k.admissionNo ? `Adm. No. <b>${esc(k.admissionNo)}</b>` : ''}</div></div></section>
-        <section class="wl-next">${cc.choice === 'discontinue'
-          ? `<h2>Thank you for letting us know</h2><p>You told us ${esc(fn)} will not continue in 2027–28. The campus office will call you to help with the next steps. If your plans change, you can update your answer until ${ddl}.</p>${contOpen() ? `<button class="btn ghost" data-cont="${k.id}">See the plans or change my answer</button>` : ''}`
-          : `<div class="wl-k">2027–28 · please answer by ${ddl}</div>
-            <h2>We are happy to have ${esc(fn)} at Elite</h2>
-            <p>It has been a joy to have ${esc(fn)} in ${esc(k.grade || '')} this year. We would love to hear your plans for <b>2027–28</b>, when ${esc(fn)} moves to <b>${esc(yr ? yr.next : '')}</b>${yr && yr.star5 ? ' at Smart Campus, Madhavaram' : ''}.</p>
-            <p>Let us take you through what is coming next year – new labs, evening sports, the fee for ${esc(fn)} and what is included – then tell us your plans in one short form.</p>
-            <button class="btn gold block wl-cta" data-cont="${k.id}">See the 2027–28 plans →</button>`}</section>
+            <div class="kdmeta">${k.admissionNo ? `Adm. No. <b>${esc(k.admissionNo)}</b>` : ''}</div></div>
+          ${yr ? `<div class="kdyr"><span>2027–28</span><b>${esc(yr.next)}</b><small>${cc.choice === 'discontinue' ? 'Not continuing' : 'Awaiting your plans'}</small></div>` : ''}</section>
+        ${cc.choice === 'discontinue'
+          ? `<section class="wl2-next"><div class="wl2-nb"><div class="wl2-k dark">2027–28</div><h2>Thank you for letting us know</h2><p>You have told us that ${esc(fn)} will not continue in 2027–28. The campus office will be in touch to help with the next steps. If your plans change, you can update your answer until ${ddl}.</p>${contOpen() ? `<button class="btn ghost" data-cont="${k.id}">Review the plans or change my answer</button>` : ''}</div></section>`
+          : `<section class="wl2-next"><div class="wl2-ni" style="background-image:linear-gradient(135deg,rgba(18,26,58,.15),rgba(18,26,58,.55)),url('${imgUrl(yr && yr.campus === 'STAR' ? 'campus-star.jpg' : 'campus-smart.jpg')}')"><span>${esc(yr ? yr.next : '')} · 2027–28</span></div>
+            <div class="wl2-nb"><div class="wl2-k dark">Planning for 2027–28 · reply by ${ddl}</div>
+              <h2>${esc(fn)}'s place for 2027–28</h2>
+              <p>We have been delighted to have ${esc(fn)} with us in ${esc(k.grade || '')} this year. As we prepare for 2027–28, we invite you to review what lies ahead – new learning spaces, evening sports, and ${esc(fn)}'s fee for ${esc(yr ? yr.next : 'next year')}${yr && yr.star5 ? ' at Smart Campus, Madhavaram' : ''} – and share your plans with us.</p>
+              <ol class="wl2-steps"><li><b>1</b>Review the 2027–28 plans</li><li><b>2</b>See ${esc(fn)}'s fee</li><li><b>3</b>Confirm in about two minutes</li></ol>
+              <button class="btn gold block wl-cta" data-cont="${k.id}">Review the 2027–28 plans</button></div></section>`}
         ${others.length ? `<div class="kdothers"><span>Also in your family:</span>${others.map((x) => `<button data-kid="${x.id}">${av(x)}<b>${esc(first(x))}</b><small>${esc(x.grade || '')}${contGated(x) && !x.cont2728 ? ' · <em>plans to share</em>' : (x.cont2728 || {}).choice === 'continue' ? ' · ✓ confirmed' : ''}</small></button>`).join('')}</div>` : ''}`;
       const goK = (id) => { S.curKid = id; viewParent(pv); window.scrollTo(0, 0); };
       $$('[data-kid]').forEach((b) => (b.onclick = () => goK(b.dataset.kid)));
