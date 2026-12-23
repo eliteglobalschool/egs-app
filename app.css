@@ -776,3 +776,4 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .pl-sportcols{align-items:start}
 .pl-camps{align-items:start}.pl-camp{height:auto}
 .pl-ic{justify-content:flex-start;gap:10px}.pl-ic i{margin:0;width:34px;height:34px;font-size:17px;border-radius:10px}.pl-ic span{flex:1;display:block;text-align:left;font-weight:600}
+.pl-camps .pl-camp:nth-child(2) .pl-icons{grid-template-columns:repeat(3,minmax(0,1fr))}.pl-camps .pl-camp:nth-child(2) .pl-ic span{font-size:13px}@media(max-width:1000px){.pl-camps .pl-camp:nth-child(2) .pl-icons{grid-template-columns:repeat(2,minmax(0,1fr))}}
