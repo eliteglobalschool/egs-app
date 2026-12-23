@@ -626,3 +626,4 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .vpts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}@media(max-width:760px){.vpts{grid-template-columns:1fr 1fr}}
 .vguide{margin:4px 0 6px}.vguide summary{cursor:pointer;color:#24336A}
 .othin{margin-top:6px;max-width:420px}
+.rpts{display:inline-block;font-size:12px;font-weight:800;background:#24336A;color:#fff;border-radius:999px;padding:2px 9px;margin-left:6px;vertical-align:1px}

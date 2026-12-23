@@ -1406,6 +1406,23 @@ const VP_KID_TAGS = [
   ['Well-being', ['Healthy', 'Allergy / health need', 'Sleeps on time', 'Sleeps late', 'Fussy eater', 'Settled after changes', 'Needs comfort / anxious']],
   ['Behaviour at home', ['Calm', 'Very active', 'Shy at first', 'Plays and shares well', 'Upset when told "no"', 'Helps at home']],
 ];
+const INT_TAGS = [
+  ['Settling in', ['Settled quickly', 'Shy at first', 'Needed a parent nearby', 'Upset, then settled']],
+  ['Talking and language', ['Speaks clearly', 'Speaks in sentences', 'Mostly mother tongue', 'Understands English', 'Speaks English']],
+  ['Listening', ['Follows instructions', 'Needs instructions repeated', 'Good attention', 'Easily distracted']],
+  ['Reading', ['Knows letters', 'Reads words', 'Reads sentences', 'Not yet reading']],
+  ['Written activity', ['Neat and complete', 'Completed with help', 'Partly done', 'Pencil grip needs work', 'Writes own name']],
+  ['Numbers', ['Counts objects', 'Knows numbers', 'Simple adding', 'Needs support']],
+  ['With others', ['Joined in happily', 'Shared and took turns', 'Preferred to be alone', 'Very active']],
+];
+const PRIN_TAGS = [
+  ['Who attended', ['Both parents', 'Father', 'Mother', 'Guardian', 'Child joined too']],
+  ['Agreed with parents', ['School values and routines', 'Home reading every day', 'Screen time limits', 'Regular attendance', 'Parent–teacher meetings']],
+  ['Support for the child', ['None needed', 'Settling-in support', 'Remedial support in Term 1', 'English language support', 'Speech / counselling check', 'Health care plan']],
+  ['Principal\'s view of the child', ['Confident', 'Curious', 'Quiet', 'Needs encouragement', 'Ready for the class']],
+];
+const RPTS = { inter: ['written'], vp: ['parent', 'engage', 'well', 'distance'], prin: ['child'], office: ['income'] };
+const roundPts = (s, k) => { const m = scM(s); return `<span class="rpts" data-rp="${k}">${RPTS[k].reduce((a, x) => a + (Number(m[x]) || 0), 0)} / ${RPTS[k].length * 5}</span>`; };
 const tagRow = (attr, label, opts, sel, dis) => {
   const pre = label + ': ', oth = (sel.find((x) => x.startsWith(pre)) || '').slice(pre.length);
   return `<div class="vtr"><div class="vtl">${esc(label)}</div><div><div class="rchips">${opts.map((x) => `<label class="rchip ${sel.includes(x) ? 'on' : ''}"><input type="checkbox" ${attr} value="${esc(x)}" ${sel.includes(x) ? 'checked' : ''} ${dis ? 'disabled' : ''}> ${esc(x)}</label>`).join('')}
@@ -1460,15 +1477,14 @@ function roundsCard(s, R) {
     ${isMgmt ? `<p class="small" style="margin:0 0 8px">${scLine(s)}</p>` : ''}
     <div class="rsteps4"><span class="${I.at ? 'on' : ''}">${tick(I)} 1 · Student Interaction</span><span class="${V.at ? 'on' : ''}">${tick(V)} 2 · Vice Principal</span><span class="${P.signed ? 'on' : ''}">${P.signed ? '✓' : '–'} 3 · Principal</span><span class="${O.at ? 'on' : ''}">${O.at ? '✓' : '–'} 4 · Admission office</span></div>
     ${appFacts(s)}
-    <details class="rnd" ${I.at ? '' : 'open'}><summary><b>1 · Student Interaction</b> <span class="small muted">${rWho(I)}</span></summary>
+    <details class="rnd" ${I.at ? '' : 'open'}><summary><b>1 · Student Interaction</b> ${isMgmt ? roundPts(s, 'inter') : ''} <span class="small muted">${rWho(I)}</span></summary>
       <div class="grid2"><div><label for="ri_by">Conducted by</label><input id="ri_by" value="${esc(I.conductedBy || '')}" placeholder="Teacher / coordinator name" ${canI ? '' : 'disabled'}></div>
-      <div><label for="ri_ready">How the child settled in</label><select id="ri_ready" ${canI ? '' : 'disabled'}><option value="">–</option>${READY.map((x) => `<option ${I.ready === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
-      <div><label for="ri_lang">Language (speaking / understanding)</label><input id="ri_lang" value="${esc(I.lang || '')}" placeholder="e.g. Tamil fluent, English basic" ${canI ? '' : 'disabled'}></div>
       <div><label for="ri_place">Class placement suggestion</label><select id="ri_place" ${canI ? '' : 'disabled'}>${gradeOpts(I.place)}</select></div></div>
-      ${isMgmt ? `<div class="grid2" style="margin-top:6px">${scSel(s, 'written')}</div>` : ''}
-      <label for="ri_notes">Observations and support the child may need <span class="small muted">· tap a phrase to add it</span></label>${canI ? phraseChips('ri_notes') : ''}${ta('ri_notes', I.notes, 'Strengths, interests, areas needing support…', !canI)}
+      ${INT_TAGS.map(([l, o]) => tagRow('data-itg', l, o, I.tags || [], !canI)).join('')}
+      ${isMgmt ? `<div class="vpts" style="grid-template-columns:repeat(2,1fr)">${scSel(s, 'written')}</div>` : ''}
+      <label for="ri_notes" style="margin-top:6px">One line, if needed</label><input id="ri_notes" value="${esc(I.notes || '')}" placeholder="e.g. Loves drawing; needs help holding the pencil" ${canI ? '' : 'disabled'}>
       ${canI ? '<button class="btn small" id="ri_save" style="margin-top:8px">Save Interaction notes</button>' : ''}</details>
-    <details class="rnd" ${I.at && !V.at ? 'open' : ''}><summary><b>2 · Vice Principal's round</b> <span class="small muted">${rWho(V)}</span></summary>
+    <details class="rnd" ${I.at && !V.at ? 'open' : ''}><summary><b>2 · Vice Principal's round</b> ${isMgmt ? roundPts(s, 'vp') : ''} <span class="small muted">${rWho(V)}</span></summary>
       <p class="small muted" style="margin:4px 0 6px">Tap what applies – no typing needed. Fees are explained by the Admin Manager in step 4.</p>
       <details class="vguide"><summary class="small"><b>Questions to ask (guide)</b></summary>${askList([...VP_FAM_Q, ...VP_KID_Q].flatMap((q) => q[3].slice(0, 2)).concat(['How long does the child use a screen each day, and on what?']))}</details>
       <h4 style="margin:8px 0 2px">The family <span class="small muted" style="font-weight:400">${FR.at ? '· ' + rWho(FR) + ' · shared with brothers and sisters' : '· once for brothers and sisters'}</span></h4>
@@ -1480,15 +1496,15 @@ function roundsCard(s, R) {
       ${isMgmt ? `<div class="vpts">${scSel(s, 'parent')}${scSel(s, 'engage')}${scSel(s, 'well')}${scSel(s, 'distance')}</div>` : ''}
       <label for="rv_notes" style="margin-top:6px">One line, if needed</label><input id="rv_notes" value="${esc(V.notes || '')}" placeholder="e.g. Grandmother passed away last year – settling-in support" ${isMgmt ? '' : 'disabled'}>
       ${isMgmt ? '<button class="btn small" id="rv_save" style="margin-top:8px">Save Vice Principal\'s round</button>' : ''}</details>
-    <details class="rnd" ${V.at && !P.signed ? 'open' : ''}><summary><b>3 · Principal's round (Parents Meeting)</b> <span class="small muted">${P.signed ? '✓ signed off · ' : ''}${rWho(P)}</span></summary>
-      <div class="grid2"><div><label for="rp_place">Class / section placement</label><select id="rp_place" ${isMgmt ? '' : 'disabled'}>${gradeOpts(P.place)}</select></div>
+    <details class="rnd" ${V.at && !P.signed ? 'open' : ''}><summary><b>3 · Principal's round (Parents Meeting)</b> ${isMgmt ? roundPts(s, 'prin') : ''} <span class="small muted">${P.signed ? '✓ signed off · ' : ''}${rWho(P)}</span></summary>
+      <div class="grid2"><div><label for="rp_place">Class placement</label><select id="rp_place" ${isMgmt ? '' : 'disabled'}>${gradeOpts(P.place)}</select></div>
       <div><label for="rp_sec">Section (if decided)</label><input id="rp_sec" value="${esc(P.section || '')}" placeholder="e.g. A" ${isMgmt ? '' : 'disabled'}></div></div>
-      ${isMgmt ? `<div class="grid2" style="margin-top:6px">${scSel(s, 'child')}</div>` : ''}
-      <label for="rp_cond">Support or conditions agreed with the parents</label><input id="rp_cond" value="${esc(P.conditions || '')}" placeholder="e.g. remedial support in Term 1" ${isMgmt ? '' : 'disabled'}>
-      <label for="rp_notes">Principal's notes <span class="small muted">· tap a phrase to add it</span></label>${isMgmt ? phraseChips('rp_notes') : ''}${ta('rp_notes', P.notes, 'Points discussed in the Parents Meeting…', !isMgmt)}
+      ${PRIN_TAGS.map(([l, o]) => tagRow('data-ptg', l, o, P.tags || [], !isMgmt)).join('')}
+      ${isMgmt ? `<div class="vpts" style="grid-template-columns:repeat(2,1fr)">${scSel(s, 'child')}</div>` : ''}
+      <label for="rp_notes" style="margin-top:6px">One line, if needed</label><input id="rp_notes" value="${esc(P.notes || '')}" placeholder="e.g. Review progress after the first month" ${isMgmt ? '' : 'disabled'}>
       ${isMgmt ? `<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin-top:8px"><input id="rp_sign" type="checkbox" ${P.signed ? 'checked' : ''} style="width:18px;min-height:18px"> Parents Meeting held – signed off by the Principal</label>
       <button class="btn small" id="rp_save" style="margin-top:8px">Save Principal's round</button>` : (P.signed ? '' : '<p class="small muted">Waiting for the Principal.</p>')}</details>
-    <details class="rnd" ${P.signed && !O.at ? 'open' : ''}><summary><b>4 · Admission office – fees explained by the Admin Manager</b> <span class="small muted">${rWho(O)}</span></summary>
+    <details class="rnd" ${P.signed && !O.at ? 'open' : ''}><summary><b>4 · Admission office – fees explained by the Admin Manager</b> ${isMgmt ? roundPts(s, 'office') : ''} <span class="small muted">${rWho(O)}</span></summary>
       <div class="checks" style="margin-top:6px">${OFFICE_FEE_CHECKS.map((c, i) => `<label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" data-ofc="${i}" ${(O.checks || []).includes(i) ? 'checked' : ''} ${canI ? '' : 'disabled'} style="width:18px;min-height:18px"> ${esc(c)}</label>`).join('')}</div>
       ${isMgmt ? `<div class="grid2" style="margin-top:6px">${scSel(s, 'income')}</div>` : ''}
       <label for="ro_notes">Admin Manager's notes <span class="small muted">· tap a phrase to add it</span></label>${canI ? phraseChips('ro_notes') : ''}${ta('ro_notes', O.notes, 'Plan chosen, questions asked, follow-ups…', !canI)}
@@ -1507,8 +1523,12 @@ function bindRounds(s, R, reload) {
       toast('Saved.'); reload();
     } catch (e) { toast(niceError(e)); }
   });
-  if ($('#ri_save')) $('#ri_save').onclick = () => save($('#ri_save'), 'inter', { conductedBy: $('#ri_by').value.trim(), ready: $('#ri_ready').value, lang: $('#ri_lang').value.trim(), place: $('#ri_place').value, notes: $('#ri_notes').value.trim() },
+  if ($('#ri_save')) $('#ri_save').onclick = () => save($('#ri_save'), 'inter', { conductedBy: $('#ri_by').value.trim(), tags: tagPick('data-itg'), place: $('#ri_place').value, notes: $('#ri_notes').value.trim() },
     { history: arrayUnion(historyEntry('Admission rounds: Student Interaction notes saved')) });
+  $$('#rcard [data-sc]').forEach((x) => x.addEventListener('change', () => {
+    const m = { ...scM(s) }; $$('#rcard [data-sc]').forEach((y) => { if (y.value) m[y.dataset.sc] = Number(y.value); else delete m[y.dataset.sc]; });
+    $$('#rcard [data-rp]').forEach((e) => { const k = e.dataset.rp; e.textContent = `${RPTS[k].reduce((a, z) => a + (Number(m[z]) || 0), 0)} / ${RPTS[k].length * 5}`; });
+  }));
   $$('#rcard [data-othk]').forEach((x) => x.addEventListener('change', () => { const inp = x.closest('.vtr').querySelector('.othin'); inp.style.display = x.checked ? '' : 'none'; if (x.checked) inp.focus(); }));
   $$('#rcard .rchip input').forEach((x) => (x.onchange = () => { if (x.type === 'radio') $$(`#rcard input[name="${x.name}"]`).forEach((y) => y.parentElement.classList.toggle('on', y.checked)); else x.parentElement.classList.toggle('on', x.checked); }));
   if ($('#rv_save')) $('#rv_save').onclick = () => busy($('#rv_save'), async () => {
@@ -1526,7 +1546,7 @@ function bindRounds(s, R, reload) {
     { history: arrayUnion(historyEntry('Admission rounds: fees explained by the Admin Manager')) });
   if ($('#rp_save')) $('#rp_save').onclick = () => {
     const signed = $('#rp_sign').checked;
-    save($('#rp_save'), 'prin', { place: $('#rp_place').value, section: $('#rp_sec').value.trim(), conditions: $('#rp_cond').value.trim(), notes: $('#rp_notes').value.trim(), signed },
+    save($('#rp_save'), 'prin', { place: $('#rp_place').value, section: $('#rp_sec').value.trim(), tags: tagPick('data-ptg'), notes: $('#rp_notes').value.trim(), signed },
       { prinSigned: signed, history: arrayUnion(historyEntry(signed ? "Admission rounds: Principal signed off the Parents Meeting" : "Admission rounds: Principal's notes saved")) });
   };
 }
