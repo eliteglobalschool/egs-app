@@ -767,7 +767,7 @@ async function viewParent(pv) {
       const photo = imgUrl(k.campus === 'STAR' ? 'campus-star.jpg' : 'campus-smart.jpg');
       $('#kids').innerHTML = !welcomed ? `
         <section class="wl2">
-          <div class="wl2-hero" style="background-image:linear-gradient(180deg,rgba(18,26,58,.5),rgba(18,26,58,.93)),url('${photo}')">
+          <div class="wl2-hero plain"><div class="wl2-art">${SKYLINE}</div>
             <img src="logo-full.png" alt="Elite Global School" class="wl2-logo">
             <div class="wl2-k">Official app of Elite Global School</div>
             <h1>Assalamu Alaikum and warm greetings, ${esc(String(p.name || '').split(' ')[0] || 'dear parent')}</h1>
