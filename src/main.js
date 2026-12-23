@@ -786,8 +786,8 @@ async function viewParent(pv) {
           : `<section class="wl2-next"><div class="wl2-ni" style="background-image:linear-gradient(135deg,rgba(18,26,58,.15),rgba(18,26,58,.55)),url('${imgUrl(yr && yr.campus === 'STAR' ? 'campus-star.jpg' : 'campus-smart.jpg')}')"><span>${esc(yr ? yr.next : '')} · 2027–28</span></div>
             <div class="wl2-nb"><div class="wl2-k dark">Planning for 2027–28 · reply by ${ddl}</div>
               <h2>${esc(fn)}'s place for 2027–28</h2>
-              <p>We have been delighted to have ${esc(fn)} with us in ${esc(k.grade || '')} this year. As we prepare for 2027–28, we invite you to review what lies ahead – new learning spaces, after-school sports, and ${esc(fn)}'s fee for ${esc(yr ? yr.next : 'next year')}${yr && yr.star5 ? ' at Smart Campus, Madhavaram' : ''} – and share your plans with us.</p>
-              <ol class="wl2-steps"><li><b>1</b>Review the 2027–28 plans</li><li><b>2</b>See ${esc(fn)}'s fee</li><li><b>3</b>Confirm in about two minutes</li></ol>
+              <p>We are delighted to have had ${esc(fn)} with us in ${esc(k.grade || '')} this year. The 2027–28 academic year brings new classroom spaces, new opportunities, upgraded infrastructure, after-school sports and much more to explore${yr && yr.star5 ? ` – with ${esc(fn)} moving to Smart Campus, Madhavaram` : ''}.</p>
+              <p>We are pleased to share our plans for 2027–28 with you. All you need to do is confirm ${esc(fn)}'s continuation with us on or before <b>${ddl}</b>.</p>
               <button class="btn gold block wl-cta" data-cont="${k.id}">Review the 2027–28 plans</button></div></section>`}
         <div class="wl2-more"><div class="wl2-mh">More in this app <span>– opens after you confirm ${esc(fn)}'s plans</span></div>
           <div class="wl2-mi"><div><span>${I.fee}</span>Fees &amp; receipts</div><div><span>${I.hw}</span>Homework &amp; updates</div><div><span>${I.plan}</span>Circulars</div><div><span>${I.bell}</span>Notifications</div><div><span>${ico('<path d="M20 12v9H4v-9"/><path d="M2 7h20v5H2z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>')}</span>Referral savings</div></div></div>
@@ -4061,7 +4061,7 @@ const GOOD_TO_KNOW = () => [
   '<b>Transport:</b> charged for the year, in the same two parts as the fee. To stop the bus, tell the office a month ahead; it stops from the next part. Routes and stop timings may change with notice.',
   "<b>Fee order:</b> all fees are as per the Fee Determination Committee order. If the order changes any amount, the school follows the order.",
   '<b>Contact details:</b> if your mobile number, email or address has changed, please update it here or tell the class teacher.'];
-const CONT_DEADLINE = () => (S.app && S.app.contDeadline) || '2026-12-31';
+const CONT_DEADLINE = () => (S.app && S.app.contDeadline) || '2027-01-06';
 const contOpen = () => !(S.app && S.app.contClosed) && todayIso() <= CONT_DEADLINE();
 const CONT_REASONS = ['Moving to another city / area', 'Fees', 'Transport / distance', 'Joining another school', "My child's needs", 'Other'];
 function contPlan(k) {
@@ -4578,10 +4578,9 @@ function viewPlans(kids) {
     <div class="pl-h" id="pl-camps"><span>01</span><div><h2>Two campuses, one Elite family</h2><p>From the first day of school to Grade 9.</p></div></div>
     <div class="pl-camps">
       ${camp('campus-star.jpg', 'Star Campus', 'Villivakkam', 'LKG – Grade 5', [tile('⚽', 'After-school sports'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('🤝', 'Remedial classes'), ...hz, tile('🚌', 'School transport')])}
-      ${camp('campus-smart.jpg', 'Smart Campus', 'Madhavaram', 'Pre-KG – Grade 9', [tile('🧲', 'Physics lab'), tile('⚗️', 'Chemistry lab'), tile('🧬', 'Biology lab'), tile('🔬', 'Composite lab'), tile('💻', 'Computer science lab'), tile('🌳', 'Big campus &amp; bigger playground'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('⚽', 'After-school sports'), tile('🤝', 'Remedial classes'), ...hz, tile('🎯', 'JEE / NEET foundation · Grade 9'), tile('🍽️', 'Breakfast &amp; lunch'), tile('🚌', 'School transport')])}
+      ${camp('campus-smart.jpg', 'Smart Campus', 'Madhavaram', 'Pre-KG – Grade 9', [tile('🧲', 'Physics lab'), tile('⚗️', 'Chemistry lab'), tile('🧬', 'Biology lab'), tile('🔬', 'Composite lab'), tile('💻', 'Computer science lab'), tile('🌳', 'Big campus &amp; bigger playgrounds'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('⚽', 'After-school sports'), tile('🤝', 'Remedial classes'), ...hz, tile('🎯', 'JEE / NEET foundation · Grade 9'), tile('🍽️', 'Breakfast &amp; lunch'), tile('🚌', 'School transport')])}
     </div>
-    ${hifz ? `<div class="pl-hifz"><i>📖</i><div><b>Pre-Hifz programme · at both campuses</b><span>A gentle start to memorising the Qur'an, alongside regular studies. Details will be shared before reopening.</span></div></div>` : ''}
-    <div class="pl-visit">🏫 <span>Smart Campus has a bigger campus and playground. Star Campus families are welcome to visit – <b>talk to us about moving early.</b></span></div>
+    ${(() => { const mv = kids.filter((k) => k.existing && k.campus === 'STAR' && ['Grade 1', 'Grade 2', 'Grade 3', 'Grade 4'].includes(k.grade)); return mv.length ? `<div class="pl-visit">🏫 <span>Smart Campus, Madhavaram is built to deliver world-class education with excellent infrastructure. If you would like ${esc(mv.map((k) => k.name).join(' and '))} to move to Smart Campus in 2027–28, <b>please talk to us.</b></span></div>` : ''; })()}
 
     <div class="pl-h" id="pl-sports"><span>02</span><div><h2>After-school sports</h2><p>Coached sessions after school – 32 sessions a term for each sport.</p></div></div>
     <div class="pl-sportcols">
