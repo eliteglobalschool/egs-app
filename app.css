@@ -774,3 +774,5 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .pl-icons{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .pl-ic{display:flex;align-items:center;gap:10px;text-align:left;padding:8px 10px}.pl-ic i{flex:none}.pl-ic span{font-size:13.5px;line-height:1.3}
 .pl-sportcols{align-items:start}
+.pl-camps{align-items:start}.pl-camp{height:auto}
+.pl-ic{justify-content:flex-start;gap:10px}.pl-ic i{margin:0;width:34px;height:34px;font-size:17px;border-radius:10px}.pl-ic span{flex:1;display:block;text-align:left;font-weight:600}
