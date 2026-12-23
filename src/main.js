@@ -1702,10 +1702,10 @@ async function studentDetail(s) {
       + stage(2, 'Interaction Slot', slotSum, P.slot || (s.slot ? `<p style="margin:0">${esc(N('slot'))}: <b>${slotSum}</b></p>` : ''), !!s.slot)
       + stage(3, 'Documents', i >= 3 ? 'verified' : `${nd} of ${DOC_LIST.length} uploaded`, P.docs + appD, i >= 3)
       + roundsCard(s, R) + (P.other ? `<div class="card" data-fold="open"><h2>Next step</h2>${P.other}</div>` : '')
-      + stage(9, 'Fees paid', s.advanceFee ? '₹10,000 advance paid' + (i >= 6 && !f.balance ? ' · fully paid' : '') : 'Advance not paid yet', P.fees, i >= 6 && !f.balance && !!s.advanceFee)
+      + stage(9, 'Fees paid', f.waiver ? 'Enrolment Fee ₹0 (Smart waiver)' : i >= 6 && !f.balance ? 'Enrolment Fee fully paid' : s.advanceFee ? '₹10,000 advance paid' : 'Advance not paid yet', P.fees, i >= 6 && !f.balance)
       + stage(10, 'Enrolment confirmed', st === 'Enrolment Confirmed' ? 'Confirmed' : 'Not yet', P.confirm, st === 'Enrolment Confirmed');
   })()}
-  ${!s.existing && ROUND_STAGES.includes(s.status || 'Enquiry') && ['admin', 'office'].includes(S.profile.role) ? '' : scorecardCard(s)}
+  ${s.existing || (ROUND_STAGES.includes(s.status || 'Enquiry') && ['admin', 'office'].includes(S.profile.role)) ? '' : scorecardCard(s)}
   <div class="card" data-fold><h2>Family <span class="fsum">${esc(fam.parentName || s.parentName || '')} · ${esc(fam.parentMobile || s.parentMobile || '')}${sibs.length ? ` · ${sibs.length} sibling${sibs.length > 1 ? 's' : ''}` : ''}</span></h2><p style="margin:0"><b>${esc(fam.parentName || s.parentName || '')}</b> · ${esc(fam.parentMobile || s.parentMobile || '')}${fam.area ? ` · ${esc(fam.area)}` : ''}</p>
   ${fam.email || fam.address || fam.otherMobile ? `<p class="small" style="margin:6px 0 0">${fam.email ? `✉️ ${esc(fam.email)}${(await emailVerified(fam.email)) ? ' <span style="color:#1f7a4d">✓ verified</span>' : ' <span class="muted">(not verified)</span>'}` : ''}${fam.address ? `<br>🏠 ${esc(fam.address)}` : ''}${fam.otherMobile ? `<br>👤 ${esc(fam.otherRelation || 'Other parent')}: ${esc(fam.otherName || '')} · ${esc(fam.otherMobile)}` : ''}${fam.parentUpdated ? `<br><span class="muted">Updated by the parent on ${esc(fmtDate(fam.parentUpdated))}</span>` : ''}</p>` : ''}
   ${sibs.length ? `<p class="muted small">Brothers and sisters: ${sibs.map((x) => `${esc(x.name)} (${esc(x.grade)}, ${x.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')}</p>` : ''}
