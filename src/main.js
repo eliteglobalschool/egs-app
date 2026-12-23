@@ -1468,7 +1468,7 @@ async function saveScores(s) {
 }
 function roundsCard(s, R) {
   if (s.existing || !ROUND_STAGES.includes(s.status || 'Enquiry') || !['admin', 'office'].includes(S.profile.role)) return '';
-  const I = R.inter || {}, V = R.vp || {}, P = R.prin || {}, O = R.office || {}, FR = R.fam || {}, isMgmt = S.profile.role === 'admin', canI = isMgmt || S.profile.role === 'office';
+  const I = R.inter || {}, V = R.vp || {}, P = R.prin || {}, O = R.office || {}, FR = R.fam || (V.famTags ? { tags: V.famTags, by: V.by, at: V.at } : {}), isMgmt = S.profile.role === 'admin', canI = isMgmt || S.profile.role === 'office';
   const gradeOpts = (v) => `<option value="">Same as applied (${esc((s.application || {}).grade || s.grade)})</option>` + GRADES.filter((g) => gradesFor(s.campus).includes(g)).map((g) => `<option ${v === g ? 'selected' : ''}>${esc(g)}</option>`).join('');
   const tick = (x) => (x && x.at ? '✓' : '–');
   const ta = (id, v, ph, dis) => `<textarea id="${id}" rows="3" placeholder="${esc(ph)}" ${dis ? 'disabled' : ''}>${esc(v || '')}</textarea>`;
@@ -1544,9 +1544,11 @@ function bindRounds(s, R, reload) {
     const pick = tagPick;
     try {
       await saveScores(s);
-      if (s.familyId) await setDoc(doc(db, 'famRounds', s.familyId), { tags: pick('data-vft'), by: me, at: now(), updated: serverTimestamp() }, { merge: true });
+      let famOk = true;
+      if (s.familyId) { try { await setDoc(doc(db, 'famRounds', s.familyId), { tags: pick('data-vft'), by: me, at: now(), updated: serverTimestamp() }, { merge: true }); } catch (e) { famOk = false; } }
       const hrs = ($('#rcard input[name="vs_hrs"]:checked') || {}).value || '';
-      await setDoc(doc(db, 'rounds', s.id), { vp: { tags: pick('data-vkt'), screen: { hrs, tags: pick('data-scr') }, notes: $('#rv_notes').value.trim(), by: me, at: now() }, studentId: s.id, campus: s.campus, updated: serverTimestamp() }, { merge: true });
+      // until the newest rules are published, the family taps are kept with the child (and moved to the family later)
+      await setDoc(doc(db, 'rounds', s.id), { vp: { tags: pick('data-vkt'), screen: { hrs, tags: pick('data-scr') }, notes: $('#rv_notes').value.trim(), by: me, at: now(), ...(famOk ? {} : { famTags: pick('data-vft') }) }, studentId: s.id, campus: s.campus, updated: serverTimestamp() }, { merge: true });
       await updateDoc(doc(db, 'students', s.id), { history: arrayUnion(historyEntry("Admission rounds: Vice Principal's round saved")) });
       toast('Saved.'); reload();
     } catch (e) { toast(niceError(e)); }
