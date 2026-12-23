@@ -1428,7 +1428,7 @@ async function paneRounds() {
   let studs = [], rounds = {};
   try {
     studs = (await loadStudents()).filter((s) => !s.existing && ['Slot booked', 'Documents verified', 'Interaction done', 'Parents Meeting done'].includes(s.status || ''));
-    (await getDocs(collection(db, 'rounds'))).docs.forEach((d) => { rounds[d.id] = d.data(); });
+    try { (await getDocs(collection(db, 'rounds'))).docs.forEach((d) => { rounds[d.id] = d.data(); }); } catch (e) { /* rules not published yet */ }
   } catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
   const camp = myCampus(); if (camp !== 'BOTH') studs = studs.filter((s) => s.campus === camp);
   const td = todayIso();
