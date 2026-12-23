@@ -222,7 +222,6 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const mobile10 = (v) => String(v || '').replace(/\D/g, '').slice(-10);
 const emailFor = (m) => `${mobile10(m)}@users.egs-app.in`;
 const pwFor = (pin) => `EGS#${pin}#pin`; // Firebase needs 6+ characters; parents type 4 digits
-const mobileFromAuth = () => (auth.currentUser?.email || '').split('@')[0];
 const randomToken = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 const appLink = (params) => `${location.origin}${location.pathname}?${params}`;
 const fmtDate = (ts) => dmy(ts);
@@ -720,7 +719,7 @@ async function viewParent(pv) {
     if (!pv) try { rcs = (await getDocs(query(collection(db, 'receipts'), where('familyId', '==', p.familyId)))).docs.map((d) => d.data()); } catch (e) {}
     $$('[data-rc]').forEach((b) => (b.onclick = () => { const [sid, i] = b.dataset.rc.split('|'); const k = kids.find((x) => x.id === sid); openReceipts([paymentsOf(k)[Number(i)]].map((x) => receiptFor(k, x, rcs))); }));
     $$('[data-rcall]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.rcall); openReceipts(paymentsOf(k).map((x) => receiptFor(k, x, rcs))); }));
-    tickCountdowns(); const js = S.justSubmitted; S.justSubmitted = null; if (!contPopup(kids, !!pv)) advancePopup(js ? [kids.find((x) => x.id === js) || {}, ...kids] : kids, !!pv || !!js);
+    tickCountdowns(); const js = S.justSubmitted; S.justSubmitted = null; advancePopup(js ? [kids.find((x) => x.id === js) || {}, ...kids] : kids, !!pv || !!js);
   } catch (e) { $('#kids').innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; }
 }
 
@@ -767,12 +766,6 @@ function pvBlock(e) {
   if (b.id === 'back' || b.id === 'rf') return;
   e.preventDefault(); e.stopImmediatePropagation();
   toast('Preview: here the parent would ' + (b.textContent.trim().slice(0, 50) || 'continue') + '.');
-}
-function openParentPreview(opts) {
-  S.preview = { stage: 'enquiry', campus: 'STAR', parentName: 'Sample Parent', ...opts };
-  if (!S.preview.kids) S.preview.kids = [pvKid(S.preview.stage, S.preview.campus, 'UKG')];
-  document.addEventListener('click', pvBlock, true);
-  window.scrollTo(0, 0); viewParent(S.preview);
 }
 
 // ---------- Notifications inbox (the bell 🔔): every app notification is also saved here; tapping one opens its page ----------
@@ -1128,7 +1121,6 @@ async function viewParentPay() {
     kids.forEach((k) => {
       const c = k.cont2728 || {};
       if (c.choice === 'continue' && feeDues(k)) { const d = feeDues(k); if (d.fullChosen) { if (d.t1) due.push([k, '2027–28 full year (includes the learning kit)', d.t1, '5 Feb 2027']); } else { if (d.t1) due.push([k, '2027–28 Term 1 (includes the learning kit)', d.t1, '5 Feb 2027']); if (d.t2) due.push([k, '2027–28 Term 2', d.t2, niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')]); } }
-      else if (false) { const p = contPlan(k) || {}; const f = c.fee || {}; due.push([k, `2027–28 Term 1 (includes the learning kit)`, f.t1 || p.t1, '5 Feb 2027'], [k, '2027–28 Term 2', f.t2 || p.t2, niceDay(TERM2_DUE()).replace(/^\w+, 0?/, '')]); }
       else if (isContKid(k) && !c.choice && contOpen()) due.push([k, 'Please confirm 2027–28 first', null, niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, '')]);
       if (!k.existing) { let f = {}; try { f = feeInfo(k); } catch (e) { /* ignore */ }
         if (f.showAdvance && !k.advanceFee) due.push([k, `${N('advanceFee')} (saves ₹5,000)`, 10000, niceDay(f.resEnd).replace(/^\w+, 0?/, '')]);
@@ -2521,11 +2513,6 @@ async function healPaidEnquiries() {
 async function paneDashboard() {
   healPaidEnquiries();
   await paneDashboard0();
-  return;
-  const c = document.createElement('div'); c.className = 'card'; c.style.cssText = 'display:flex;gap:12px;align-items:center;flex-wrap:wrap';
-  c.innerHTML = '<div class="grow"><b>Parent view</b> <span class="muted small">– see the parent app at each stage (sample child, nothing is saved)</span></div><button class="btn small" id="pvopen">Open parent view</button>';
-  $('#pane').prepend(c);
-  $('#pvopen').onclick = () => openParentPreview({ back: () => route() });
 }
 async function paneDashboard0() {
   const pane = $('#pane');
@@ -2887,7 +2874,6 @@ function parentAppBox(k) {
 const VD = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
 const VP = [[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]];
 const aadhaarOk = (n) => { const d = String(n || '').replace(/\D/g, ''); if (!/^[2-9]\d{11}$/.test(d)) return false; let c = 0; d.split('').reverse().forEach((x, i) => (c = VD[c][VP[i % 8][+x]])); return c === 0; };
-const maskAadhaar = (n) => { const d = String(n || '').replace(/\D/g, ''); return d.length === 12 ? `XXXX XXXX ${d.slice(8)}` : ''; };
 const fmtAadhaar = (n) => String(n || '').replace(/\D/g, '').replace(/(\d{4})(?=\d)/g, '$1 ');
 const RELIGIONS = ['Hindu', 'Muslim', 'Christian', 'Jain', 'Sikh', 'Buddhist', 'Other'];
 const TONGUES = ['Tamil', 'Telugu', 'Malayalam', 'Kannada', 'Urdu', 'Hindi', 'English', 'Other'];
@@ -3797,7 +3783,6 @@ function parentNext(k) {
   return out;
 }
 // ---------- 2027–28 at Elite: welcome → what's coming → your plans → fee → confirm ----------
-const EVE_SPORTS = ['Karate', 'Silambam', 'Basketball', 'Cricket', 'Football', 'Table tennis', 'Throwball', 'Volleyball', 'Basic fitness'];
 const SPORTS_FEE = 2800, SPORTS_SESSIONS = 32;
 const imgUrl = (f) => location.origin + location.pathname.replace(/[^/]*$/, '') + f;
 // Each family's own referral code – the same every time, from the family's login number
@@ -3819,15 +3804,6 @@ const SILAMBAM_SVG = '<svg viewBox="0 0 32 32" width="26" height="26" aria-hidde
 const STAR_SPORTS = ['Silambam', 'Karate', 'Football'];
 const SPORT_ICON = { Karate: '🥋', Silambam: SILAMBAM_SVG, Basketball: '🏀', Cricket: '🏏', Football: '⚽', 'Table tennis': '🏓', Throwball: '🤾', Volleyball: '🏐', 'Basic fitness': '💪' };
 // One family banner on Home (instead of a card under every child)
-function contBannerHtml(kids) {
-  if (!contOpen()) return '';
-  const ks = kids.filter((k) => isContKid(k) && !k.cont2728); if (!ks.length) return '';
-  return `<section class="yb"><div class="yb-art">${SKYLINE}</div><div class="yb-in">
-    <div class="yb-k">Academic year 2027–28</div><h2>Growing together at Elite</h2>
-    <p>New evening sports, evening classes and more at both our campuses. Take a look and tell us your plans for ${esc(ks.map((k) => k.name.split(' ')[0]).join(' and '))}.</p>
-    <div class="yb-f"><span>⚽ Evening sports</span><span>📚 Evening classes</span><span>🎁 Refer a family</span></div>
-    <button class="btn gold" data-cont="${ks[0].id}">See 2027–28 at Elite →</button></div></section>`;
-}
 // ---------- Elite Family Referral 2027–28 (one code per new student, locked to the referring family) ----------
 const REF_AMOUNT = 5000, REF_CAP = 3, REF_YEAR = '2027-28';
 const REF_RULES = [
@@ -4065,32 +4041,6 @@ function viewPlans(kids) {
 function SMART_SPORTS_FEE_TXT() { return SMART_SPORTS_FREE; }
 // pop-up once a day during the Reservation Period
 // Once a day until answered: the 2027–28 place and the family benefit, shown as a gift
-function contPopup(kids, force) {
-  if (!force) return false; // replaced by the 'Your next step' card on Home
-  if (!contOpen()) return false;
-  const ks = kids.filter((k) => isContKid(k) && !k.cont2728); if (!ks.length) return false;
-  // Every 4 hours; on the last two days (deadline and the day before) every time the app is opened
-  if (!force) try {
-    const last = Number(localStorage.getItem('egs_cont_last2') || 0), dl = CONT_DEADLINE();
-    const lastDays = todayIso() >= isoDay(new Date(new Date(dl + 'T12:00:00+05:30').getTime() - 864e5));
-    const fresh = !sessionStorage.getItem('egs_cont_seen'); // first time the app is opened (each new launch)
-    if (!lastDays && !fresh && Date.now() - last < 4 * 36e5) return false;
-    localStorage.setItem('egs_cont_last2', String(Date.now())); sessionStorage.setItem('egs_cont_seen', '1');
-  } catch (e) { /* ignore */ }
-  const names = ks.map((k) => esc(k.name.split(' ')[0]));
-  const m = document.createElement('div'); m.className = 'modal';
-  m.innerHTML = `<div class="mbox giftbox"><div class="gifthead welhead"><div class="yb-art">${SKYLINE}</div>
-      <div class="kicker" style="margin:0;color:#F2C46B">Elite Global School · 2027–28</div>
-      <h2>Assalamu Alaikum and warm greetings, ${esc((ks[0].parentName || '').split(' ')[0] || 'dear parent')}!</h2></div>
-    <div class="giftbody"><p style="margin:0 0 8px">Thank you for being part of the Elite family. It has been a joy to see ${names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.slice(-1) : names[0]} learn and grow with us this year.</p>
-      <p style="margin:0 0 12px">We are planning an exciting 2027–28 at both our campuses – new sports, evening classes and more. Have a look at what is coming, and tell us your plans for next year.</p>
-      <button class="btn block gold" id="gcont">See what's coming in 2027–28</button><button class="btn block ghost" id="glater" style="margin-top:8px">Later</button>
-      <p class="small muted" style="margin:10px 0 0;text-align:center">Please share your plans by <b>${esc(niceDay(CONT_DEADLINE()))}</b>.</p></div></div>`;
-  document.body.appendChild(m);
-  m.querySelector('#glater').onclick = () => m.remove();
-  m.querySelector('#gcont').onclick = () => { m.remove(); if (force) return toast('Preview only.'); viewPlans(kids.filter((k) => isContKid(k))); };
-  return true;
-}
 function advancePopup(kids, force) {
   const k = kids.find((x) => feeInfo(x).showAdvance && !(x.parentPay || {}).advance);
   if (!k) return;
