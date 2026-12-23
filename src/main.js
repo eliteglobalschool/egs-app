@@ -1475,7 +1475,7 @@ function stuStrip(s, R) {
   const steps = s.existing ? [] : [
     ['Application + ₹500', !!(s.appSubmitted && s.appFee), 'acts'], ['Slot', !!s.slot, 'acts'], ['Documents', i >= 3, 'nextstep'],
     ['Interaction', !!((R.inter || {}).at) || i >= 4, 'rcard'], ['Vice Principal', !!((R.vp || {}).at), 'rcard'], ['Principal', !!s.prinSigned, 'rcard'],
-    ['Fees explained', !!((R.office || {}).at), 'rcard'], ['Offered', i >= 6, 'nextstep'], ['Fees paid', i >= 6 && !f.balance, 'nextstep'], ['Confirmed', st === 'Enrolment Confirmed', 'nextstep']];
+    ['Fees & referral', !!((R.office || {}).at), 'rcard'], ['Offered', i >= 6, 'rcard'], ['Fees paid', i >= 6 && !f.balance, 'nextstep'], ['Confirmed', st === 'Enrolment Confirmed', 'nextstep']];
   const cur = steps.findIndex((x) => !x[1]);
   return `<div class="stustrip"><div class="row" style="align-items:center;gap:10px"><div class="grow"><b>${esc(s.name)}</b> <span class="small muted">· ${esc((s.application || {}).grade || s.grade)} · ${campShort(s.campus)}${s.admissionNo ? ' · ' + esc(s.admissionNo) : ''}</span></div>${statusPill(s)}</div>
     ${steps.length ? `<div class="hsteps">${steps.map(([l, done, go], k) => `<button class="hs ${done ? 'done' : ''} ${k === cur ? 'cur' : ''}" data-go="${go}"><i>${done ? '✓' : k + 1}</i><span>${esc(l)}</span></button>`).join('')}</div>` : ''}</div>`;
@@ -1518,11 +1518,15 @@ function roundsCard(s, R) {
       <label for="rp_notes" style="margin-top:6px">One line, if needed</label><input id="rp_notes" value="${esc(P.notes || '')}" placeholder="e.g. Review progress after the first month" ${isMgmt ? '' : 'disabled'}>
       ${isMgmt ? `<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin-top:8px"><input id="rp_sign" type="checkbox" ${P.signed ? 'checked' : ''} style="width:18px;min-height:18px"> Parents Meeting held – signed off by the Principal</label>
       <button class="btn small" id="rp_save" style="margin-top:8px">Save Principal's round</button>` : (P.signed ? '' : '<p class="small muted">Waiting for the Principal.</p>')}</details>
-    <details class="rnd" ${P.signed && !O.at ? 'open' : ''}><summary><b>4 · Admission office – fees explained by the Admin Manager</b> ${isMgmt ? roundPts(s, 'office') : ''} <span class="small muted">${rWho(O)}</span></summary>
+    <details class="rnd" ${P.signed && !O.at ? 'open' : ''}><summary><b>4 · Admission office – fees, referral and the offer</b> ${isMgmt ? roundPts(s, 'office') : ''} <span class="small muted">${rWho(O)}</span></summary>
       <div class="checks" style="margin-top:6px">${OFFICE_FEE_CHECKS.map((c, i) => `<label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" data-ofc="${i}" ${(O.checks || []).includes(i) ? 'checked' : ''} ${canI ? '' : 'disabled'} style="width:18px;min-height:18px"> ${esc(c)}</label>`).join('')}</div>
       ${isMgmt ? `<div class="grid2" style="margin-top:6px">${scSel(s, 'income')}</div>` : ''}
       <label for="ro_notes">Admin Manager's notes <span class="small muted">· tap a phrase to add it</span></label>${canI ? phraseChips('ro_notes') : ''}${ta('ro_notes', O.notes, 'Plan chosen, questions asked, follow-ups…', !canI)}
-      ${canI ? '<button class="btn small" id="ro_save" style="margin-top:8px">Save fee explanation</button>' : ''}</details>
+      ${canI ? '<button class="btn small" id="ro_save" style="margin-top:8px">Save fee explanation</button>' : ''}
+      <div class="r4sub">${refStaffCard(s).replace('data-fold ', 'data-fold="open" ')}</div>
+      <div class="r4sub"><h4 style="margin:0 0 4px">Offer admission</h4>${s.admissionNo ? `<div class="note agegood">✓ ${esc(N('offered'))} · Admission No. <b>${esc(s.admissionNo)}</b></div>`
+        : (s.status || '') === 'Parents Meeting done' ? (s.prinSigned ? `${canI ? '<button class="btn gold small" id="r4offer">Admission Offered + give the admission number</button>' : ''}` : '<p class="small muted" style="margin:0">Opens once the Principal signs off the Parents Meeting (step 3).</p>')
+        : `<p class="small muted" style="margin:0">Opens after Documents, Interaction and the Parents Meeting (now: ${esc(s.status || 'Enquiry')}).</p>`}</div></details>
     <div class="small" style="margin-top:10px">${P.signed ? '✓ The admin office can now offer admission.' : '<b>Admission Offered</b> opens once the Principal signs off the Parents Meeting.'}</div></div>`;
 }
 function bindRounds(s, R, reload) {
@@ -1567,6 +1571,7 @@ function bindRounds(s, R, reload) {
       toast('Saved.'); reload();
     } catch (e) { toast(niceError(e)); }
   });
+  if ($('#r4offer')) $('#r4offer').onclick = () => { const b = $('[data-a="offer"]'); if (b) b.click(); else toast('Please use Next step below.'); };
   if ($('#ro_save')) $('#ro_save').onclick = () => save($('#ro_save'), 'office', { checks: $$('#rcard [data-ofc]').filter((x) => x.checked).map((x) => Number(x.dataset.ofc)), notes: $('#ro_notes').value.trim() },
     { history: arrayUnion(historyEntry('Admission rounds: fees explained by the Admin Manager')) });
   if ($('#rp_save')) $('#rp_save').onclick = () => {
@@ -1644,7 +1649,7 @@ async function studentDetail(s) {
   ${s.existing ? curFeeCard(s) : roundsCard(s, R) + officeSteps(s) + adminAppCard(s)}
   ${!s.existing && ROUND_STAGES.includes(s.status || 'Enquiry') && ['admin', 'office'].includes(S.profile.role) ? '' : scorecardCard(s)}
   ${concCardHtml(s)}
-  ${refStaffCard(s)}
+  ${roundsCard(s, R) ? '' : refStaffCard(s)}
   <div class="card" data-fold><h2>History <span class="fsum">${(s.history || []).length} entries</span></h2><div class="scroll"><table><tr><th>Date</th><th>What happened</th><th>By</th></tr>${hist || '<tr><td colspan="3" class="muted">No history yet.</td></tr>'}</table></div></div>`;
   $('#back').onclick = () => paneStudents();
   foldCards(pane);
@@ -4168,7 +4173,7 @@ async function refBlockers(s, refFam) {
 }
 // Office: the referral question on a new student's page, and the code after Term 1
 function refStaffCard(s) {
-  if (s.existing || !['Admission Offered', 'Enrolment Confirmed'].includes(s.status)) return '';
+  if (s.existing || ['Withdrawn', 'Admission could not be offered'].includes(s.status || '')) return '';
   const r = s.referral || {};
   return `<div class="card" data-fold id="refcard"><h2>Referral (2027–28) <span class="fsum">${r.answer === 'yes' ? esc(r.name || r.mobile) : r.answer === 'no' ? 'Not referred' : 'Ask the parent'}</span></h2>
     <p class="small" style="margin:0 0 8px">Ask politely, before mentioning any benefit: <i>"Dear Sir / Madam, did any of our existing parents refer you to Elite? If yes, may we have their name and registered mobile number?"</i></p>
