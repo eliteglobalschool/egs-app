@@ -745,14 +745,16 @@ async function viewParent(pv) {
     const av = (x, cls = '') => `<span class="av ${cls} ${x.campus === 'STAR' ? 'star' : ''}">${esc(initials(x.name))}</span>`;
     if (!$('#kidsw') && $('#helpb')) $('#helpb').insertAdjacentHTML('beforebegin', `<div class="kswrap"><button id="kidsw" class="kidsw" aria-haspopup="true" title="Switch child">${av(k, 'sm')}<span class="kswn">${esc(first(k))}</span>${kids.length > 1 ? '<span class="kswc">▾</span>' : ''}</button>
       <div class="kswmenu" id="kswmenu" hidden><div class="kswh">${esc(p.name || 'Parent')}</div>${kids.map((x) => `<button data-kid="${x.id}" class="${x.id === k.id ? 'on' : ''}">${av(x)}<span><b>${esc(x.name)}</b><small>${esc(x.grade || '')} · ${esc(campusShort(x.campus))}</small></span>${x.id === k.id ? '<i>✓</i>' : ''}</button>`).join('')}
-      <button data-kmenu="fam"><span class="av ghost">👪</span><span><b>My family</b><small>Contact details</small></span></button></div></div>`);
+      <button data-kmenu="fam"><span class="av ghost">👪</span><span><b>My family</b><small>Contact details</small></span></button>
+      <button data-kmenu="welcome"><span class="av ghost">ℹ️</span><span><b>About this app</b><small>How it works · install</small></span></button></div></div>`);
     const camp = k.campus, tel = camp === 'STAR' ? '919498070404' : '919677792342';
     const d = k.existing && isContKid(k) && (k.cont2728 || {}).choice === 'continue' ? feeDues(k) : null;
     const nx = contPlan(k), cc = k.cont2728 || {};
     const others = kids.filter((x) => x.id !== k.id);
     const tile = (id, ic, t, sub, attrs = '') => `<button class="kdt" id="${id}" ${attrs}><i>${ic}</i><b>${t}</b><small>${sub}</small></button>`;
-    if (contGated(k)) {
-      const welcomed = (() => { try { return localStorage.getItem('egs_welcome_' + p.familyId) === '1'; } catch (e) { return true; } })();
+    // every parent sees the welcome once, right after the first login (it can be opened again from the profile menu)
+    const welcomed = !S.forceWelcome && (!!(S.profile || {}).welcomedAt || (() => { try { return localStorage.getItem('egs_welcome2_' + p.familyId) === '1'; } catch (e) { return true; } })());
+    if (!pv && (!welcomed || contGated(k))) {
       const yr = contPlan(k), cc = k.cont2728 || {}, fn = first(k), ddl = esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, ''));
       const ios = isIOS();
       const ico = (d) => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -794,7 +796,10 @@ async function viewParent(pv) {
       $$('[data-kid]').forEach((b) => (b.onclick = () => goK(b.dataset.kid)));
       if ($('#kidsw')) $('#kidsw').onclick = (e) => { e.stopPropagation(); const m = $('#kswmenu'); m.hidden = !m.hidden; };
       if ($('[data-kmenu="fam"]')) $('[data-kmenu="fam"]').onclick = () => (pv ? toast('Preview only.') : parentTab('fam'));
-      if ($('#wl_go')) $('#wl_go').onclick = () => { try { localStorage.setItem('egs_welcome_' + p.familyId, '1'); } catch (e) { /* private mode */ } viewParent(pv); window.scrollTo(0, 0); };
+      if ($('[data-kmenu="welcome"]')) $('[data-kmenu="welcome"]').onclick = () => { S.forceWelcome = true; viewParent(pv); window.scrollTo(0, 0); };
+      if ($('#wl_go')) $('#wl_go').onclick = () => { S.forceWelcome = false; try { localStorage.setItem('egs_welcome2_' + p.familyId, '1'); } catch (e) { /* private mode */ }
+        if (!vaOn()) updateDoc(doc(db, 'users', S.profile.id), { welcomedAt: new Date().toISOString() }).then(() => { S.profile.welcomedAt = new Date().toISOString(); }).catch(() => { /* kept on this phone */ });
+        viewParent(pv); window.scrollTo(0, 0); };
       $$('[data-cont]').forEach((b) => (b.onclick = () => (pv ? toast('Preview only.') : viewPlans([kids.find((x) => x.id === b.dataset.cont), ...kids.filter((x) => x.id !== b.dataset.cont && isContKid(x))]))));
       return;
     }
@@ -820,6 +825,7 @@ async function viewParent(pv) {
     if ($('#kidsw')) $('#kidsw').onclick = (e) => { e.stopPropagation(); const m = $('#kswmenu'); m.hidden = !m.hidden; };
     document.addEventListener('click', (e) => { const m = $('#kswmenu'); if (m && !m.hidden && !e.target.closest('.kswrap')) m.hidden = true; });
     if ($('[data-kmenu="fam"]')) $('[data-kmenu="fam"]').onclick = () => (pv ? toast('Preview only.') : parentTab('fam'));
+    if ($('[data-kmenu="welcome"]')) $('[data-kmenu="welcome"]').onclick = () => { S.forceWelcome = true; viewParent(pv); window.scrollTo(0, 0); };
     const showKid = (id) => go(id);
     $$('[data-goto]').forEach((b) => (b.onclick = () => { if (b.dataset.goto !== k.id) return showKid(b.dataset.goto); const el = $('#kid-' + k.id); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400); } }));
     if ($('#hq_pay')) $('#hq_pay').onclick = () => (pv ? toast('Preview only.') : parentTab('pay'));

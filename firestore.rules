@@ -47,7 +47,7 @@ service cloud.firestore {
         // the office links a parent's children to an existing login
         || ((hasRole('office') || hasRole('calldesk') || isBackup()) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['familyId']) && resource.data.get('familyId', '') == '')
         // each person saves their own phone's notification token
-        || (signedIn() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fcm', 'fcmAt']));
+        || (signedIn() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fcm', 'fcmAt', 'welcomedAt']));
     }
 
     // Staff list (from the Employee Master). HR can add people and give Teacher access only.
