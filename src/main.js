@@ -1374,6 +1374,22 @@ const ROUND_STAGES = ['Enquiry', 'Application submitted', 'Slot booked', 'Docume
 const READY = ['Settling in well', 'Needs a little time', 'Needs support'];
 async function getRounds(sid) { try { const d = await getDoc(doc(db, 'rounds', sid)); return d.exists() ? d.data() : {}; } catch (e) { return {}; } }
 const rWho = (x) => (x && x.by ? `${esc(x.by)} · ${esc(fmtDate(x.at))}` : '');
+const scM = (s) => ({ ...scAuto(s), ...((s.scorecard || {}).m || {}) });
+function scSel(s, k) {
+  const it = SC_ITEMS.find((x) => x.k === k), m = scM(s);
+  return `<div><label>${esc(it.l.replace(/ \((Vice Principal|Principal)\)/, ''))} <span class="small muted">· points</span></label><select data-sc="${k}"><option value="">–</option>${it.opts.map((o, i) => `<option value="${i + 1}" ${Number(m[k]) === i + 1 ? 'selected' : ''}>${i + 1} · ${esc(o)}</option>`).join('')}</select></div>`;
+}
+function scLine(s) {
+  const m = scM(s), n = SC_ITEMS.filter((it) => Number(m[it.k])).length, t = scTotal(m);
+  return `Family profile: <b>${t} / 40</b> · ${scBand(t, n)} <span class="muted">(age ${m.age || '–'} and documents ${m.docs || '–'} are filled by the app; the rest in each round)</span>`;
+}
+async function saveScores(s) {
+  if (S.profile.role !== 'admin' || !$('#rcard [data-sc]')) return;
+  const m = { ...((s.scorecard || {}).m || {}) }; $$('#rcard [data-sc]').forEach((x) => { if (x.value) m[x.dataset.sc] = Number(x.value); else delete m[x.dataset.sc]; });
+  const full = { ...scAuto(s), ...m }, n = SC_ITEMS.filter((it) => Number(full[it.k])).length, t = scTotal(full);
+  const sc = { m, total: t, filled: n, band: scBand(t, n), note: (s.scorecard || {}).note || '', at: new Date().toISOString(), by: S.profile.name || S.profile.mobile };
+  await setDoc(doc(db, 'profiles', s.id), { ...sc, studentId: s.id, name: s.name || '', grade: s.grade || '', campus: s.campus || '' }); s.scorecard = sc;
+}
 function roundsCard(s, R) {
   if (s.existing || !ROUND_STAGES.includes(s.status || 'Enquiry') || !['admin', 'office'].includes(S.profile.role)) return '';
   const I = R.inter || {}, V = R.vp || {}, P = R.prin || {}, isMgmt = S.profile.role === 'admin', canI = isMgmt || S.profile.role === 'office';
@@ -1382,21 +1398,24 @@ function roundsCard(s, R) {
   const ta = (id, v, ph, dis) => `<textarea id="${id}" rows="3" placeholder="${esc(ph)}" ${dis ? 'disabled' : ''}>${esc(v || '')}</textarea>`;
   return `<div class="card" id="rcard"><h2 style="margin:0 0 2px">Admission rounds</h2>
     <p class="small muted" style="margin:0 0 10px">For placement and support only – the Interaction and the Parents Meeting do not decide admission. Visible only to Management and the admin office, never to parents.</p>
+    ${isMgmt ? `<p class="small" style="margin:0 0 8px">${scLine(s)}</p>` : ''}
     <div class="rsteps4"><span class="${I.at ? 'on' : ''}">${tick(I)} 1 · Student Interaction</span><span class="${V.at ? 'on' : ''}">${tick(V)} 2 · Vice Principal</span><span class="${P.signed ? 'on' : ''}">${P.signed ? '✓' : '–'} 3 · Principal</span><span class="${s.admissionNo ? 'on' : ''}">${s.admissionNo ? '✓' : '–'} 4 · Admission office</span></div>
     <details class="rnd" ${I.at ? '' : 'open'}><summary><b>1 · Student Interaction</b> <span class="small muted">${rWho(I)}</span></summary>
       <div class="grid2"><div><label for="ri_by">Conducted by</label><input id="ri_by" value="${esc(I.conductedBy || '')}" placeholder="Teacher / coordinator name" ${canI ? '' : 'disabled'}></div>
       <div><label for="ri_ready">How the child settled in</label><select id="ri_ready" ${canI ? '' : 'disabled'}><option value="">–</option>${READY.map((x) => `<option ${I.ready === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
       <div><label for="ri_lang">Language (speaking / understanding)</label><input id="ri_lang" value="${esc(I.lang || '')}" placeholder="e.g. Tamil fluent, English basic" ${canI ? '' : 'disabled'}></div>
       <div><label for="ri_place">Class placement suggestion</label><select id="ri_place" ${canI ? '' : 'disabled'}>${gradeOpts(I.place)}</select></div></div>
+      ${isMgmt ? `<div class="grid2" style="margin-top:6px">${scSel(s, 'written')}</div>` : ''}
       <label for="ri_notes">Observations and support the child may need</label>${ta('ri_notes', I.notes, 'Strengths, interests, areas needing support…', !canI)}
       ${canI ? '<button class="btn small" id="ri_save" style="margin-top:8px">Save Interaction notes</button>' : ''}</details>
     <details class="rnd" ${I.at && !V.at ? 'open' : ''}><summary><b>2 · Vice Principal's round</b> <span class="small muted">${rWho(V)}</span></summary>
-      ${isMgmt ? `<div class="vpsc">${scorecardCard(s)}</div>` : ''}
+      ${isMgmt ? `<div class="grid2" style="margin-top:6px">${scSel(s, 'parent')}${scSel(s, 'engage')}${scSel(s, 'income')}${scSel(s, 'distance')}</div>` : ''}
       <label for="rv_notes">Vice Principal's notes</label>${ta('rv_notes', V.notes, 'About the family, expectations explained, follow-ups…', !isMgmt)}
       ${isMgmt ? '<button class="btn small" id="rv_save" style="margin-top:8px">Save Vice Principal\'s round</button>' : ''}</details>
     <details class="rnd" ${V.at && !P.signed ? 'open' : ''}><summary><b>3 · Principal's round (Parents Meeting)</b> <span class="small muted">${P.signed ? '✓ signed off · ' : ''}${rWho(P)}</span></summary>
       <div class="grid2"><div><label for="rp_place">Class / section placement</label><select id="rp_place" ${isMgmt ? '' : 'disabled'}>${gradeOpts(P.place)}</select></div>
       <div><label for="rp_sec">Section (if decided)</label><input id="rp_sec" value="${esc(P.section || '')}" placeholder="e.g. A" ${isMgmt ? '' : 'disabled'}></div></div>
+      ${isMgmt ? `<div class="grid2" style="margin-top:6px">${scSel(s, 'child')}</div>` : ''}
       <label for="rp_cond">Support or conditions agreed with the parents</label><input id="rp_cond" value="${esc(P.conditions || '')}" placeholder="e.g. remedial support in Term 1" ${isMgmt ? '' : 'disabled'}>
       <label for="rp_notes">Principal's notes</label>${ta('rp_notes', P.notes, 'Points discussed in the Parents Meeting…', !isMgmt)}
       ${isMgmt ? `<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin-top:8px"><input id="rp_sign" type="checkbox" ${P.signed ? 'checked' : ''} style="width:18px;min-height:18px"> Parents Meeting held – signed off by the Principal</label>
@@ -1408,6 +1427,7 @@ function bindRounds(s, R, reload) {
   const me = S.profile.name || S.profile.mobile, now = () => new Date().toISOString();
   const save = (btn, key, val, extra) => busy(btn, async () => {
     try {
+      await saveScores(s);
       await setDoc(doc(db, 'rounds', s.id), { [key]: { ...val, by: me, at: now() }, studentId: s.id, campus: s.campus, updated: serverTimestamp() }, { merge: true });
       if (extra) await updateDoc(doc(db, 'students', s.id), extra);
       toast('Saved.'); reload();
