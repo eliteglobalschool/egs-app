@@ -757,3 +757,4 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .wl2-steps b{width:24px;height:24px;border-radius:50%;background:#24305E;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12.5px}
 @media (max-width:760px){.wl2-feat{grid-template-columns:1fr 1fr}.wl2-row,.wl2-next{grid-template-columns:1fr}.wl2-ni{min-height:150px}.wl2-hero h1{font-size:24px}}
 @media (max-width:420px){.wl2-feat{grid-template-columns:1fr}}
+.kswn{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ktab b{white-space:nowrap}

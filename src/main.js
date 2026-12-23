@@ -697,7 +697,7 @@ function statusPill(s) {
 // ---------- parent ----------
 // Parent Home: welcome band with what needs attention (all screen sizes; wider on computers)
 function famHero(p, kids) {
-  const first = (x) => esc(String(x || '').split(' ')[0]);
+  const first = (x) => esc(String(x || '')); // children are always shown by full name
   const hr = new Date().getHours(), hi = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
   const todo = [];
   kids.forEach((k) => {
@@ -739,7 +739,7 @@ async function viewParent(pv) {
     if (!kids.length) { $('#kids').innerHTML = '<div class="card">No children are linked yet. Please contact the school office.</div>'; return; }
     let cur = kids.find((x) => x.id === (S.curKid || localStorage.getItem('egs_curkid'))) || kids.find((x) => !x.existing && !['Withdrawn', 'Admission could not be offered'].includes(x.status)) || kids[0];
     S.curKid = cur.id; try { localStorage.setItem('egs_curkid', cur.id); } catch (e) { /* private mode */ }
-    const k = cur, first = (x) => String(x.name || '').split(' ')[0];
+    const k = cur, first = (x) => String(x.name || ''); // full name – many children share a first name
     // header: the child's name, and a profile switcher (top right)
     const tt = $('.top .t'); if (tt) tt.innerHTML = `<small>${esc(k.grade || '')} · ${esc(CAMPUSES[k.campus] || '')}</small><h1>${esc(k.name)}</h1>`;
     const av = (x, cls = '') => `<span class="av ${cls} ${x.campus === 'STAR' ? 'star' : ''}">${esc(initials(x.name))}</span>`;
@@ -1249,9 +1249,9 @@ async function viewParentPay() {
     const refBox = refEntryHtml(kids);
     $('#ppay').innerHTML = `
       <div class="card"><div class="row" style="align-items:center"><div class="grow"><h2 style="margin:0">Coming up</h2><div class="small muted">What is due next, for each child</div></div></div>
-        ${due.length ? `<div class="scroll"><table class="ptab"><tr><th>Child</th><th>For</th><th style="text-align:right">Amount</th><th>Due by</th></tr>${due.map(([k, w, a, d]) => `<tr><td><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span> ${esc(k.name.split(' ')[0])}</td><td>${esc(w)}</td><td style="text-align:right">${a ? '<b>' + rupees(a) + '</b>' : '–'}</td><td>${esc(d)}</td></tr>`).join('')}</table></div>` : '<p class="muted" style="margin:8px 0 0">Nothing is due right now.</p>'}</div>
+        ${due.length ? `<div class="scroll"><table class="ptab"><tr><th>Child</th><th>For</th><th style="text-align:right">Amount</th><th>Due by</th></tr>${due.map(([k, w, a, d]) => `<tr><td><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span> ${esc(k.name)}</td><td>${esc(w)}</td><td style="text-align:right">${a ? '<b>' + rupees(a) + '</b>' : '–'}</td><td>${esc(d)}</td></tr>`).join('')}</table></div>` : '<p class="muted" style="margin:8px 0 0">Nothing is due right now.</p>'}</div>
       <div class="card"><div class="row" style="align-items:center"><div class="grow"><h2 style="margin:0">Paid</h2><div class="small muted">${all.length ? `${all.length} payment${all.length > 1 ? 's' : ''} · total <b>${rupees(total)}</b>` : 'No payments yet'}</div></div>${all.length > 1 ? '<button class="btn ghost small" id="rcall">All receipts</button>' : ''}</div>
-        ${all.length ? `<div class="scroll"><table class="ptab"><tr><th>Date</th><th>Child</th><th>Fee</th><th style="text-align:right">Amount</th><th>Receipt No.</th><th></th></tr>${all.map((r, n) => `<tr><td>${esc(fmtDate(r.x.rec.at))}</td><td>${esc(r.k.name.split(' ')[0])}</td><td>${esc(KIND_NAME(r.x.kind))}</td><td style="text-align:right"><b>${rupees(r.x.rec.amount)}</b></td><td class="small">${esc(r.x.rec.rno || '')}</td><td><button class="btn ghost small" data-prc="${n}">Receipt</button></td></tr>`).join('')}</table></div>` : ''}
+        ${all.length ? `<div class="scroll"><table class="ptab"><tr><th>Date</th><th>Child</th><th>Fee</th><th style="text-align:right">Amount</th><th>Receipt No.</th><th></th></tr>${all.map((r, n) => `<tr><td>${esc(fmtDate(r.x.rec.at))}</td><td>${esc(r.k.name)}</td><td>${esc(KIND_NAME(r.x.kind))}</td><td style="text-align:right"><b>${rupees(r.x.rec.amount)}</b></td><td class="small">${esc(r.x.rec.rno || '')}</td><td><button class="btn ghost small" data-prc="${n}">Receipt</button></td></tr>`).join('')}</table></div>` : ''}
         <p class="small muted" style="margin:10px 0 0">Fee questions: <a href="mailto:accounts@eliteglobalschools.com">accounts@eliteglobalschools.com</a>. Only the school's receipt (here or from the office) is proof of payment.</p></div>`;
     if (refBox) { const d = document.createElement('div'); d.innerHTML = refBox; $('#ppay').insertBefore(d.firstElementChild, $('#ppay').children[1] || null); bindRef($('#ppay'), kids); }
     $$('[data-prc]').forEach((b) => (b.onclick = () => { const r = all[Number(b.dataset.prc)]; openReceipts([receiptFor(r.k, r.x, rcs)]); }));
@@ -1625,9 +1625,9 @@ function roundsCard(s, R) {
     <details class="rnd" ${I.at && !V.at ? 'open' : ''}><summary><b>5 · Vice Principal's round</b> ${isMgmt ? roundPts(s, 'vp') : ''} <span class="small muted">${rWho(V)}</span></summary>
       <p class="small muted" style="margin:4px 0 6px">Tap what applies – no typing needed. Fees are explained by the Admin Manager in step 7.</p>
       <details class="vguide"><summary class="small"><b>Questions to ask (guide)</b></summary>${askList([...VP_FAM_Q, ...VP_KID_Q].flatMap((q) => q[3].slice(0, 2)).concat(['How long does the child use a screen each day, and on what?']))}</details>
-      <h4 style="margin:8px 0 2px">The family <span class="small muted" style="font-weight:400">${FR.from ? `· copied from ${esc(FR.from.split(' ')[0])}'s round – change only what is different` : FR.at ? '· ' + rWho(FR) + ' · shared with brothers and sisters' : '· once for brothers and sisters'}</span></h4>
+      <h4 style="margin:8px 0 2px">The family <span class="small muted" style="font-weight:400">${FR.from ? `· copied from ${esc(FR.from)}'s round – change only what is different` : FR.at ? '· ' + rWho(FR) + ' · shared with brothers and sisters' : '· once for brothers and sisters'}</span></h4>
       ${VP_FAM_TAGS.map(([l, o]) => tagRow('data-vft', l, o, (FR.tags || []), !isMgmt)).join('')}
-      <h4 style="margin:10px 0 2px">${esc(s.name.split(' ')[0])}</h4>
+      <h4 style="margin:10px 0 2px">${esc(s.name)}</h4>
       ${VP_KID_TAGS.map(([l, o]) => tagRow('data-vkt', l, o, (V.tags || []), !isMgmt)).join('')}
       <div class="vtr"><div class="vtl">Screen time</div><div class="rchips">${SCR_HRS.map((x) => `<label class="rchip ${(V.screen || {}).hrs === x ? 'on' : ''}"><input type="radio" name="vs_hrs" value="${x}" ${(V.screen || {}).hrs === x ? 'checked' : ''} ${isMgmt ? '' : 'disabled'}> ${x.replace(' a day', '')}</label>`).join('')}</div></div>
       <div class="vtr"><div class="vtl">Screens</div><div class="rchips">${[...SCR_DEV, ...SCR_WHAT, 'Rules at home', 'Screen before bed'].map((x) => `<label class="rchip ${((V.screen || {}).tags || []).includes(x) ? 'on' : ''}"><input type="checkbox" data-scr value="${x}" ${((V.screen || {}).tags || []).includes(x) ? 'checked' : ''} ${isMgmt ? '' : 'disabled'}> ${x}</label>`).join('')}</div></div>
@@ -1728,7 +1728,7 @@ async function paneRounds() {
       if (q) return `${s.name} ${s.parentName || ''} ${s.parentMobile || ''}`.toLowerCase().includes(q);
       return w === 'all' || (w === 'today' && (d === td || started)) || (w === 'week' && d >= td && d <= addDaysIso(td, 7)) || (w === 'wait' && s.slot && !(R.prin || {}).signed) || (w === 'noslot' && !s.slot); })
       .sort((a, b) => String((a.slot || {}).date || '').localeCompare(String((b.slot || {}).date || '')) || String((a.slot || {}).time || '').localeCompare(String((b.slot || {}).time || '')) || String(a.familyId).localeCompare(String(b.familyId)));
-    const sibOf = (s) => studs.filter((y) => y.familyId === s.familyId && y.id !== s.id).map((y) => y.name.split(' ')[0]);
+    const sibOf = (s) => studs.filter((y) => y.familyId === s.familyId && y.id !== s.id).map((y) => y.name);
     $('#rdl').innerHTML = l.length ? l.map((s) => { const R = rounds[s.id] || {}; return `<div class="item"><div class="grow"><b>${esc(s.name)}</b> <span class="small muted">· ${esc((s.application || {}).grade || s.grade)} · ${campShort(s.campus)} · ${esc(s.status)}</span><br>
       <span class="small">${s.slot ? `${esc(niceDay(s.slot.date))}, ${esc(s.slot.time || '')}` : 'No slot'} · ${esc(s.parentName || '')}${sibOf(s).length ? ` · <b>with ${esc(sibOf(s).join(', '))}</b>` : ''}</span><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${chip((R.inter || {}).at, 'Interaction')}${chip((R.vp || {}).at, 'Vice Principal')}${chip((R.prin || {}).signed, 'Principal')}</div></div>
       <button class="btn small" data-rdo="${esc(s.id)}">Open</button></div>`; }).join('') : '<p class="muted">Nobody here.</p>';
@@ -3446,11 +3446,11 @@ const payOn = (c) => cfOn() || !!upiFor(c || 'SMART');
 const payFirst = (k) => !!(k.application && k.application.payFirst) || (!k.appFee && !k.appSubmitted && !(k.application && k.application.payment) && !k.appUpdated && !(k.parentPay || {}).app);
 const appFeeIn = (k) => !!k.appFee || !!(k.application && k.application.payment);
 function viewPayFirst(k) {
-  const a = k.application || {}, camp = a.campus || k.campus, nm = esc(k.name.split(' ')[0]), parent = esc(String(S.profile?.name || '').split(' ')[0]);
+  const a = k.application || {}, camp = a.campus || k.campus, nm = esc(k.name), parent = esc(String(S.profile?.name || '').split(' ')[0]);
   const tel = camp === 'STAR' ? '94980 70404' : '96777 92342';
   const docs = DOC_LIST.filter((d) => !d.fx).map((d) => `<li>${esc(d.l)}${d.n ? ` <span>(${esc(d.n)})</span>` : ''}</li>`).join('');
   document.body.dataset.view = 'parent';
-  render(`<div class="wrap">${topBar(`Apply for ${k.name.split(' ')[0]}`, 'Elite Global School')}<div class="body pf">
+  render(`<div class="wrap">${topBar(`Apply for ${k.name}`, 'Elite Global School')}<div class="body pf">
     <section class="pfhello"><h2>Welcome to Elite Global School${parent ? ', ' + parent : ''} 🌱</h2><p>We're glad you're considering us for <b>${nm}</b> (${esc(a.grade || k.grade)}, ${esc(campusShort(camp))}). Here is everything you need, step by step.</p><span class="pftime">⏱ About 15 minutes</span></section>
     <section class="card pfsteps">
       <div class="pfs"><div class="pfn">1</div><div><h3>Keep these ready</h3><p>Photos or scans on your phone are fine. No Aadhaar for your child yet? That's okay.</p><ul class="pfdocs">${docs}</ul></div></div>
@@ -4060,7 +4060,7 @@ function contCardHtml(k) {
   if (c && c.choice === 'continue') return `<div class="note agegood" style="margin-top:12px">✅ <b>${esc(k.name)} is confirmed for ${esc(c.nextClass || cls)}, 2027–28.</b> ${(() => { const d = feeDues(k); return d && d.fullChosen ? `Full year: <b>${rupees(d.full)}</b> due` : `Term 1: <b>${rupees(d ? d.t1 : p.t1)}</b> by 5 Feb 2027 (includes the learning kit) · Term 2: <b>${rupees(d ? d.t2 : p.t2)}</b>`; })()} by ${esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''))}.${contOpen() ? ` <button class="linkbtn small" data-cont="${k.id}">Change my answer</button>` : ''}</div>`;
   if (c && c.choice === 'discontinue') return `<div class="note" style="margin-top:12px">You told us ${esc(k.name)} will not continue in 2027–28. The campus office will call you. ${contOpen() ? `<button class="linkbtn small" data-cont="${k.id}">Change my answer</button>` : ''}</div>`;
   return '';
-  return `<div class="note adv" style="margin-top:12px"><b>2027–28 is coming!</b> See what's new at Elite next year and tell us your plans for ${esc(k.name.split(' ')[0])}.
+  return `<div class="note adv" style="margin-top:12px"><b>2027–28 is coming!</b> See what's new at Elite next year and tell us your plans for ${esc(k.name)}.
     <button class="btn block" data-cont="${k.id}" style="margin-top:10px">See 2027–28 at Elite</button></div>`;
 }
 async function viewContinue(k) {
@@ -4077,12 +4077,12 @@ async function viewContinue(k) {
   const inc = ['Tuition for the full year', 'Learning kit – books, notebooks, uniform material, school bag, shoes and stationery', 'Remedial classes for children who need extra help', ...(p.campus === 'SMART' ? [`Evening sports – one martial art and one sport (worth ${rupees(SMART_SPORTS_FREE)} a term)`] : [])];
   const exc = ['School transport – by route and stop', ...(p.campus === 'STAR' ? [`Evening sports at Star Campus – optional, ${rupees(SPORTS_FEE)} a term for one sport`] : []), ...(p.next === 'Grade 9' ? ['JEE / NEET foundation (Grade 9) – optional, details before it begins'] : []), 'Optional: field trips, competition and Olympiad fees, event costumes, extra uniform sets, lost books or ID cards'];
   render(`<div class="wrap mid">${topBar('2027–28', k.name)}<div class="body cform">
-  ${fk.length > 1 ? `<div class="ktabs">${fk.map((x) => `<button class="ktab ${x.id === k.id ? 'on' : ''}" data-kgo="${x.id}"><span class="av ${x.campus === 'STAR' ? 'star' : ''}">${esc(initials(x.name))}</span><span><b>${esc(x.name.split(' ')[0])}</b><small>${x.cont2728 ? '✓ Answered' : 'To answer'}</small></span></button>`).join('')}</div>` : ''}
+  ${fk.length > 1 ? `<div class="ktabs">${fk.map((x) => `<button class="ktab ${x.id === k.id ? 'on' : ''}" data-kgo="${x.id}"><span class="av ${x.campus === 'STAR' ? 'star' : ''}">${esc(initials(x.name))}</span><span><b>${esc(x.name)}</b><small>${x.cont2728 ? '✓ Answered' : 'To answer'}</small></span></button>`).join('')}</div>` : ''}
   <section class="cf-hero ${p.campus === 'STAR' ? 'star' : 'smart'}"><div class="kdav">${esc(initials(k.name))}</div>
     <div class="kdid"><div class="kdk">2027–28 plans · please answer by ${ddl}</div><h2>${esc(k.name)}</h2>
       <div class="cf-move"><span>${esc(k.grade)}<small>2026–27</small></span><i>→</i><span class="nx">${esc(p.next)}<small>2027–28 · ${esc(campShort(p.campus))} Campus${p.star5 ? ' (moves from Star)' : ''}</small></span></div></div></section>
   <div class="steps3 cf-steps"><span class="on" id="st1"><i>1</i>See the fee</span><span id="st2"><i>2</i>Your choice</span><span id="st3"><i>3</i>Details &amp; send</span></div>
-  <details class="card contcard cf-fee" id="cp_fee" open><summary class="feesum"><span class="stepn">1</span><b>${esc(k.name.split(' ')[0])}'s 2027–28 fee</b><span class="small muted"> – tap to hide</span></summary>
+  <details class="card contcard cf-fee" id="cp_fee" open><summary class="feesum"><span class="stepn">1</span><b>${esc(k.name)}'s 2027–28 fee</b><span class="small muted"> – tap to hide</span></summary>
     <div class="cf-total"><div><span>You pay for 2027–28</span><b>${rupees(pay)}</b><small>${esc(p.next)} · ${esc(CAMPUSES[p.campus] || '')}</small></div>
       <div class="cf-save">Staying with Elite saves you <b>${rupees(p.saving + co + refC)}</b><small>A new family joining ${esc(p.next)} pays ${rupees(p.newFirst)} in the first year</small></div></div>
     <div class="cf-terms"><div class="cf-term"><span>Term 1</span><b>${rupees(T1)}</b><small>by 5 Feb 2027 · includes the learning kit</small></div>
@@ -4098,7 +4098,7 @@ async function viewContinue(k) {
     <details class="cf-know"><summary><b>Good to know before you confirm</b></summary><ul>${GOOD_TO_KNOW().map((x) => `<li>${x}</li>`).join('')}</ul></details></details>
   <div class="card cf-choice" id="cp_choice"><div class="kicker" style="margin:0"><span class="stepn">2</span> Your choice</div>
     <h2 style="margin:6px 0 12px">What would you like to do in 2027–28?</h2>
-    <div class="cf-opts"><button class="cf-opt yes" id="cp_pickyes"><i>🎓</i><b>Continue at Elite</b><small>${esc(k.name.split(' ')[0])} moves to ${esc(p.next)}</small></button>
+    <div class="cf-opts"><button class="cf-opt yes" id="cp_pickyes"><i>🎓</i><b>Continue at Elite</b><small>${esc(k.name)} moves to ${esc(p.next)}</small></button>
       <button class="cf-opt no" id="cp_no"><i>👋</i><b>We will not continue</b><small>Tell us why – we will call you</small></button></div></div>
   <div id="cp_yesbox" style="display:none">
 
@@ -4150,7 +4150,7 @@ async function viewContinue(k) {
       render(`<div class="wrap mid">${topBar('2027–28', k.name)}<div class="body"><div class="card" style="text-align:center">${choice === 'continue'
         ? `<div style="font-size:44px">🎉</div><h2>Thank you! ${esc(k.name)} is confirmed for ${esc(cls)}, 2027–28.</h2><p>Term 1: <b>${rupees(Math.max(0, p.t1 - Math.round(concOff2728(k) * 0.6) - refC))}</b> by 5 Feb 2027 (includes the learning kit) · Term 2: <b>${rupees(Math.max(0, p.t2 - (concOff2728(k) - Math.round(concOff2728(k) * 0.6))))}</b> by ${esc(niceDay(TERM2_DUE()).replace(/^\w+, 0?/, ''))}${v.plan === 'Full year (₹2,000 off)' ? `, or the full year <b>${rupees(Math.max(0, p.full - concOff2728(k) - refC))}</b>` : ''}. You can pay in this app or at the campus office.</p>${v.plan === 'Tell me about Big Savings' ? '<p class="small">Accounts will call you about Big Savings.</p>' : ''}`
         : `<h2>Thank you for letting us know.</h2><p>Thank you for being part of the Elite family. The campus office will call you to help with the next steps.</p>`}
-        ${nx2 ? `<button class="btn gold" id="cp_next" style="margin-top:8px">Next: ${esc(nx2.name.split(' ')[0])}'s plans →</button><br>` : ''}<button class="${nx2 ? 'linkbtn' : 'btn'}" id="cp_home" style="margin-top:8px">Back to home</button></div></div></div>`);
+        ${nx2 ? `<button class="btn gold" id="cp_next" style="margin-top:8px">Next: ${esc(nx2.name)}'s plans →</button><br>` : ''}<button class="${nx2 ? 'linkbtn' : 'btn'}" id="cp_home" style="margin-top:8px">Back to home</button></div></div></div>`);
       bindOut(); bottomNav(); $('#cp_home').onclick = () => viewParent(); if (nx2) $('#cp_next').onclick = () => viewContinue(nx2);
     });
   };
@@ -4380,7 +4380,7 @@ function refEntryHtml(kids) {
   const own = kids.filter((k) => k.existing || ['Admission Offered', 'Enrolment Confirmed'].includes(k.status)); if (!own.length) return '';
   return `<div class="card"><h2 style="margin:0">Referral codes · 2027–28</h2><div class="small muted" style="margin-bottom:8px">A family you referred joined Elite and sent you a code? Enter it here – ₹5,000 comes off your child's 2027–28 tuition fee (up to 3 codes).</div>
     <div class="row" style="gap:8px;flex-wrap:wrap"><input id="rc_code" placeholder="ELITE-R-XXXXXXXX" autocomplete="off" spellcheck="false" style="flex:1;min-width:180px;text-transform:uppercase">
-    ${own.length > 1 ? `<select id="rc_kid" style="width:auto">${own.map((k) => `<option value="${esc(k.id)}">${esc(k.name.split(' ')[0])}</option>`).join('')}</select>` : `<input type="hidden" id="rc_kid" value="${esc(own[0].id)}">`}
+    ${own.length > 1 ? `<select id="rc_kid" style="width:auto">${own.map((k) => `<option value="${esc(k.id)}">${esc(k.name)}</option>`).join('')}</select>` : `<input type="hidden" id="rc_kid" value="${esc(own[0].id)}">`}
     <button class="btn" id="rc_go">Use code</button></div><div id="rc_list" class="small" style="margin-top:8px"></div></div>`;
 }
 async function bindRef(root, kids) {
@@ -4406,7 +4406,7 @@ async function bindRef(root, kids) {
       b.update(ref, { status: 'redeemed', childId: kid.id, childName: kid.name, redeemedAt: serverTimestamp() });
       b.update(famRef, { refUsed2728: usedN + 1, refLast: code });
       await b.commit();
-      $('#rc_code', root).value = ''; toast(`₹5,000 will come off ${kid.name.split(' ')[0]}'s 2027–28 tuition fee.`); show();
+      $('#rc_code', root).value = ''; toast(`₹5,000 will come off ${kid.name}'s 2027–28 tuition fee.`); show();
     } catch (e) { toast(/permission/i.test(String(e)) ? 'This code is not for your family, or it is not correct.' : niceError(e)); }
   });
 }
@@ -4574,8 +4574,8 @@ function viewPlans(kids) {
     <div class="pl-soon"><b>Before school reopens on 7 April 2027, we will share:</b><span>⏰ School timings</span><span>🗓️ Academic calendar</span><span>📚 Book and kit dates</span></div>
 
     ${toAnswer.length && contOpen() ? `<section class="pl-cta" id="pl-cta"><div class="yb-k" style="color:#C9A24B">Next step</div><h2>Tell us your plans for 2027–28</h2>
-      <p class="muted" style="margin:4px 0 12px">${toAnswer.length > 1 ? `One short form for each child – ${toAnswer.map((k) => `${esc(k.name.split(' ')[0])}${k.cont2728 ? ' ✓' : ''}`).join(', ')}.` : 'One short form – about 2 minutes.'}</p>
-      ${first ? `<button class="btn gold block" data-plan="${esc(first.id)}">${first.cont2728 ? 'See or change my answers' : `Start with ${esc(first.name.split(' ')[0])} →`}</button>` : ''}</section>` : ''}
+      <p class="muted" style="margin:4px 0 12px">${toAnswer.length > 1 ? `One short form for each child – ${toAnswer.map((k) => `${esc(k.name)}${k.cont2728 ? ' ✓' : ''}`).join(', ')}.` : 'One short form – about 2 minutes.'}</p>
+      ${first ? `<button class="btn gold block" data-plan="${esc(first.id)}">${first.cont2728 ? 'See or change my answers' : `Start with ${esc(first.name)} →`}</button>` : ''}</section>` : ''}
     <button class="linkbtn" id="pl_back" style="display:block;margin:14px auto">← Back to home</button></div>
 </div>`);
   bindOut(); bottomNav(); bindRef(document, kids);
@@ -5248,7 +5248,7 @@ async function viewSlots(k) {
     try {
       if (k.slot?.id !== id) await bookSlot(k, x);
       for (const y of also) await bookSlot(y, x);
-      toast(also.length ? `Slot booked for ${[k, ...also].map((y) => y.name.split(' ')[0]).join(' and ')}.` : 'Slot booked.'); viewParent();
+      toast(also.length ? `Slot booked for ${[k, ...also].map((y) => y.name).join(' and ')}.` : 'Slot booked.'); viewParent();
     } catch (e) { $('#err').textContent = e.message || niceError(e); }
   });
 }
