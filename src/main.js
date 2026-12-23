@@ -2924,7 +2924,7 @@ async function paneHome() {
   await Promise.all([
     loadStudents().then((x) => (studs = x)).catch(() => {}),
     isMoney() ? getDocs(collection(db, 'receipts')).then((q) => (rcs = q.docs.map((d) => d.data()).filter((r) => !r.void))).catch(() => {}) : null,
-    can('conc') ? getDocs(collection(db, 'concessions')).then((q) => (conc = q.docs.map((d) => d.data()))).catch(() => {}) : null,
+    can('conc') ? getDocs(camp === 'BOTH' || myRole() !== 'office' ? collection(db, 'concessions') : query(collection(db, 'concessions'), where('campus', '==', camp))).then((q) => (conc = q.docs.map((d) => d.data()))).catch(() => {}) : null,
     can('leads') ? getDocs(collection(db, 'leads')).then((q) => (leads = q.docs.map((d) => d.data()))).catch(() => {}) : null,
   ]);
   if (camp !== 'BOTH') { studs = studs.filter((x) => x.campus === camp); rcs = rcs.filter((r) => r.campus === camp); conc = conc.filter((c) => !c.campus || c.campus === camp); }
