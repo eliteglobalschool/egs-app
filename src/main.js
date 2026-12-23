@@ -747,11 +747,13 @@ async function viewParent(pv) {
     const nx = contPlan(k), cc = k.cont2728 || {};
     const others = kids.filter((x) => x.id !== k.id);
     const tile = (id, ic, t, sub, attrs = '') => `<button class="kdt" id="${id}" ${attrs}><i>${ic}</i><b>${t}</b><small>${sub}</small></button>`;
-    $('#kids').innerHTML = famHero(p, [k]).replace(/<section class="hello">[\s\S]*$/, '') + `
+    const banner = famHero(p, [k]).replace(/<section class="hello">[\s\S]*$/, '').replace('<section class="yb">', '<section class="yb kdbanner">');
+    $('#kids').innerHTML = `
       <section class="kdhero ${k.campus === 'STAR' ? 'star' : 'smart'}"><div class="kdav">${esc(initials(k.name))}</div>
         <div class="kdid"><div class="kdk">${esc(k.existing ? '2026–27' : '2027–28 admission')} · ${esc(k.grade || '')} · ${esc(CAMPUSES[k.campus] || '')}</div><h2>${esc(k.name)}</h2>
           <div class="kdmeta">${k.admissionNo ? `Adm. No. <b>${esc(k.admissionNo)}</b>` : k.appSlNo ? `Application No. <b>${esc(k.appSlNo)}</b>` : ''} ${statusPill(k)}</div></div>
         ${k.existing && nx ? `<div class="kdyr"><span>2027–28</span><b>${esc(nx.next)}</b><small>${cc.choice === 'continue' ? '✓ Confirmed' : cc.choice === 'discontinue' ? 'Not continuing' : 'Plans to share'}</small></div>` : ''}</section>
+      ${banner}
       <div class="kdtiles">
         ${tile('hq_pay', '💳', 'Fees &amp; receipts', d && d.bal ? `Next: ${rupees(d.fullChosen ? d.full : d.t1 || d.t2)}` : 'Pay and download')}
         ${k.existing && isContKid(k) ? tile('hq_plan', '🎒', '2027–28 plans', cc.choice === 'continue' ? 'Confirmed ✓' : cc.choice ? 'Answered' : 'Tell us by ' + esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, '')), `data-cont="${k.id}"`) : ''}
