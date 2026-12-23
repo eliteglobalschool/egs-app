@@ -45,6 +45,27 @@ async function sendEmailCheck(e) {
   await sendSignInLinkToEmail(authV, e, { url: appLink('ve=1&em=' + encodeURIComponent(e)), handleCodeInApp: true });
 }
 // Our own page for the links in Firebase emails (Templates → Customize action URL = this app's address)
+// ---------- In-app pop-ups (never the browser's own "… says" boxes) ----------
+function askBox(msg, { input = false, value = '', ok = 'OK', cancel = 'Cancel', danger = false, optional = false } = {}) {
+  return new Promise((resolve) => {
+    const m = document.createElement('div'); m.className = 'askbg';
+    m.innerHTML = `<div class="askbox" role="dialog" aria-modal="true"><div class="askmsg">${esc(String(msg)).replace(/\n/g, '<br>')}</div>
+      ${input ? `<textarea class="askin" rows="2">${esc(value)}</textarea><div class="err askerr"></div>` : ''}
+      <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">${cancel ? `<button class="btn ghost small askno">${esc(cancel)}</button>` : ''}<button class="btn small askok" ${danger ? 'style="background:#B3261E;border-color:#B3261E"' : ''}>${esc(ok)}</button></div></div>`;
+    document.body.appendChild(m);
+    const inp = m.querySelector('.askin'), done = (v) => { m.remove(); document.removeEventListener('keydown', key); resolve(v); };
+    const okf = () => { if (!input) return done(true); const v = inp.value.trim(); if (!v && !optional) { m.querySelector('.askerr').textContent = 'Please type something first.'; inp.focus(); return; } done(v); };
+    const key = (e) => { if (e.key === 'Escape') done(input ? null : false); if (e.key === 'Enter' && !e.shiftKey && input) { e.preventDefault(); okf(); } };
+    document.addEventListener('keydown', key);
+    m.querySelector('.askok').onclick = okf;
+    if (m.querySelector('.askno')) m.querySelector('.askno').onclick = () => done(input ? null : false);
+    m.onclick = (e) => { if (e.target === m) done(input ? null : false); };
+    setTimeout(() => (inp || m.querySelector('.askok')).focus(), 30);
+  });
+}
+const askConfirm = (msg, o) => askBox(msg, { ok: 'Yes', cancel: 'No', ...(/delete|cancel|withdraw|permanent|reject/i.test(msg) ? { danger: true } : {}), ...o });
+const askText = (msg, value = '') => askBox(msg, { input: true, value, ok: 'OK', cancel: 'Cancel', optional: /optional/i.test(msg) });
+
 function viewAuthAction() {
   const mode = params.get('mode'), code = params.get('oobCode');
   if (mode === 'signIn') { // email check link: the email is inside the continue address
@@ -1356,7 +1377,7 @@ async function paneClasses() {
     if (!edit) return;
     $$('[data-add]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const [c, i] = a.dataset.add.split('|'); const k = cls[c][i]; k.s.push(String.fromCharCode(65 + k.s.length)); draw(); }));
     $$('[data-rm]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const [c, i, x] = a.dataset.rm.split('|'); cls[c][i].s = cls[c][i].s.filter((y) => y !== x); draw(); }));
-    $$('[data-del]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); const [c, i] = a.dataset.del.split('|'); if (confirm(`Stop ${cls[c][i].g} at ${CAMPUSES[c]}? Parents will no longer be able to apply for it.`)) { cls[c].splice(i, 1); draw(); } }));
+    $$('[data-del]').forEach((a) => (a.onclick = async (e) => { e.preventDefault(); const [c, i] = a.dataset.del.split('|'); if (await askConfirm(`Stop ${cls[c][i].g} at ${CAMPUSES[c]}? Parents will no longer be able to apply for it.`)) { cls[c].splice(i, 1); draw(); } }));
     $$('[data-cap]').forEach((inp) => (inp.onchange = () => { const [c, i] = inp.dataset.cap.split('|'); cls[c][i].cap = Number(inp.value.replace(/\D/g, '')) || 0; }));
     $$('[data-addg]').forEach((b) => (b.onclick = () => { const c = b.dataset.addg, g = $(`[data-newg="${c}"]`).value; cls[c].push({ g, s: ['A'], cap: 30 }); cls[c].sort((x, y) => GRADES.indexOf(x.g) - GRADES.indexOf(y.g)); draw(); }));
     $('#savecl').onclick = () => busy($('#savecl'), async () => {
@@ -1486,20 +1507,20 @@ function roundsCard(s, R) {
   const gradeOpts = (v) => `<option value="">Same as applied (${esc((s.application || {}).grade || s.grade)})</option>` + GRADES.filter((g) => gradesFor(s.campus).includes(g)).map((g) => `<option ${v === g ? 'selected' : ''}>${esc(g)}</option>`).join('');
   const tick = (x) => (x && x.at ? '✓' : '–');
   const ta = (id, v, ph, dis) => `<textarea id="${id}" rows="3" placeholder="${esc(ph)}" ${dis ? 'disabled' : ''}>${esc(v || '')}</textarea>`;
-  return `<div class="card" id="rcard" data-fold="open"><h2 style="margin:0 0 2px">Admission rounds</h2>
+  return `<div class="card" id="rcard" data-fold="open"><h2 style="margin:0 0 2px">4–8 · Admission rounds</h2>
     <p class="small muted" style="margin:0 0 10px">For placement and support only – the Interaction and the Parents Meeting do not decide admission. Visible only to Management and the admin office, never to parents.</p>
     ${isMgmt ? `<p class="small" style="margin:0 0 8px">${scLine(s)}</p>` : ''}
-    <div class="rsteps4"><span class="${I.at ? 'on' : ''}">${tick(I)} 1 · Student Interaction</span><span class="${V.at ? 'on' : ''}">${tick(V)} 2 · Vice Principal</span><span class="${P.signed ? 'on' : ''}">${P.signed ? '✓' : '–'} 3 · Principal</span><span class="${O.at ? 'on' : ''}">${O.at ? '✓' : '–'} 4 · Admission office</span></div>
+    
     ${appFacts(s)}
-    <details class="rnd" ${I.at ? '' : 'open'}><summary><b>1 · Student Interaction</b> ${isMgmt ? roundPts(s, 'inter') : ''} <span class="small muted">${rWho(I)}</span></summary>
+    <details class="rnd" ${I.at ? '' : 'open'}><summary><b>4 · Student Interaction</b> ${isMgmt ? roundPts(s, 'inter') : ''} <span class="small muted">${rWho(I)}</span></summary>
       <div class="grid2"><div><label for="ri_by">Conducted by</label><input id="ri_by" list="ri_staff" autocomplete="off" value="${esc(I.conductedBy || '')}" placeholder="Start typing – from the Employee Master" ${canI ? '' : 'disabled'}><datalist id="ri_staff"></datalist></div>
       <div><label for="ri_place">Class placement suggestion</label><select id="ri_place" ${canI ? '' : 'disabled'}>${gradeOpts(I.place)}</select></div></div>
       ${INT_TAGS.map(([l, o]) => tagRow('data-itg', l, o, I.tags || [], !canI)).join('')}
       ${isMgmt ? `<div class="vpts" style="grid-template-columns:repeat(2,1fr)">${scSel(s, 'written')}</div>` : ''}
       <label for="ri_notes" style="margin-top:6px">One line, if needed</label><input id="ri_notes" value="${esc(I.notes || '')}" placeholder="e.g. Loves drawing; needs help holding the pencil" ${canI ? '' : 'disabled'}>
       ${canI ? '<button class="btn small" id="ri_save" style="margin-top:8px">Save Interaction notes</button>' : ''}</details>
-    <details class="rnd" ${I.at && !V.at ? 'open' : ''}><summary><b>2 · Vice Principal's round</b> ${isMgmt ? roundPts(s, 'vp') : ''} <span class="small muted">${rWho(V)}</span></summary>
-      <p class="small muted" style="margin:4px 0 6px">Tap what applies – no typing needed. Fees are explained by the Admin Manager in step 4.</p>
+    <details class="rnd" ${I.at && !V.at ? 'open' : ''}><summary><b>5 · Vice Principal's round</b> ${isMgmt ? roundPts(s, 'vp') : ''} <span class="small muted">${rWho(V)}</span></summary>
+      <p class="small muted" style="margin:4px 0 6px">Tap what applies – no typing needed. Fees are explained by the Admin Manager in step 7.</p>
       <details class="vguide"><summary class="small"><b>Questions to ask (guide)</b></summary>${askList([...VP_FAM_Q, ...VP_KID_Q].flatMap((q) => q[3].slice(0, 2)).concat(['How long does the child use a screen each day, and on what?']))}</details>
       <h4 style="margin:8px 0 2px">The family <span class="small muted" style="font-weight:400">${FR.from ? `· copied from ${esc(FR.from.split(' ')[0])}'s round – change only what is different` : FR.at ? '· ' + rWho(FR) + ' · shared with brothers and sisters' : '· once for brothers and sisters'}</span></h4>
       ${VP_FAM_TAGS.map(([l, o]) => tagRow('data-vft', l, o, (FR.tags || []), !isMgmt)).join('')}
@@ -1510,7 +1531,7 @@ function roundsCard(s, R) {
       ${isMgmt ? `<div class="vpts">${scSel(s, 'parent')}${scSel(s, 'engage')}${scSel(s, 'well')}${scSel(s, 'distance')}</div>` : ''}
       <label for="rv_notes" style="margin-top:6px">One line, if needed</label><input id="rv_notes" value="${esc(V.notes || '')}" placeholder="e.g. Grandmother passed away last year – settling-in support" ${isMgmt ? '' : 'disabled'}>
       ${isMgmt ? '<button class="btn small" id="rv_save" style="margin-top:8px">Save Vice Principal\'s round</button>' : ''}</details>
-    <details class="rnd" ${V.at && !P.signed ? 'open' : ''}><summary><b>3 · Principal's round (Parents Meeting)</b> ${isMgmt ? roundPts(s, 'prin') : ''} <span class="small muted">${P.signed ? '✓ signed off · ' : ''}${rWho(P)}</span></summary>
+    <details class="rnd" ${V.at && !P.signed ? 'open' : ''}><summary><b>6 · Principal's round (Parents Meeting)</b> ${isMgmt ? roundPts(s, 'prin') : ''} <span class="small muted">${P.signed ? '✓ signed off · ' : ''}${rWho(P)}</span></summary>
       <div class="grid2"><div><label for="rp_place">Class placement</label><select id="rp_place" ${isMgmt ? '' : 'disabled'}>${gradeOpts(P.place)}</select></div>
       <div><label for="rp_sec">Section (if decided)</label><input id="rp_sec" value="${esc(P.section || '')}" placeholder="e.g. A" ${isMgmt ? '' : 'disabled'}></div></div>
       ${PRIN_TAGS.map(([l, o]) => tagRow('data-ptg', l, o, P.tags || [], !isMgmt)).join('')}
@@ -1518,16 +1539,16 @@ function roundsCard(s, R) {
       <label for="rp_notes" style="margin-top:6px">One line, if needed</label><input id="rp_notes" value="${esc(P.notes || '')}" placeholder="e.g. Review progress after the first month" ${isMgmt ? '' : 'disabled'}>
       ${isMgmt ? `<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin-top:8px"><input id="rp_sign" type="checkbox" ${P.signed ? 'checked' : ''} style="width:18px;min-height:18px"> Parents Meeting held – signed off by the Principal</label>
       <button class="btn small" id="rp_save" style="margin-top:8px">Save Principal's round</button>` : (P.signed ? '' : '<p class="small muted">Waiting for the Principal.</p>')}</details>
-    <details class="rnd" ${P.signed && !O.at ? 'open' : ''}><summary><b>4 · Admission office – fees, referral and the offer</b> ${isMgmt ? roundPts(s, 'office') : ''} <span class="small muted">${rWho(O)}</span></summary>
+    <details class="rnd" ${P.signed && !O.at ? 'open' : ''}><summary><b>7–8 · Admission office – fees, referral and the offer</b> ${isMgmt ? roundPts(s, 'office') : ''} <span class="small muted">${rWho(O)}</span></summary>
       <div class="checks" style="margin-top:6px">${OFFICE_FEE_CHECKS.map((c, i) => `<label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" data-ofc="${i}" ${(O.checks || []).includes(i) ? 'checked' : ''} ${canI ? '' : 'disabled'} style="width:18px;min-height:18px"> ${esc(c)}</label>`).join('')}</div>
       ${isMgmt ? `<div class="grid2" style="margin-top:6px">${scSel(s, 'income')}</div>` : ''}
       <label for="ro_notes">Admin Manager's notes <span class="small muted">· tap a phrase to add it</span></label>${canI ? phraseChips('ro_notes') : ''}${ta('ro_notes', O.notes, 'Plan chosen, questions asked, follow-ups…', !canI)}
       ${canI ? '<button class="btn small" id="ro_save" style="margin-top:8px">Save fee explanation</button>' : ''}
       <div class="r4sub">${refStaffCard(s).replace('data-fold ', 'data-fold="open" ')}</div>
-      <div class="r4sub"><h4 style="margin:0 0 4px">Offer admission</h4>${s.admissionNo ? `<div class="note agegood">✓ ${esc(N('offered'))} · Admission No. <b>${esc(s.admissionNo)}</b></div>`
-        : (s.status || '') === 'Parents Meeting done' ? (s.prinSigned ? `${canI ? '<button class="btn gold small" id="r4offer">Admission Offered + give the admission number</button>' : ''}` : '<p class="small muted" style="margin:0">Opens once the Principal signs off the Parents Meeting (step 3).</p>')
+      <div class="r4sub"><h4 style="margin:0 0 4px">8 · Offer admission</h4>${s.admissionNo ? `<div class="note agegood">✓ ${esc(N('offered'))} · Admission No. <b>${esc(s.admissionNo)}</b></div>`
+        : (s.status || '') === 'Parents Meeting done' ? (s.prinSigned ? `${canI ? `<div class="row"><button class="btn gold small" data-a="offer">Admission Offered + give the admission number</button><button class="btn ghost small" data-a="notoffered">${esc(N('notOffered'))}</button></div><p class="small muted" style="margin:6px 0 0">Admission is decided only on age, documents and seat availability.</p>` : ''}` : '<p class="small muted" style="margin:0">Opens once the Principal signs off the Parents Meeting (step 3).</p>')
         : `<p class="small muted" style="margin:0">Opens after Documents, Interaction and the Parents Meeting (now: ${esc(s.status || 'Enquiry')}).</p>`}</div></details>
-    <div class="small" style="margin-top:10px">${P.signed ? '✓ The admin office can now offer admission.' : '<b>Admission Offered</b> opens once the Principal signs off the Parents Meeting.'}</div></div>`;
+    </div>`;
 }
 function bindRounds(s, R, reload) {
   if (!$('#rcard')) return;
@@ -1547,6 +1568,9 @@ function bindRounds(s, R, reload) {
       await saveScores(s);
       await setDoc(doc(db, 'rounds', s.id), { [key]: { ...val, by: me, at: now() }, studentId: s.id, campus: s.campus, updated: serverTimestamp() }, { merge: true });
       if (extra) await updateDoc(doc(db, 'students', s.id), extra);
+      const st = s.status || 'Enquiry';
+      if (key === 'inter' && st === 'Documents verified') await setStatus(s, 'Interaction done');
+      if (key === 'prin' && val.signed && st === 'Interaction done') await setStatus(s, 'Parents Meeting done');
       toast('Saved.'); reload();
     } catch (e) { toast(niceError(e)); }
   });
@@ -1571,7 +1595,6 @@ function bindRounds(s, R, reload) {
       toast('Saved.'); reload();
     } catch (e) { toast(niceError(e)); }
   });
-  if ($('#r4offer')) $('#r4offer').onclick = () => { const b = $('[data-a="offer"]'); if (b) b.click(); else toast('Please use Next step below.'); };
   if ($('#ro_save')) $('#ro_save').onclick = () => save($('#ro_save'), 'office', { checks: $$('#rcard [data-ofc]').filter((x) => x.checked).map((x) => Number(x.dataset.ofc)), notes: $('#ro_notes').value.trim() },
     { history: arrayUnion(historyEntry('Admission rounds: fees explained by the Admin Manager')) });
   if ($('#rp_save')) $('#rp_save').onclick = () => {
@@ -1628,28 +1651,43 @@ async function studentDetail(s) {
   const R = !s.existing && ROUND_STAGES.includes(s.status || 'Enquiry') && ['admin', 'office'].includes(S.profile.role) ? await getRounds(s.id, s.familyId, sibs.filter((x) => !x.existing)) : {};
   const hist = (s.history || []).slice().reverse().map((h) => `<tr><td>${esc(fmtDate(h.at))}</td><td>${esc(h.what)}</td><td class="muted">${esc(h.by || '')}</td></tr>`).join('');
   const st = s.status || 'Enquiry';
+  R.__strip = !!roundsCard(s, R);
   pane.innerHTML = `<div><button class="btn ghost small" id="back">← All students</button></div>${stuStrip(s, R)}
-  <div class="card"><div class="row"><div class="grow"><h2 style="margin:0">${esc(s.name)}</h2><div class="muted">${esc(s.grade)} · ${esc(CAMPUSES[s.campus])}${s.dob ? ` · Born ${esc(fmtDob(s.dob))}` : ''}</div></div>${statusPill(s)}</div>
-  ${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}
+  <div class="card">${R.__strip ? '' : `<div class="row"><div class="grow"><h2 style="margin:0">${esc(s.name)}</h2><div class="muted">${esc(s.grade)} · ${esc(CAMPUSES[s.campus])}${s.dob ? ` · Born ${esc(fmtDob(s.dob))}` : ''}</div></div>${statusPill(s)}</div>`}
+  ${R.__strip ? '' : `${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}`}
   ${(() => { const dob = s.dob || (s.application || {}).dob, gr = (s.application || {}).grade || s.grade, r = ageCheck(dob, gr, s.ageOk); if (!r || s.existing) return '';
     const dc = (s.application || {}).ageDeclared; return `<div class="${!r.ok ? 'note agebad' : r.warn ? 'note adv' : 'note agegood'}" style="margin-top:10px;font-size:13.5px"><b>Age:</b> ${ageLine(r, s.name, gr, true)}${r.warn ? (dc && dc.grade === gr ? ` <b>Undertaking ticked in the form</b> ${esc(fmtDate(dc.at))} – collect the signed request letter on the Interaction Slot day.` : ' <b>Undertaking not given yet.</b>') : ''}${r.warn ? `<div style="margin-top:8px"><button class="btn ghost small" data-undert="${esc(s.id)}">Print request letter</button></div>` : ''}${r.relaxed ? ` <span class="small muted">(${esc(s.ageOk.by || '')}${s.ageOk.note ? ': ' + esc(s.ageOk.note) : ''})</span>` : ''}
       ${S.profile.role === 'admin' && !r.ok ? `<div class="row" style="gap:6px;margin-top:8px;align-items:center"><input id="agen" placeholder="Reason (e.g. Principal approved, sibling, transfer)" style="flex:1;min-width:180px"><button class="btn small" data-ageok="${esc(s.id)}" data-g="${esc(gr)}">Allow ${esc(gr)} (age relaxation)</button></div>` : ''}
       ${S.profile.role === 'admin' && r.relaxed ? `<button class="linkbtn small" data-ageno="${esc(s.id)}">Remove the relaxation</button>` : ''}</div>`; })()}
   <p style="margin:10px 0 0">${s.existing ? '' : `Application SL. No.: <b>${esc(s.appSlNo || (s.appFee ? '–' : 'After ₹500 is paid'))}</b> · `}Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
+  ${R.__strip ? '' : `
   <div class="row" style="margin-top:12px" id="acts">
     ${!['Withdrawn', 'Admission could not be offered'].includes(st) && canAdm(s.campus) ? '<button class="btn ghost small" data-w="withdraw">Mark withdrawn (parent withdrew)</button>' : ''}
     ${S.profile.role === 'admin' && (!s.admissionNo || s.existing || /^TR(IA|AI)L/i.test(s.admissionNo)) ? '<button class="btn ghost small" id="delstu" style="color:#B3261E;border-color:#B3261E">Delete (test / duplicate)</button>' : ''}
     ${S.profile.role === 'admin' && !s.admissionNo && sibs.length ? '<button class="btn ghost small" id="mrg">Merge this duplicate into…</button>' : ''}
     ${S.profile.role === 'admin' && !s.existing ? '<button class="btn ghost small" id="fixst">Correct the status (pressed by mistake)</button>' : ''}
-  </div></div>
+  </div>
+  `}</div>
+  ${s.existing ? curFeeCard(s) : (() => {
+    const app = adminAppCard(s), k = app.indexOf('<div class="card" data-fold><h2>Documents'), appA = k >= 0 ? app.slice(0, k) : app, appD = k >= 0 ? app.slice(k) : '';
+    const early = ['Enquiry', 'Application submitted', 'Slot booked'].includes(st), os = officeSteps(s, R.__strip);
+    const osT = early ? os.replace('<h2>Next step</h2>', `<h2>${st === 'Slot booked' ? '3 · Documents – check the originals' : '2 · Interaction Slot'}</h2>`) : os.replace('<h2>Next step</h2>', '<h2>9–10 · Fees paid and enrolment confirmed</h2>');
+    return appA.replace(/<h2>/g, '<h2>1 · ') + (early ? osT : '') + appD.replace('<h2>', '<h2>3 · ') + roundsCard(s, R) + (early ? '' : osT);
+  })()}
+  ${!s.existing && ROUND_STAGES.includes(s.status || 'Enquiry') && ['admin', 'office'].includes(S.profile.role) ? '' : scorecardCard(s)}
   <div class="card" data-fold><h2>Family <span class="fsum">${esc(fam.parentName || s.parentName || '')} · ${esc(fam.parentMobile || s.parentMobile || '')}${sibs.length ? ` · ${sibs.length} sibling${sibs.length > 1 ? 's' : ''}` : ''}</span></h2><p style="margin:0"><b>${esc(fam.parentName || s.parentName || '')}</b> · ${esc(fam.parentMobile || s.parentMobile || '')}${fam.area ? ` · ${esc(fam.area)}` : ''}</p>
   ${fam.email || fam.address || fam.otherMobile ? `<p class="small" style="margin:6px 0 0">${fam.email ? `✉️ ${esc(fam.email)}${(await emailVerified(fam.email)) ? ' <span style="color:#1f7a4d">✓ verified</span>' : ' <span class="muted">(not verified)</span>'}` : ''}${fam.address ? `<br>🏠 ${esc(fam.address)}` : ''}${fam.otherMobile ? `<br>👤 ${esc(fam.otherRelation || 'Other parent')}: ${esc(fam.otherName || '')} · ${esc(fam.otherMobile)}` : ''}${fam.parentUpdated ? `<br><span class="muted">Updated by the parent on ${esc(fmtDate(fam.parentUpdated))}</span>` : ''}</p>` : ''}
   ${sibs.length ? `<p class="muted small">Brothers and sisters: ${sibs.map((x) => `${esc(x.name)} (${esc(x.grade)}, ${x.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')}</p>` : ''}
   <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button>${S.profile.role === 'admin' ? ' <button class="btn ghost small" id="pvs">See what the parent sees</button>' : ''}</div><div id="invout"></div></div>
-  ${s.existing ? curFeeCard(s) : roundsCard(s, R) + officeSteps(s) + adminAppCard(s)}
-  ${!s.existing && ROUND_STAGES.includes(s.status || 'Enquiry') && ['admin', 'office'].includes(S.profile.role) ? '' : scorecardCard(s)}
   ${concCardHtml(s)}
-  ${roundsCard(s, R) ? '' : refStaffCard(s)}
+  ${R.__strip ? '' : refStaffCard(s)}
+  ${R.__strip ? `<div class="card" data-fold><h2>More <span class="fsum">class &amp; section · withdraw · corrections</span></h2>${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}
+  <div class="row" style="margin-top:12px" id="acts">
+    ${!['Withdrawn', 'Admission could not be offered'].includes(st) && canAdm(s.campus) ? '<button class="btn ghost small" data-w="withdraw">Mark withdrawn (parent withdrew)</button>' : ''}
+    ${S.profile.role === 'admin' && (!s.admissionNo || s.existing || /^TR(IA|AI)L/i.test(s.admissionNo)) ? '<button class="btn ghost small" id="delstu" style="color:#B3261E;border-color:#B3261E">Delete (test / duplicate)</button>' : ''}
+    ${S.profile.role === 'admin' && !s.admissionNo && sibs.length ? '<button class="btn ghost small" id="mrg">Merge this duplicate into…</button>' : ''}
+    ${S.profile.role === 'admin' && !s.existing ? '<button class="btn ghost small" id="fixst">Correct the status (pressed by mistake)</button>' : ''}
+  </div></div>` : ''}
   <div class="card" data-fold><h2>History <span class="fsum">${(s.history || []).length} entries</span></h2><div class="scroll"><table><tr><th>Date</th><th>What happened</th><th>By</th></tr>${hist || '<tr><td colspan="3" class="muted">No history yet.</td></tr>'}</table></div></div>`;
   $('#back').onclick = () => paneStudents();
   foldCards(pane);
@@ -1686,11 +1724,11 @@ async function studentDetail(s) {
     });
   };
   if ($('#delstu')) $('#delstu').onclick = () => busy($('#delstu'), async () => {
-    if (!confirm(`Delete ${s.name} permanently? Use this only for test or duplicate records. It cannot be undone.`)) return;
+    if (!await askConfirm(`Delete ${s.name} permanently? Use this only for test or duplicate records. It cannot be undone.`)) return;
     try { await deleteDoc(doc(db, 'students', s.id)); toast('Deleted.'); paneStudents(); } catch (e) { toast(niceError(e)); }
   });
   $$('#acts [data-w]').forEach((b) => (b.onclick = () => busy(b, async () => {
-    try { if (!confirm(`Mark ${s.name} as withdrawn?${s.admissionNo ? ' The admission number will not be reused.' : ''}${s.advanceFee ? ' Then record the refund of the ₹10,000 in Next step.' : ''}`)) return; await setStatus(s, 'Withdrawn'); await reload(); } catch (e) { toast(niceError(e)); }
+    try { if (!await askConfirm(`Mark ${s.name} as withdrawn?${s.admissionNo ? ' The admission number will not be reused.' : ''}${s.advanceFee ? ' Then record the refund of the ₹10,000 in Next step.' : ''}`)) return; await setStatus(s, 'Withdrawn'); await reload(); } catch (e) { toast(niceError(e)); }
   })));
 }
 
@@ -2093,7 +2131,7 @@ async function paneStaff() {
   $('#bulk').onclick = () => busy($('#bulk'), async () => {
     const todo = shown.filter((x) => (x.access || 'none') !== 'none' && x.mobile && !users[x.mobile] && !x.invitedAt);
     if (!todo.length) return toast('Everyone shown already has a login, or has "No login".');
-    if (!confirm(`Email login links to ${todo.length} people? (Only to their email address – not WhatsApp.)`)) return;
+    if (!await askConfirm(`Email login links to ${todo.length} people? (Only to their email address – not WhatsApp.)`)) return;
     $('#bout').innerHTML = `<div class="note" style="margin-top:10px"><b>Emailing login links…</b><div id="blist"></div></div>`;
     for (const x of todo) {
       const d = document.createElement('div'); d.className = 'bitem';
@@ -2618,7 +2656,7 @@ async function paneLeads() {
   if ($('#lbulk') && myRole() !== 'calldesk') $('#lbulk').onclick = () => busy($('#lbulk'), async () => {
     const todo = all.filter((l) => ['Enquiry', 'Visited'].includes(l.stage) && !l.appLogin && l.mobile);
     if (!todo.length) return toast('Every Enquiry family already has an app login.');
-    if (!confirm(`Create parent logins for ${todo.length} Enquiry families and send each one the login link on WhatsApp?`)) return;
+    if (!await askConfirm(`Create parent logins for ${todo.length} Enquiry families and send each one the login link on WhatsApp?`)) return;
     $('#laddbox').innerHTML = `<div class="note" style="margin-top:10px"><b>Giving app logins…</b> <span id="bprog"></span><div id="blist"></div></div>`;
     let n = 0;
     for (const l of todo) {
@@ -3068,7 +3106,7 @@ async function paneEnquiries() {
   if (f0b) f0b.onclick = async () => {
     const list = SECS.find((x) => x.id === 'f0').rows.filter(ok).map((r) => r.l).filter((l) => l && !l.appLogin);
     if (!list.length) return toast('Nobody shown here needs a login.');
-    if (!confirm(`Give the app login to ${list.length} famil${list.length > 1 ? 'ies' : 'y'}? Each parent gets the login link on WhatsApp.`)) return;
+    if (!await askConfirm(`Give the app login to ${list.length} famil${list.length > 1 ? 'ies' : 'y'}? Each parent gets the login link on WhatsApp.`)) return;
     f0b.disabled = true; let ok2 = 0, no = 0; const sink = document.createElement('div');
     for (let i = 0; i < list.length; i++) {
       $('#f0bulko').textContent = `Giving login ${i + 1} of ${list.length}… keep this page open.`;
@@ -3084,7 +3122,7 @@ async function paneEnquiries() {
     const skipLost = shownL.filter((l) => resOf(l) === 'lost').length;
     const list = shownL.filter((l) => resOf(l) !== 'lost' && !(l.formSentAt && l.formSentAt.slice(0, 10) === todayIso()));
     if (!list.length) return toast(skipLost ? 'Nobody to send to – the families shown are Not interested or already got the link today.' : 'Everyone shown here already got the link today.');
-    if (!confirm(`Send the enquiry form link on WhatsApp to ${list.length} famil${list.length > 1 ? 'ies' : 'y'}?\n\nSkipped: anyone who already got it today${skipLost ? `, and ${skipLost} marked Not interested / lost / wrong number` : ''}.`)) return;
+    if (!await askConfirm(`Send the enquiry form link on WhatsApp to ${list.length} famil${list.length > 1 ? 'ies' : 'y'}?\n\nSkipped: anyone who already got it today${skipLost ? `, and ${skipLost} marked Not interested / lost / wrong number` : ''}.`)) return;
     fbk.disabled = true; let ok2 = 0, no = 0;
     for (let i = 0; i < list.length; i++) {
       $('#fbulko').textContent = `Sending ${i + 1} of ${list.length}… keep this page open.`;
@@ -4214,7 +4252,7 @@ async function bindRefStaff(s, reload) {
       if (!all) { try { all = (await loadStudents()).filter((k) => (k.existing || k.status === 'Enrolment Confirmed') && k.familyId && k.familyId !== s.familyId); } catch (e) { all = []; } }
       const toks = q.split(/\s+/), hit = all.filter((k) => { const h = `${k.name} ${k.parentName || ''} ${k.grade} ${k.section || ''} ${k.campus === 'STAR' ? 'star' : 'smart'}`.toLowerCase(); return toks.every((x) => h.includes(x)); }).slice(0, 8);
       res.innerHTML = hit.length ? hit.map((k) => `<div class="row" style="justify-content:space-between;border-bottom:1px solid #EEF0F6;padding:6px 0;gap:8px"><span><b>${esc(k.name)}</b> – ${esc(k.grade)}${k.section ? '-' + esc(k.section) : ''}, ${k.campus === 'STAR' ? 'Star' : 'Smart'} · parent ${esc(k.parentName || '–')} · mobile ending ${esc(String(k.familyId).slice(-4))}</span><button class="btn ghost small" data-rfpick="${esc(k.familyId)}">This family</button></div>`).join('') : '<span class="muted">No current student matches. Try fewer words.</span>';
-      $$('[data-rfpick]', res).forEach((b) => (b.onclick = () => busy(b, async () => { const m = b.dataset.rfpick, f = await famOf(m); if (!f) return toast('This family could not be found.'); if (!confirm(`Referred by ${f.name} (children: ${f.kids.join(', ')})?`)) return; await saveRef(m, f, 'name search'); })));
+      $$('[data-rfpick]', res).forEach((b) => (b.onclick = () => busy(b, async () => { const m = b.dataset.rfpick, f = await famOf(m); if (!f) return toast('This family could not be found.'); if (!await askConfirm(`Referred by ${f.name} (children: ${f.kids.join(', ')})?`)) return; await saveRef(m, f, 'name search'); })));
     }, 300); };
   }
   if ($('#rf_no')) $('#rf_no').onclick = () => busy($('#rf_no'), async () => {
@@ -4232,7 +4270,7 @@ async function bindRefStaff(s, reload) {
       ${c.status !== 'cancelled' ? `<a class="btn small" target="_blank" rel="noopener" href="${wa(c.id)}" style="margin-left:6px">Send on WhatsApp again</a>` : ''}
       ${S.profile.role === 'admin' && c.status !== 'cancelled' ? '<button class="btn ghost small" id="rf_cancel" style="margin-left:6px">Cancel this code</button>' : ''}</div>`;
     if ($('#rf_cancel')) $('#rf_cancel').onclick = () => busy($('#rf_cancel'), async () => {
-      if (!confirm('Cancel this referral code? If it was already used, the ₹5,000 comes off the referring family\'s fee again.')) return;
+      if (!await askConfirm('Cancel this referral code? If it was already used, the ₹5,000 comes off the referring family\'s fee again.')) return;
       try { await updateDoc(doc(db, 'refcodes', c.id), { status: 'cancelled', cancelledAt: serverTimestamp(), cancelledBy: S.profile.name || '' }); toast('Cancelled.'); reload(); } catch (e) { toast(niceError(e)); }
     });
   }
@@ -4394,7 +4432,7 @@ async function panePaperForms() {
   $('#pfk').onchange = () => { const k = famKids.find((x) => x.id === $('#pfk').value); if (k) { if (!$('#pfc').value.trim()) $('#pfc').value = k.name; if (k.grade && !$('#pfg').value) $('#pfg').value = k.grade; if (k.campus && !$('#pfx').value) $('#pfx').value = k.campus; } };
   $('#pfgo').onclick = () => busy($('#pfgo'), async () => {
     const pick = famKids.find((x) => x.id === $('#pfk').value);
-    if (pick && $('#pfc').value.trim() && nameKey(pick.name) !== nameKey($('#pfc').value) && !confirm(`The name typed is “${$('#pfc').value.trim()}” but you chose the enquiry “${pick.name}”. Use the enquiry record (OK) or go back (Cancel)?`)) return;
+    if (pick && $('#pfc').value.trim() && nameKey(pick.name) !== nameKey($('#pfc').value) && !await askConfirm(`The name typed is “${$('#pfc').value.trim()}” but you chose the enquiry “${pick.name}”. Use the enquiry record (OK) or go back (Cancel)?`)) return;
     const v = { p: $('#pfp').value.trim(), m: mobile10($('#pfm').value), c: $('#pfc').value.trim(), g: $('#pfg').value, x: $('#pfx').value, a: $('#pfa').value.trim(), n: $('#pfn').value.trim(), d: $('#pfd').value, r: Number($('#pfr').value), y: $('#pfy').value, b: $('#pfb').value.trim(), s: $('#pfs').value, o: $('#pfo').value.trim() };
     const miss = [['Parent\'s name', v.p], ['Mobile', v.m.length === 10], ['Child\'s name', v.c], ['Class', v.g], ['Campus', v.x], ['Form number', v.n], ['Date', v.d], ['Amount', v.r > 0], ['Received by', v.b]].filter((x) => !x[1]).map((x) => x[0]);
     if (miss.length) return toast('Please fill: ' + miss.join(', '));
@@ -4980,7 +5018,7 @@ async function viewSlots(k) {
 }
 
 // ---------- office: the steps for one child ----------
-function officeSteps(s) {
+function officeSteps(s, inRounds) {
   const st = s.status || 'Enquiry', f = feeInfo(s), pp = s.parentPay || {};
   const rec = (key, label, amt, claim) => `<div class="kid"><b class="kidh">${esc(label)} – ₹${amt.toLocaleString('en-IN')}</b>
     ${claim ? `<div class="small">Parent says paid by UPI: <b>${esc(claim.utr)}</b> on ${esc(fmtDate(claim.at))}. Check the bank statement first.</div>` : ''}
@@ -5008,10 +5046,11 @@ function officeSteps(s) {
     h += `<div class="kid"><b class="kidh">Document verification</b><div class="small muted">Compare each original the parent brought with the uploaded copy and the form, then tick.</div>${DOC_LIST.filter((x) => d[x.k]).map((x) => `<label class="chk"><input type="checkbox" data-dv="${x.k}" ${(s.docCheck || {})[x.k] ? 'checked' : ''}> ${esc(x.l)} <a href="${esc(d[x.k].url)}" target="_blank" rel="noopener">View</a></label>`).join('') || '<div class="small">No documents uploaded.</div>'}
       <div class="row" style="margin-top:8px"><button class="btn small" data-a="docsok">Documents verified</button><button class="btn ghost small" data-a="docsredo">Ask parent to re-upload</button></div></div>`;
   }
-  if (st === 'Documents verified') h += `<p style="margin:0 0 8px">${esc(N('slot'))}: <b>${esc(niceDay(s.slot?.date))}, ${esc(s.slot?.time || '')}</b></p><button class="btn small" data-a="interdone">${esc(N('assessment'))} done</button>`;
-  if (st === 'Interaction done') h += `<button class="btn small" data-a="meetdone">${esc(N('parentsMeeting'))} done</button>`;
-  if (st === 'Parents Meeting done' && !s.prinSigned) h += `<div class="note" style="margin:0 0 8px">Waiting for the Principal to sign off the Parents Meeting (Admission rounds card above).</div>`;
-  if (st === 'Parents Meeting done') h += `<div class="row"><button class="btn small" data-a="offer" ${s.prinSigned ? '' : 'disabled title="Waiting for the Principal\'s sign-off"'}>${esc(N('offered'))} + give number</button><button class="btn ghost small" data-a="notoffered">${esc(N('notOffered'))}</button></div><p class="small muted">Admission is decided only on age, documents and seat availability.</p>`;
+  if (inRounds && ['Documents verified', 'Interaction done', 'Parents Meeting done'].includes(st)) { /* done in the rounds card: saving each round moves the status */ }
+  else if (st === 'Documents verified') h += `<p style="margin:0 0 8px">${esc(N('slot'))}: <b>${esc(niceDay(s.slot?.date))}, ${esc(s.slot?.time || '')}</b></p><button class="btn small" data-a="interdone">${esc(N('assessment'))} done</button>`;
+  else if (st === 'Interaction done') h += `<button class="btn small" data-a="meetdone">${esc(N('parentsMeeting'))} done</button>`;
+  if (!inRounds && st === 'Parents Meeting done' && !s.prinSigned) h += `<div class="note" style="margin:0 0 8px">Waiting for the Principal to sign off the Parents Meeting (Admission rounds card above).</div>`;
+  if (!inRounds && st === 'Parents Meeting done') h += `<div class="row"><button class="btn small" data-a="offer" ${s.prinSigned ? '' : 'disabled title="Waiting for the Principal\'s sign-off"'}>${esc(N('offered'))} + give number</button><button class="btn ghost small" data-a="notoffered">${esc(N('notOffered'))}</button></div><p class="small muted">Admission is decided only on age, documents and seat availability.</p>`;
   if (st === 'Admission Offered') {
     h += `<p style="margin:0 0 6px">${esc(N('enrolFee'))} ₹${f.enrol.toLocaleString('en-IN')} · paid ₹${(f.enrol - f.balance).toLocaleString('en-IN')} · <b>balance ₹${f.balance.toLocaleString('en-IN')}</b> due ${esc(niceDay(f.due))}</p>`;
     if (f.balance) h += rec('bal', 'Balance', f.balance, pp.balance);
@@ -5035,7 +5074,7 @@ async function bindOfficeSteps(s, reload) {
     const a = b.dataset.a;
     if (a === 'docsok') await setStatus(s, 'Documents verified');
     if (a === 'walkin') {
-      if (!confirm(`${s.name} came without an ${N('slot')} (on request). Record today as the visit and go to the document check?`)) return;
+      if (!await askConfirm(`${s.name} came without an ${N('slot')} (on request). Record today as the visit and go to the document check?`)) return;
       await updateDoc(doc(db, 'students', s.id), { slot: { date: todayIso(), time: 'On request (no slot)', id: 'walkin', at: new Date().toISOString(), by: S.profile.name || S.profile.mobile }, history: arrayUnion(historyEntry('Seen without an Interaction Slot (on request)')) });
       await setStatus(s, 'Slot booked');
     }
@@ -5045,11 +5084,11 @@ async function bindOfficeSteps(s, reload) {
       await updateDoc(doc(db, 'students', s.id), { refund: { amount: s.advanceFee.amount, mode, ref, at: new Date().toISOString(), by: S.profile.name || S.profile.mobile }, history: arrayUnion(historyEntry(`Refund ${rupees(s.advanceFee.amount)} (${mode}${ref ? ', ' + ref : ''})`)) });
       toast('Refund recorded.');
     }
-    if (a === 'docsredo') { const why = prompt('Which document should the parent upload again, and why?'); if (!why) return; await updateDoc(doc(db, 'students', s.id), { reuploadNote: why, history: arrayUnion(historyEntry(`Asked to re-upload: ${why}`)) }); }
+    if (a === 'docsredo') { const why = await askText('Which document should the parent upload again, and why?'); if (!why) return; await updateDoc(doc(db, 'students', s.id), { reuploadNote: why, history: arrayUnion(historyEntry(`Asked to re-upload: ${why}`)) }); }
     if (a === 'interdone') await setStatus(s, 'Interaction done');
     if (a === 'meetdone') await setStatus(s, 'Parents Meeting done');
     if (a === 'offer') { const no = await giveAdmissionNumber(s); await updateDoc(doc(db, 'students', s.id), { offeredAt: new Date().toISOString() }); toast(`Admission number ${no} given.`); notifyWA('offer', { studentId: s.id }); }
-    if (a === 'notoffered') { if (!confirm(`Mark as "${N('notOffered')}"? ${s.advanceFee ? 'The ₹10,000 must be refunded within 7 working days.' : ''}`)) return; await setStatus(s, 'Admission could not be offered'); }
+    if (a === 'notoffered') { if (!await askConfirm(`Mark as "${N('notOffered')}"? ${s.advanceFee ? 'The ₹10,000 must be refunded within 7 working days.' : ''}`)) return; await setStatus(s, 'Admission could not be offered'); }
     if (a === 'confirm') await setStatus(s, 'Enrolment Confirmed');
   }));
 }
@@ -5402,7 +5441,7 @@ async function panePayments() {
       <td class="nowrap"><button class="btn ghost small" data-rp="${esc(r._id)}">Receipt</button>${myRole() === 'admin' && !r.void ? ` <button class="linkbtn small" data-rv="${esc(r._id)}">Cancel</button>` : ''}</td></tr>`).join('') : '<tr><td class="muted">No receipts for these filters.</td></tr>';
     $$('[data-rp]').forEach((b) => (b.onclick = () => openReceipts([rcs.find((r) => r._id === b.dataset.rp)])));
     $$('[data-rv]').forEach((b) => (b.onclick = () => busy(b, async () => {
-      const r = rcs.find((x) => x._id === b.dataset.rv), why = prompt(`Cancel receipt ${r.rno}? Type the reason (the number is kept, marked Cancelled):`);
+      const r = rcs.find((x) => x._id === b.dataset.rv), why = await askText(`Cancel receipt ${r.rno}? Type the reason (the number is kept, marked Cancelled):`);
       if (!why) return;
       try { await updateDoc(doc(db, 'receipts', r._id), { void: true, voidWhy: why, voidBy: S.profile.name || '', voidAt: new Date().toISOString() }); r.void = true; drawPage(); toast('Receipt cancelled.'); } catch (e) { toast(niceError(e)); }
     })));
@@ -5502,7 +5541,7 @@ async function paneRecruit() {
     const have = new Set(vac.map((v) => `${v.position}|${v.subject || ''}`.toLowerCase()));
     const todo = VACANCY_LIST.filter(([pos, sub]) => !have.has(`${pos}|${sub}`.toLowerCase()));
     if (!todo.length) return toast('These vacancies are already in the list.');
-    if (!confirm(`Add ${todo.length} vacancies (TGT English, Biology, Hindi, Social Science and PE; PRT for every subject; Lab Assistant, Librarian, Senior HR, Head of Marketing, Media Executive, Admission Counsellor, Drivers, Attenders)? You can edit or close any of them afterwards.`)) return;
+    if (!await askConfirm(`Add ${todo.length} vacancies (TGT English, Biology, Hindi, Social Science and PE; PRT for every subject; Lab Assistant, Librarian, Senior HR, Head of Marketing, Media Executive, Admission Counsellor, Drivers, Attenders)? You can edit or close any of them afterwards.`)) return;
     try {
       const b = writeBatch(db);
       todo.forEach(([position, subject, campus, openings, notes]) => b.set(doc(collection(db, 'vacancies')), { position, subject, campus, openings, status: 'Open', notes: notes || '', created: serverTimestamp(), updated: serverTimestamp() }));
@@ -5578,7 +5617,7 @@ function candidateView(c, done) {
   $$('[data-hr]', m).forEach((sel) => (sel.onchange = async () => { try { const hr2 = { ...(c.hr || {}), [sel.dataset.hr]: sel.value }; await updateDoc(doc(db, 'candidates', c.id), { hr: hr2, stage: idx === 0 ? 'HR screening' : c.stage, updated: serverTimestamp() }); c.hr = hr2; if (idx === 0) c.stage = 'HR screening'; toast('Saved.'); } catch (e) { toast(niceError(e)); } }));
   if ($('#clearhr', m)) $('#clearhr', m).onclick = () => busy($('#clearhr', m), async () => {
     const hr2 = c.hr || {}; const notPass = HR_CHECKS.filter((k) => hr2[k] !== 'Pass');
-    if (notPass.length && !confirm(`${notPass.length} check(s) are not "Pass" yet. Move to Round 1 anyway?`)) return;
+    if (notPass.length && !await askConfirm(`${notPass.length} check(s) are not "Pass" yet. Move to Round 1 anyway?`)) return;
     try { await save({ stage: 'R1 Written test' }, 'HR screening cleared → Round 1'); } catch (e) { toast(niceError(e)); }
   });
   $$('[data-round]', m).forEach((b) => (b.onclick = () => busy(b, async () => {
@@ -5607,8 +5646,8 @@ function candidateView(c, done) {
     } catch (e) { toast(niceError(e)); }
   });
   if ($('#cedit', m)) $('#cedit', m).onclick = () => { m.remove(); getDocs(collection(db, 'vacancies')).then((x) => candidateForm(c, x.docs.map((d) => ({ id: d.id, ...d.data() })), done)); };
-  if ($('#crej', m)) $('#crej', m).onclick = async () => { const why = prompt('Reason for rejecting:'); if (why === null) return; try { await save({ status: 'Rejected', statusReason: why }, 'Rejected – ' + why); } catch (e) { toast(niceError(e)); } };
-  if ($('#cwd', m)) $('#cwd', m).onclick = async () => { const why = prompt('Reason (candidate withdrew):'); if (why === null) return; try { await save({ status: 'Withdrawn', statusReason: why }, 'Withdrawn – ' + why); } catch (e) { toast(niceError(e)); } };
+  if ($('#crej', m)) $('#crej', m).onclick = async () => { const why = await askText('Reason for rejecting:'); if (why === null) return; try { await save({ status: 'Rejected', statusReason: why }, 'Rejected – ' + why); } catch (e) { toast(niceError(e)); } };
+  if ($('#cwd', m)) $('#cwd', m).onclick = async () => { const why = await askText('Reason (candidate withdrew):'); if (why === null) return; try { await save({ status: 'Withdrawn', statusReason: why }, 'Withdrawn – ' + why); } catch (e) { toast(niceError(e)); } };
   if ($('#cact', m)) $('#cact', m).onclick = async () => { try { await save({ status: 'Active', statusReason: '' }, 'Back to active'); } catch (e) { toast(niceError(e)); } };
 }
 
@@ -5852,8 +5891,8 @@ async function paneConcessions() {
   foldCards(pane);
   const drawAll = () => { const f = $('#cf2').value, l = list.filter((c) => !f || c.status === f); $('#call2').innerHTML = l.length ? l.map(row).join('') : '<p class="muted">None.</p>'; bindDecide($('#call2')); };
   const bindDecide = (root) => {
-    $$('[data-ok]', root).forEach((b) => (b.onclick = () => busy(b, async () => { const c = list.find((x) => x.id === b.dataset.ok); const note = prompt('Note (optional):', '') ?? null; if (note === null) return; try { await decideConcession(c, true, note.trim()); toast('Approved and applied to the child.'); paneConcessions(); } catch (e) { toast(niceError(e)); } })));
-    $$('[data-no]', root).forEach((b) => (b.onclick = () => busy(b, async () => { const c = list.find((x) => x.id === b.dataset.no); const note = prompt('Why is it not approved? (the person who asked will see this)', ''); if (note === null) return; if (!note.trim()) return toast('Please write a short reason.'); try { await decideConcession(c, false, note.trim()); toast('Marked as not approved.'); paneConcessions(); } catch (e) { toast(niceError(e)); } })));
+    $$('[data-ok]', root).forEach((b) => (b.onclick = () => busy(b, async () => { const c = list.find((x) => x.id === b.dataset.ok); const note = await askText('Note (optional):', '') ?? null; if (note === null) return; try { await decideConcession(c, true, note.trim()); toast('Approved and applied to the child.'); paneConcessions(); } catch (e) { toast(niceError(e)); } })));
+    $$('[data-no]', root).forEach((b) => (b.onclick = () => busy(b, async () => { const c = list.find((x) => x.id === b.dataset.no); const note = await askText('Why is it not approved? (the person who asked will see this)', ''); if (note === null) return; if (!note.trim()) return toast('Please write a short reason.'); try { await decideConcession(c, false, note.trim()); toast('Marked as not approved.'); paneConcessions(); } catch (e) { toast(niceError(e)); } })));
   };
   bindDecide(pane.querySelector('[data-key=conc-wait]'));
   $('#cf2').onchange = drawAll; drawAll();
@@ -5864,7 +5903,7 @@ async function paneConcessions() {
     const read = bindConcForm(pick);
     $('#cs2').onchange = () => $('#ch2').dispatchEvent(new Event('change'));
     $('#cgo2').onclick = () => busy($('#cgo2'), async () => {
-      try { const { st, c } = read(); const dup = list.find((x) => x.studentId === st.id && x.type === c.type && x.status !== 'rejected'); if (dup && !confirm(`${st.name} already has “${c.label}” (${dup.status === 'approved' ? 'approved' : 'waiting'}). Ask again anyway?`)) return;
+      try { const { st, c } = read(); const dup = list.find((x) => x.studentId === st.id && x.type === c.type && x.status !== 'rejected'); if (dup && !await askConfirm(`${st.name} already has “${c.label}” (${dup.status === 'approved' ? 'approved' : 'waiting'}). Ask again anyway?`)) return;
         await askConcession(st, c); toast('Sent for approval.'); paneConcessions(); } catch (e) { $('#cout2').innerHTML = `<p class="err">${esc(niceError(e))}</p>`; }
     });
   }
