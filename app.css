@@ -798,3 +798,12 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .wl2-body{padding:16px 20px 18px}.wl2-row{margin-bottom:12px;gap:10px}.wl2-tip{padding:12px 14px}.wl2-tip small{font-size:12.5px}
 .wl2-go{padding:12px;font-size:16px}
 @media (max-width:600px){.wl2-hero h1{font-size:21px}.wl2-hero{padding:18px 16px}}
+/* plans page: tighter */
+.pl-hero{margin:0 0 14px;border-radius:18px}.pl-hero .yb-in{padding:18px 22px 16px}
+.pl-hero h1{font-size:26px;margin:4px 0 4px}.pl-hero p{font-size:14.5px;margin:0 0 10px}.pl-hero .yb-k{font-size:11.5px}
+.pl-hero .yb-art{width:34%;opacity:.35;max-height:100%}
+.pl-jump a{padding:5px 12px;font-size:13px}
+.pl-h{margin:16px 0 8px;gap:10px}.pl-h h2{font-size:18px}.pl-h p{font-size:13px}.pl-h>span{font-size:11.5px;padding:4px 6px}
+.pl-hifz,.pl-visit{margin:10px 0!important;padding:10px 14px!important}
+.plpage .pl-soon{margin:12px 0}
+@media(max-width:720px){.pl-hero h1{font-size:22px}.pl-hero .yb-art{display:none}}
