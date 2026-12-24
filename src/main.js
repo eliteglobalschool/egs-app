@@ -4161,7 +4161,7 @@ const GOOD_TO_KNOW = () => [
   { ic: '💳', c: 'green', t: 'Payments', tag: 'Two terms',
     d: `The <b>Term 1 fee</b> should be paid on or before <b>${esc(ordDate(TERM1_DUE()))}</b>.<br>The <b>Term 2 fee</b> should be paid on or before <b>${esc(ordDate(TERM2_DUE()))}</b>.` },
   { ic: '📱', c: 'plum', t: 'Contact details', tag: 'Keep them up to date',
-    d: 'If your mobile number, email or address has changed, please update it in the app.' }];
+    d: 'If your mobile number, email or address has changed, please update it under <b>My family</b> in this app.' }];
 const CONT_DEADLINE = () => (S.app && S.app.contDeadline) || '2027-01-06';
 const contOpen = () => !(S.app && S.app.contClosed) && todayIso() <= CONT_DEADLINE();
 const CONT_REASONS = ['Moving to another city / area', 'Fees', 'Transport / distance', 'Joining another school', "My child's needs", 'Other'];
