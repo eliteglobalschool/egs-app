@@ -866,3 +866,11 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 @media(max-width:560px){.pl-refamt{font-size:36px}.pl-refsub{font-size:15px}.pl-gift{font-size:36px}}
 .pl-refl{flex:0 0 170px}.pl-gift{font-size:38px}.pl-refamt{font-size:32px;font-weight:800}.pl-refsub{font-size:14px;font-weight:700}
 @media(max-width:560px){.pl-refamt{font-size:28px}.pl-refsub{font-size:13px}.pl-gift{font-size:32px}}
+/* referral: gift banner across the top (horizontal) */
+.pl-ref{flex-direction:column}
+.pl-refl{flex:0 0 auto;flex-direction:row;align-items:center;justify-content:center;gap:14px;padding:14px 20px;border-right:0;border-bottom:2px dashed rgba(255,255,255,.75);text-align:left}
+.pl-refl br{display:none}
+.pl-gift{font-size:30px;margin:0}
+.pl-refamt{font-size:30px;font-weight:800;margin:0}
+.pl-refsub{font-size:16px;font-weight:700}
+@media(max-width:560px){.pl-refl{gap:10px;padding:12px 14px}.pl-gift{font-size:26px}.pl-refamt{font-size:24px}.pl-refsub{font-size:13.5px}}
