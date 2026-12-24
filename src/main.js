@@ -955,7 +955,7 @@ async function loadContNotes(force) {
       const c = x.cont2728 || {}, yes = c.choice === 'continue', id = `cont_${x.id}_${c.at}`;
       return { id, cont: true, sid: x.id, tag: 'cont', link: '?tab=cont', at: c.at, read: rd.has(id),
         title: yes ? 'Continue form – Continuing in 2027–28' : 'Continue form – Not continuing',
-        body: `${x.name} · ${x.grade} → ${c.nextClass || ''} · ${CAMPUSES[x.campus] || ''}${yes ? ` · ${c.plan || ''}${c.bus && c.bus.use && c.bus.use !== 'No bus' ? ' · bus' : ''}` : c.reason ? ` · ${c.reason}` : ''}` };
+        body: `${x.name} · ${x.grade} → ${c.nextClass || ''} · ${CAMPUSES[x.campus] || ''}${yes ? ` · ${c.plan || ''}${busUse(c) === T_YES ? ' · transport' : ''}` : c.reason ? ` · ${c.reason}` : ''}` };
     });
     CONTN.at = Date.now();
   } catch (e) { /* index or rules not ready */ }
@@ -4082,6 +4082,9 @@ const ordDate = (iso) => { const d = new Date(String(iso).slice(0, 10) + 'T00:00
 const TERM1_DUE = () => (S.app && S.app.term1Due) || '2027-02-05';
 // School transport 2027–28 (school's fee sheet): per month; 11 months in two parts – 6 months with Term 1, 5 months with Term 2
 const BUS_FEES = [['Shuttle service', 2000], ['Up to 5 km', 2750], ['5 – 10 km', 3250], ['Above 10 km', 3750]];
+const T_YES = 'Yes, we need school transport', T_NO = 'No school transport';
+// older answers said "bus"
+const busUse = (c) => { const u = ((c || {}).bus || {}).use || ''; return u === 'Yes, we need the bus' ? T_YES : u === 'No bus' ? T_NO : u; };
 const GOOD_TO_KNOW = () => [
   { ic: '🎟️', c: 'gold', t: "Your child's seat", tag: 'Confirm by ' + ordDate(CONT_DEADLINE()),
     d: `Confirming by <b>${esc(ordDate(CONT_DEADLINE()))}</b> blocks your child's seat for 2027–28. If we do not hear from you by then, the seat will be treated as unconfirmed and may be offered to a new family.` },
@@ -4155,12 +4158,15 @@ async function viewContinue(k) {
       <button class="cf-opt no" id="cp_no"><i>👋</i><b>Will not continue</b></button></div></div>
   <div id="cp_yesbox" style="display:none">
 
-  <div class="card"><div class="kicker" style="margin:0 0 6px"><span class="stepn">3</span> A few details</div><h3 class="cf-q" style="margin:0 0 8px"><i>💳</i>How would you like to pay?</h3>
+  <div class="card"><div class="kicker" style="margin:0 0 6px"><span class="stepn">3</span> A few details</div><h3 class="cf-q" style="margin:0 0 8px"><i>💳</i>How would you like to pay? <span class="cf-qn">(select now, pay later)</span></h3>
     ${seg('cp_plan', ['Term 1 + Term 2', 'Full year (₹2,000 off)', 'Tell me about Big Savings'], c.plan || 'Term 1 + Term 2')}
     <div class="small muted" style="margin-top:6px">Big Savings: pay the term fees for 3, 5 or 7 years at today's rate and save 7%, 10% or 15%. Accounts will call you.</div>
-    <h3 class="cf-q" style="margin:18px 0 8px"><i>🚌</i>School bus in 2027–28</h3>
-    ${seg('cp_bus', ['Yes, we need the bus', 'No bus'], (c.bus || {}).use || '')}
-    <div id="cp_stopw" style="margin-top:8px;${(c.bus || {}).use === 'Yes, we need the bus' ? '' : 'display:none'}"><label for="cp_stop">Bus stop / area</label><input id="cp_stop" value="${esc((c.bus || {}).stop || '')}" placeholder="e.g. Kolathur, near the post office"></div>
+    <h3 class="cf-q" style="margin:18px 0 8px"><i>🚌</i>School transport in 2027–28</h3>
+    ${seg('cp_bus', [T_YES, T_NO], busUse(c))}
+    <div id="cp_stopw" style="margin-top:8px;${busUse(c) === T_YES ? '' : 'display:none'}"><label for="cp_stop">Pick-up area / landmark</label><input id="cp_stop" value="${esc((c.bus || {}).stop || '')}" placeholder="e.g. Kolathur, near the post office">
+      <label for="cp_map" style="margin-top:10px">Home location on Google Maps <span class="small muted" style="font-weight:400">· helps us plan the route</span></label>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost small" type="button" id="cp_loc">📍 Use my current location</button><input id="cp_map" class="grow" style="min-width:220px" value="${esc((c.bus || {}).map || '')}" placeholder="or paste a Google Maps link"></div>
+      <div id="cp_mapv" class="small" style="margin-top:4px"></div><div class="small muted">Tap the button when you are at home, or share the location from Google Maps and paste the link here.</div></div>
     <h3 class="cf-q" style="margin:18px 0 8px"><i>🏠</i>Please check your details</h3>
     <div class="grid2"><div><label>Mobile (login)</label><input value="${esc(k.parentMobile || k.familyId || '')}" disabled></div>
       <div><label for="cp_mail">Email</label><input id="cp_mail" type="email" value="${esc(c.email || fam.email || (k.application || {}).email || '')}"></div></div>
@@ -4174,7 +4180,16 @@ async function viewContinue(k) {
     <div class="small muted" style="margin:10px 0">Please answer on or before ${esc(ordDate(CONT_DEADLINE()))}. You can change your answer until then. Questions: Smart Campus 96777 92342 · Star Campus 94980 70404.</div>
   <button class="linkbtn" id="cp_back">← Back to 2027–28 at Elite</button></div></div>`);
   bindOut(); bottomNav();
-  $$('input[name=cp_bus]').forEach((r) => r.addEventListener('change', () => { $('#cp_stopw').style.display = radio('cp_bus') === 'Yes, we need the bus' ? '' : 'none'; }));
+  $$('input[name=cp_bus]').forEach((r) => r.addEventListener('change', () => { $('#cp_stopw').style.display = radio('cp_bus') === T_YES ? '' : 'none'; }));
+  if ($('#cp_loc')) $('#cp_loc').onclick = () => {
+    if (!navigator.geolocation) return toast('This phone cannot share its location here. Please paste a Google Maps link instead.');
+    const b = $('#cp_loc'), t = b.textContent; b.textContent = 'Finding your location…'; b.disabled = true;
+    navigator.geolocation.getCurrentPosition((pos) => {
+      $('#cp_map').value = `https://maps.google.com/?q=${pos.coords.latitude.toFixed(6)},${pos.coords.longitude.toFixed(6)}`; b.textContent = '✓ Location added'; b.disabled = false; mapShow();
+    }, () => { b.textContent = t; b.disabled = false; toast('Location was not shared. Please allow location, or paste a Google Maps link.'); }, { enableHighAccuracy: true, timeout: 15000 });
+  };
+  const mapShow = () => { const v = ($('#cp_map') || {}).value || '', ok = /^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+)/i.test(v.trim()); if ($('#cp_mapv')) $('#cp_mapv').innerHTML = ok ? `<a href="${esc(v.trim())}" target="_blank" rel="noopener">Check it on Google Maps ↗</a>` : v.trim() ? '<span style="color:#B3261E">Please paste a Google Maps link.</span>' : ''; };
+  if ($('#cp_map')) { $('#cp_map').oninput = mapShow; mapShow(); }
   $('#cp_back').onclick = () => (S.planKids ? viewPlans(S.planKids) : viewParent());
   $$('[data-kgo]').forEach((b) => (b.onclick = () => viewContinue(fk.find((x) => x.id === b.dataset.kgo))));
   let feeSeen = true; const stp = (n) => [1, 2, 3].forEach((i) => $('#st' + i).classList.toggle('on', i <= n));
@@ -4190,11 +4205,11 @@ async function viewContinue(k) {
     if (vaOn && vaOn()) return toast('View-as mode: nothing is saved.');
     const bus = radio('cp_bus');
     if (choice === 'continue' && !feeSeen) { $('#cp_fee').open = true; $('#cp_fee').scrollIntoView({ behavior: 'smooth', block: 'start' }); return toast('Please look at the 2027–28 fee first (Step 1).'); }
-    if (choice === 'continue' && !bus) return toast('Please answer the school bus question.');
+    if (choice === 'continue' && !bus) return toast('Please answer the school transport question.');
     if (choice === 'continue' && !$('#cp_ack').checked) { $('#cp_ack').closest('label').scrollIntoView({ behavior: 'smooth', block: 'center' }); return toast('Please read and tick the fee confirmation above the button.'); }
     if (choice === 'discontinue' && !radio('cp_why')) return toast('Please choose a reason.');
     const v = { choice, at: new Date().toISOString(), by: S.profile?.mobile || '', nextClass: p.next, nextCampus: p.campus, fee: { newYear: p.newYear, benefit: p.benefit, youPay: p.youPay, t1: p.t1, t2: p.t2, full: p.full },
-      ack: choice === 'continue', plan: radio('cp_plan'), bus: { use: bus, stop: ($('#cp_stop') || {}).value?.trim() || '' }, email: $('#cp_mail').value.trim(), address: $('#cp_addr').value.trim(),
+      ack: choice === 'continue', plan: radio('cp_plan'), bus: { use: bus, stop: ($('#cp_stop') || {}).value?.trim() || '', map: bus === T_YES ? (($('#cp_map') || {}).value || '').trim().slice(0, 300) : '' }, email: $('#cp_mail').value.trim(), address: $('#cp_addr').value.trim(),
       ...(choice === 'discontinue' ? { reason: radio('cp_why'), note: $('#cp_note').value.trim(), tc: $('#cp_tc').checked } : {}) };
     await busy(btn, async () => {
       try { await updateDoc(doc(db, 'students', k.id), { cont2728: v, appUpdated: serverTimestamp() }); k.cont2728 = v; }
@@ -4230,13 +4245,13 @@ async function paneContinue() {
   foldCards(pane);
   const shown = () => { const q = $('#cq').value.trim().toLowerCase(), f = $('#cf').value; return studs.filter((s) => (!f || (f === 'nologin' ? !hasLogin.has(s.familyId) : st(s) === f)) && (!q || [s.name, s.parentName, s.parentMobile, s.admissionNo].join(' ').toLowerCase().includes(q))); };
   const draw = () => { const L = shown(); $('#cl').innerHTML = L.length ? L.map((s) => { const c = s.cont2728 || {}, p = contPlan(s); return `<div class="item"><div class="grow"><b>${esc(s.name)}</b> · ${esc(s.grade)} → ${esc(p.next)} · ${esc(campusShort(s.campus))}${s.admissionNo ? ' · ' + esc(s.admissionNo) : ''}
-      <div class="small muted">${esc(s.parentName || '')} · ${esc(s.parentMobile || '')}${hasLogin.has(s.familyId) ? '' : ' · <span style="color:#B3261E">no app login</span>'} · ${st(s) === 'continue' ? `<span class="ok">Continue</span> · ${esc(c.plan || '')}${c.bus && c.bus.use ? ' · ' + esc(c.bus.use) + (c.bus.stop ? ' (' + esc(c.bus.stop) + ')' : '') : ''}` : st(s) === 'discontinue' ? `<span style="color:#B3261E">Not continuing</span> · ${esc(c.reason || '')}${c.tc ? ' · TC' : ''}${c.note ? ' · ' + esc(c.note) : ''}` : 'No answer yet'}</div></div>
+      <div class="small muted">${esc(s.parentName || '')} · ${esc(s.parentMobile || '')}${hasLogin.has(s.familyId) ? '' : ' · <span style="color:#B3261E">no app login</span>'} · ${st(s) === 'continue' ? `<span class="ok">Continue</span> · ${esc(c.plan || '')}${busUse(c) ? ' · ' + esc(busUse(c)) + (c.bus.stop ? ' (' + esc(c.bus.stop) + ')' : '') + (c.bus.map && /^https:\/\//.test(c.bus.map) ? ` · <a href="${esc(c.bus.map)}" target="_blank" rel="noopener">📍 Map</a>` : '') : ''}` : st(s) === 'discontinue' ? `<span style="color:#B3261E">Not continuing</span> · ${esc(c.reason || '')}${c.tc ? ' · TC' : ''}${c.note ? ' · ' + esc(c.note) : ''}` : 'No answer yet'}</div></div>
       <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(mobile10(s.parentMobile))}">Call</a>${hasLogin.has(s.familyId) ? `<a class="btn small" target="_blank" rel="noopener" href="https://wa.me/91${esc(mobile10(s.parentMobile))}?text=${encodeURIComponent(msg(s))}">WhatsApp</a>` : `<button class="btn small" data-clog="${esc(s.id)}">Give app login</button>`}</div></div>`; }).join('') : '<p class="muted">Nobody here.</p>';
     $$('[data-clog]').forEach((b) => (b.onclick = () => busy(b, async () => { const s = studs.find((x) => x.id === b.dataset.clog), out = document.createElement('div'); b.closest('.item').appendChild(out);
       await makeInvite({ role: 'parent', name: s.parentName || '', mobile: s.parentMobile, familyId: s.familyId }, out, s.name); hasLogin.add(s.familyId); }))); };
   $('#cq').oninput = draw; $('#cf').onchange = draw; draw();
-  $('#ccsv').onclick = () => downloadCsv('continue-2027-28.csv', [['Adm. No.', 'Child', 'Class now', 'Campus', 'Next class', 'Parent', 'Mobile', 'Answer', 'Payment', 'Bus', 'Stop', 'Reason', 'TC', 'Note', 'Answered on', 'App login'],
-    ...shown().map((s) => { const c = s.cont2728 || {}, p = contPlan(s); return [s.admissionNo || '', s.name, s.grade, campusShort(s.campus), p.next, s.parentName || '', s.parentMobile || '', st(s) === 'none' ? 'No answer' : st(s), c.plan || '', (c.bus || {}).use || '', (c.bus || {}).stop || '', c.reason || '', c.tc ? 'Yes' : '', c.note || '', c.at ? fmtDate(c.at) : '', hasLogin.has(s.familyId) ? 'Yes' : 'No']; })]);
+  $('#ccsv').onclick = () => downloadCsv('continue-2027-28.csv', [['Adm. No.', 'Child', 'Class now', 'Campus', 'Next class', 'Parent', 'Mobile', 'Answer', 'Payment', 'Transport', 'Pick-up area', 'Map link', 'Reason', 'TC', 'Note', 'Answered on', 'App login'],
+    ...shown().map((s) => { const c = s.cont2728 || {}, p = contPlan(s); return [s.admissionNo || '', s.name, s.grade, campusShort(s.campus), p.next, s.parentName || '', s.parentMobile || '', st(s) === 'none' ? 'No answer' : st(s), c.plan || '', busUse(c), (c.bus || {}).stop || '', (c.bus || {}).map || '', c.reason || '', c.tc ? 'Yes' : '', c.note || '', c.at ? fmtDate(c.at) : '', hasLogin.has(s.familyId) ? 'Yes' : 'No']; })]);
 }
 
 function paperEnteredDay(s) {
