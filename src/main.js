@@ -6204,14 +6204,17 @@ function concCardHtml(s) {
 const ROLE_NAME = { admin: 'Management', office: 'Admin office', calldesk: 'Call desk', accounts: 'Accounts', hr: 'HR', teacher: 'Teacher', parent: 'Parent' };
 async function paneViewAs() {
   const pane = $('#pane'); pane.innerHTML = '<p class="muted">Loading…</p>';
-  let users = [], fams = [];
+  let users = [], fams = [], staff = [];
   try {
+    if (myRole() === 'admin') staff = (await getDocs(collection(db, 'staff'))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => x.name && x.active !== false);
     users = (await getDocs(query(collection(db, 'users'), limit(3000)))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((u) => u.role && !['backup', 'server'].includes(u.role));
     fams = await cachedList('families-all', async () => (await getDocs(query(collection(db, 'families'), limit(5000)))).docs.map((d) => ({ id: d.id, ...d.data() })));
   } catch (e) { pane.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
   // parents without a login yet still have a family – include them so you can see their screen too
   const withLogin = new Set(users.map((u) => u.familyId).filter(Boolean));
   const people = [...users.map((u) => ({ kind: 'user', id: u.id, name: u.name || '', mobile: u.mobile || '', role: u.role, campus: u.campus || '', familyId: u.familyId || '', staffRole: u.staffRole || '' })),
+    // staff from the staff list who have no login yet (teachers and others) – see the screen they will get
+    ...(() => { const ph = new Set(users.map((u) => String(u.mobile || ''))); return staff.filter((x) => !ph.has(mobile10(x.mobile))).map((x) => ({ kind: 'staff', id: x.id, name: x.name || '', mobile: mobile10(x.mobile) || '', role: x.access && x.access !== 'none' ? x.access : 'teacher', campus: x.campus || 'BOTH', familyId: '', staffRole: x.designation || '', nologin: true })); })(),
     ...fams.filter((f) => !withLogin.has(f.id)).map((f) => ({ kind: 'family', id: f.id, name: f.parentName || '', mobile: f.parentMobile || f.id, role: 'parent', campus: '', familyId: f.id, nologin: true }))];
   if (myRole() !== 'admin') people.splice(0, people.length, ...people.filter((p) => p.role === 'parent'));
   const roles = [...new Set(people.map((p) => p.role))];
