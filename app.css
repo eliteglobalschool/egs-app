@@ -898,3 +898,4 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .rlock{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:13px;font-weight:600;color:#1F7A4D}
 #rcard details.rnd[data-done] .rchip{opacity:.75}
 .cf-qn{font-size:14px;font-weight:500;color:#7A839F;margin-left:4px}
+#c_name,#father_name,#mother_name,#pn,#sn,#cpn,#fm_oname,#pfc,#pfp,.ckn,#kids [data-f="name"]{text-transform:uppercase}

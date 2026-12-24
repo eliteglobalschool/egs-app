@@ -60,6 +60,12 @@ function inAppWin() {
   return { document: { write: (t) => { html += t; }, close: () => show() }, print: () => { try { fr && fr.contentWindow.print(); } catch (e) { /* ignore */ } }, focus: () => {}, close: () => { const x = $('.pvbg'); if (x) x.remove(); } };
 }
 
+// Names of children and parents are always written in CAPITALS (addresses, emails and notes are left as typed)
+const NAME_SEL = '#c_name,#father_name,#mother_name,#pn,#sn,#kids [data-f="name"],#cpn,#fm_oname,#pfc,#pfp,.ckn';
+document.addEventListener('input', (e) => {
+  const t = e.target; if (!t || !t.matches || !t.matches(NAME_SEL) || t.value === t.value.toUpperCase()) return;
+  const a = t.selectionStart, b = t.selectionEnd; t.value = t.value.toUpperCase(); try { t.setSelectionRange(a, b); } catch (x) { /* not a text box */ }
+});
 function askBox(msg, { input = false, value = '', ok = 'OK', cancel = 'Cancel', danger = false, optional = false } = {}) {
   return new Promise((resolve) => {
     const m = document.createElement('div'); m.className = 'askbg';
@@ -3764,6 +3770,7 @@ async function viewApplication(k) {
     <div id="aadLater" style="display:none">${fld('c_aad2', "Child's Aadhaar number, when it comes (12 digits)", '', 'inputmode="numeric" maxlength="14" placeholder="1234 5678 9012" autocomplete="off"')}
     <button class="btn small" id="saveAad" style="margin-top:8px">Save Aadhaar details</button><div class="small" id="aadMsg"></div></div></div></div>
     ${fld('c_emis', `EMIS number ${opt2('(if the child studied in Tamil Nadu)')}`, a.emis)}
+    ${fld('c_pen', `PEN – Permanent Education Number ${opt2('(11 digits – from the previous school\'s TC or report card, if the child has one)')}`, a.pen, 'inputmode="numeric" maxlength="11" placeholder="11-digit PEN" autocomplete="off"')}
   </section>
   <section class="card step" data-s="2">${sec(3, 'Parents')}
     ${carried || '<p class="small muted" style="margin:0 0 4px">We have filled in what you gave us in the enquiry. Please check and complete. If a parent is not part of the child\'s life, tick "Not applicable".</p>'}
@@ -3875,9 +3882,9 @@ async function viewApplication(k) {
     const prev = radio('p_on') === 'Yes', health = radio('a_health') === 'Yes', g = radio('c_gender');
     return {
       campus: radio('a_camp'), grade: v('a_grade'), ageDeclared: (() => { const r = ageCheck(v('c_dob'), v('a_grade'), k.ageOk); return r && r.warn && ageTick ? { grade: v('a_grade'), age: ymTxt(r.age), at: new Date().toISOString() } : null; })(),
-      childName: v('c_name'), dob: v('c_dob'), gender: g === 'Boy' ? 'Male' : g === 'Girl' ? 'Female' : g, foreign: radio('c_natT') === 'Foreign national', nationality: radio('c_natT') === 'Foreign national' ? v('c_country') : 'Indian', state: radio('c_natT') === 'Foreign national' ? '' : v('c_state'), passportNo: radio('c_natT') === 'Foreign national' ? v('c_pp').toUpperCase() : '', visaType: radio('c_natT') === 'Foreign national' ? v('c_visa') : '', passportExpiry: radio('c_natT') === 'Foreign national' ? v('c_ppx') : '', religion: v('c_rel'), community: v('c_comm'), caste: v('c_caste'), motherTongue: v('c_mt'), blood: v('c_blood'), noAadhaar: $('#c_noaad').checked, aadhaar: $('#c_noaad').checked || radio('c_natT') === 'Foreign national' ? '' : v('c_aad').replace(/\D/g, ''), aadhaar4: $('#c_noaad').checked ? '' : v('c_aad').replace(/\D/g, '').slice(-4), aadhaarEid: $('#c_noaad').checked ? v('c_eid') : '', emis: v('c_emis'),
-      father: { na: $('#father_na').checked, name: v('father_name'), mobile: mobile10(v('father_mob')), qualification: v('father_qual'), occupation: v('father_occ'), income: v('father_inc'), office: v('father_off') },
-      mother: { na: $('#mother_na').checked, name: v('mother_name'), mobile: mobile10(v('mother_mob')), qualification: v('mother_qual'), occupation: v('mother_occ'), income: v('mother_inc'), office: v('mother_off') },
+      childName: v('c_name').toUpperCase(), dob: v('c_dob'), gender: g === 'Boy' ? 'Male' : g === 'Girl' ? 'Female' : g, foreign: radio('c_natT') === 'Foreign national', nationality: radio('c_natT') === 'Foreign national' ? v('c_country') : 'Indian', state: radio('c_natT') === 'Foreign national' ? '' : v('c_state'), passportNo: radio('c_natT') === 'Foreign national' ? v('c_pp').toUpperCase() : '', visaType: radio('c_natT') === 'Foreign national' ? v('c_visa') : '', passportExpiry: radio('c_natT') === 'Foreign national' ? v('c_ppx') : '', religion: v('c_rel'), community: v('c_comm'), caste: v('c_caste'), motherTongue: v('c_mt'), blood: v('c_blood'), noAadhaar: $('#c_noaad').checked, aadhaar: $('#c_noaad').checked || radio('c_natT') === 'Foreign national' ? '' : v('c_aad').replace(/\D/g, ''), aadhaar4: $('#c_noaad').checked ? '' : v('c_aad').replace(/\D/g, '').slice(-4), aadhaarEid: $('#c_noaad').checked ? v('c_eid') : '', emis: v('c_emis'), pen: v('c_pen').replace(/\D/g, ''),
+      father: { na: $('#father_na').checked, name: v('father_name').toUpperCase(), mobile: mobile10(v('father_mob')), qualification: v('father_qual'), occupation: v('father_occ'), income: v('father_inc'), office: v('father_off') },
+      mother: { na: $('#mother_na').checked, name: v('mother_name').toUpperCase(), mobile: mobile10(v('mother_mob')), qualification: v('mother_qual'), occupation: v('mother_occ'), income: v('mother_inc'), office: v('mother_off') },
       address: v('h_addr'), email: v('h_mail'), livesWith: radio('h_live'),
       prevAttending: radio('p_on'), prevSchool: prev ? v('p_name') : '', prevBoard: prev ? radio('p_board') : '', prevClass: prev ? v('p_cls') : '', prevLeft: prev ? v('p_left') : '',
       reason: v('a_reason'), lang2: v('a_l2'), lang3: v('a_l3'), onlyChild: radio('a_only'), siblings: radio('a_only') === 'No' ? v('a_sib') : '',
@@ -3894,6 +3901,7 @@ async function viewApplication(k) {
     step.querySelectorAll('[data-req]').forEach((el) => { if (visible(el) && !String(el.value || '').trim()) bad(el, nameOf(el)); });
     step.querySelectorAll('[data-reqr]').forEach((el) => { if (visible(el) && !radio(el.dataset.reqr)) bad(el, el.dataset.name); });
     if (i === 0 && app.dob && app.grade) { const r = ageCheck(app.dob, app.grade, k.ageOk); if (r && r.warn && !ageTick) bad($('#c_dob'), 'the undertaking for the child\'s age (please read it and tick the box below the date of birth)'); if (r && !r.ok) bad($('#c_dob'), `the right class for the child's age (${ymTxt(r.age)} on ${niceDay(r.cutoff)} – ${app.grade} needs at least ${ymTxt(r.low)}${r.fits ? '; ' + r.fits + ' fits' : ''})`); }
+    if ($('#c_pen') && $('#c_pen').closest('.step') === step && app.pen && app.pen.length !== 11) bad($('#c_pen'), 'a correct 11-digit PEN (or leave it empty)');
     if (i === 1 && !app.foreign && !app.noAadhaar && app.aadhaar && !aadhaarOk(app.aadhaar)) bad($('#c_aad'), 'a correct 12-digit Aadhaar number (please check it again)');
     if (i === 1 && app.noAadhaar && app.aadhaarEid && ![14, 28].includes(app.aadhaarEid.replace(/\D/g, '').length)) bad($('#c_eid'), 'the enrolment ID as on the slip (14 digits, or 28 with the date and time)');
     if (i === 2) {
@@ -5471,7 +5479,7 @@ function applicationHtml(s, a, opts = {}) {
       ${row('15.', 'Siblings studying / brothers and sisters<br><small>(not cousins / nieces / nephews)</small>', v(a.siblings))}
       ${row('16.', '(a) Any Physical Disability', v(a.disability))}
       ${sub('(b) Any Serious Illness / Allergy', v(a.illness))}
-      ${row('17.', a.foreign ? 'Passport / Visa' : 'Aadhaar Card No.', `${aad || '<span class="blank"></span>'} &nbsp; EMIS No. : ${v(a.emis)}`)}
+      ${row('17.', a.foreign ? 'Passport / Visa' : 'Aadhaar Card No.', `${aad || '<span class="blank"></span>'} &nbsp; EMIS No. : ${v(a.emis)} &nbsp; PEN : ${v(a.pen)}`)}
     </table>
     <div class="decl2"><b>Declaration by the Parent</b>
       <p>I declare that the above information is complete and true to my knowledge. I also declare that no alteration in the Name, Date of Birth and Community will be demanded in future. I agree to abide by the rules &amp; regulations of the school and its Terms &amp; Conditions.</p>
@@ -6517,7 +6525,7 @@ function adminAppCard(s) {
   const line = (l, v) => (v ? `<tr><td class="muted">${l}</td><td>${esc(v)}</td></tr>` : '');
   const appHtml = a ? `<div class="scroll"><table>
     ${a.campus && (a.campus !== s.campus || (a.grade && a.grade !== s.grade)) ? `<tr><td class="muted">Applying to</td><td><b class="err" style="margin:0">${esc(campusShort(a.campus))} · ${esc(a.grade || '')}</b> (changed by parent)</td></tr>` : ''}
-    ${line('Name as per Aadhaar', a.childName)}${line('Date of birth', fmtDob(a.dob))}${line('Gender', a.gender)}${line('Community', a.community)}${line('Mother tongue', a.motherTongue)}${line('Blood group', a.blood)}${a.foreign ? line('Nationality', `${a.nationality} · Passport ${a.passportNo || ''} · ${a.visaType || ''}${a.passportExpiry ? ' · valid till ' + a.passportExpiry : ''}`) : ''}${line('Aadhaar', a.foreign ? 'Foreign national – not needed' : a.aadhaar ? fmtAadhaar(a.aadhaar) : a.noAadhaar ? 'Not yet available' + (a.aadhaarEid ? ' · Enrolment ID ' + a.aadhaarEid : '') : a.aadhaar4 ? 'XXXX XXXX ' + a.aadhaar4 : '')}${line('EMIS', a.emis)}
+    ${line('Name as per Aadhaar', a.childName)}${line('Date of birth', fmtDob(a.dob))}${line('Gender', a.gender)}${line('Community', a.community)}${line('Mother tongue', a.motherTongue)}${line('Blood group', a.blood)}${a.foreign ? line('Nationality', `${a.nationality} · Passport ${a.passportNo || ''} · ${a.visaType || ''}${a.passportExpiry ? ' · valid till ' + a.passportExpiry : ''}`) : ''}${line('Aadhaar', a.foreign ? 'Foreign national – not needed' : a.aadhaar ? fmtAadhaar(a.aadhaar) : a.noAadhaar ? 'Not yet available' + (a.aadhaarEid ? ' · Enrolment ID ' + a.aadhaarEid : '') : a.aadhaar4 ? 'XXXX XXXX ' + a.aadhaar4 : '')}${line('EMIS', a.emis)}${line('PEN', a.pen)}
     ${line('Father', [a.father?.name, a.father?.mobile, a.father?.occupation].filter(Boolean).join(' · '))}${line('Mother', [a.mother?.name, a.mother?.mobile, a.mother?.occupation].filter(Boolean).join(' · '))}
     ${line('Address', a.address)}${line('Previous school', [a.prevSchool, a.prevBoard, a.prevClass].filter(Boolean).join(' · '))}${line('Languages', [a.lang2, a.lang3].filter(Boolean).join(' / '))}${line('Siblings', a.siblings)}${line('Health', [a.disability, a.illness].filter(Boolean).join(' · '))}
   </table></div>` : '<p class="muted" style="margin:0">Parent has not filled the application form yet.</p>';
