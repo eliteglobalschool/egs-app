@@ -1638,14 +1638,14 @@ function roundsCard(s, R) {
     ${isMgmt ? `<p class="small" style="margin:0 0 8px">${scLine(s)}</p>` : ''}
     
     ${appFacts(s)}
-    <details class="rnd" ${I.at ? '' : 'open'}><summary><b>4 · Student Interaction</b> ${isMgmt ? roundPts(s, 'inter') : ''} <span class="small muted">${rWho(I)}</span></summary>
+    <details class="rnd" ${I.at ? 'data-done="1"' : 'open'}><summary><b>4 · Student Interaction</b> ${isMgmt ? roundPts(s, 'inter') : ''} <span class="small muted">${rWho(I)}</span></summary>
       <div class="grid2"><div><label for="ri_by">Conducted by</label><input id="ri_by" list="ri_staff" autocomplete="off" value="${esc(I.conductedBy || '')}" placeholder="Start typing – from the Employee Master" ${canI ? '' : 'disabled'}><datalist id="ri_staff"></datalist></div>
       <div><label for="ri_place">Class placement suggestion</label><select id="ri_place" ${canI ? '' : 'disabled'}>${gradeOpts(I.place)}</select></div></div>
       ${INT_TAGS.map(([l, o]) => tagRow('data-itg', l, o, I.tags || [], !canI)).join('')}
       ${isMgmt ? `<div class="vpts" style="grid-template-columns:repeat(2,1fr)">${scSel(s, 'written')}</div>` : ''}
       <label for="ri_notes" style="margin-top:6px">One line, if needed</label><input id="ri_notes" value="${esc(I.notes || '')}" placeholder="e.g. Loves drawing; needs help holding the pencil" ${canI ? '' : 'disabled'}>
       ${canI ? '<button class="btn small" id="ri_save" style="margin-top:8px">Save Interaction notes</button>' : ''}</details>
-    <details class="rnd" ${I.at && !V.at ? 'open' : ''}><summary><b>5 · Vice Principal's round</b> ${isMgmt ? roundPts(s, 'vp') : ''} <span class="small muted">${rWho(V)}</span></summary>
+    <details class="rnd" ${V.at ? 'data-done="1"' : ''} ${I.at && !V.at ? 'open' : ''}><summary><b>5 · Vice Principal's round</b> ${isMgmt ? roundPts(s, 'vp') : ''} <span class="small muted">${rWho(V)}</span></summary>
       <p class="small muted" style="margin:4px 0 6px">Tap what applies – no typing needed. Fees are explained by the Admin Manager in step 7.</p>
       <details class="vguide"><summary class="small"><b>Questions to ask (guide)</b></summary>${askList([...VP_FAM_Q, ...VP_KID_Q].flatMap((q) => q[3].slice(0, 2)).concat(['How long does the child use a screen each day, and on what?']))}</details>
       <h4 style="margin:8px 0 2px">The family <span class="small muted" style="font-weight:400">${FR.from ? `· copied from ${esc(FR.from)}'s round – change only what is different` : FR.at ? '· ' + rWho(FR) + ' · shared with brothers and sisters' : '· once for brothers and sisters'}</span></h4>
@@ -1657,7 +1657,7 @@ function roundsCard(s, R) {
       ${isMgmt ? `<div class="vpts">${scSel(s, 'parent')}${scSel(s, 'engage')}${scSel(s, 'well')}${scSel(s, 'distance')}</div>` : ''}
       <label for="rv_notes" style="margin-top:6px">One line, if needed</label><input id="rv_notes" value="${esc(V.notes || '')}" placeholder="e.g. Grandmother passed away last year – settling-in support" ${isMgmt ? '' : 'disabled'}>
       ${isMgmt ? '<button class="btn small" id="rv_save" style="margin-top:8px">Save Vice Principal\'s round</button>' : ''}</details>
-    <details class="rnd" ${V.at && !P.signed ? 'open' : ''}><summary><b>6 · Principal's round (Parents Meeting)</b> ${isMgmt ? roundPts(s, 'prin') : ''} <span class="small muted">${P.signed ? '✓ signed off · ' : ''}${rWho(P)}</span></summary>
+    <details class="rnd" ${P.signed ? 'data-done="1"' : ''} ${V.at && !P.signed ? 'open' : ''}><summary><b>6 · Principal's round (Parents Meeting)</b> ${isMgmt ? roundPts(s, 'prin') : ''} <span class="small muted">${P.signed ? '✓ signed off · ' : ''}${rWho(P)}</span></summary>
       <div class="grid2"><div><label for="rp_place">Class placement</label><select id="rp_place" ${isMgmt ? '' : 'disabled'}>${gradeOpts(P.place)}</select></div>
       <div><label for="rp_sec">Section (if decided)</label><input id="rp_sec" value="${esc(P.section || '')}" placeholder="e.g. A" ${isMgmt ? '' : 'disabled'}></div></div>
       ${PRIN_TAGS.map(([l, o]) => tagRow('data-ptg', l, o, P.tags || [], !isMgmt)).join('')}
@@ -1665,7 +1665,7 @@ function roundsCard(s, R) {
       <label for="rp_notes" style="margin-top:6px">One line, if needed</label><input id="rp_notes" value="${esc(P.notes || '')}" placeholder="e.g. Review progress after the first month" ${isMgmt ? '' : 'disabled'}>
       ${isMgmt ? `<label style="display:flex;gap:8px;align-items:center;font-weight:600;margin-top:8px"><input id="rp_sign" type="checkbox" ${P.signed ? 'checked' : ''} style="width:18px;min-height:18px"> Parents Meeting held – signed off by the Principal</label>
       <button class="btn small" id="rp_save" style="margin-top:8px">Save Principal's round</button>` : (P.signed ? '' : '<p class="small muted">Waiting for the Principal.</p>')}</details>
-    <details class="rnd" ${P.signed && !O.at ? 'open' : ''}><summary><b>7–8 · Admission office – fees, referral and the offer</b> ${isMgmt ? roundPts(s, 'office') : ''} <span class="small muted">${rWho(O)}</span></summary>
+    <details class="rnd" ${O.at ? 'data-done="1"' : ''} ${P.signed && !O.at ? 'open' : ''}><summary><b>7–8 · Admission office – fees, referral and the offer</b> ${isMgmt ? roundPts(s, 'office') : ''} <span class="small muted">${rWho(O)}</span></summary>
       <div class="checks" style="margin-top:6px">${OFFICE_FEE_CHECKS.map((c, i) => `<label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" data-ofc="${i}" ${(O.checks || []).includes(i) ? 'checked' : ''} ${canI ? '' : 'disabled'} style="width:18px;min-height:18px"> ${esc(c)}</label>`).join('')}</div>
       ${isMgmt ? `<div class="grid2" style="margin-top:6px">${scSel(s, 'income')}</div>` : ''}
       <label for="ro_notes">Admin Manager's notes <span class="small muted">· tap a phrase to add it</span></label>${canI ? phraseChips('ro_notes') : ''}${ta('ro_notes', O.notes, 'Plan chosen, questions asked, follow-ups…', !canI)}
@@ -1678,6 +1678,27 @@ function roundsCard(s, R) {
 }
 function bindRounds(s, R, reload) {
   if (!$('#rcard')) return;
+  // a round already saved is shown locked; "Change" opens it again (the referral and the offer inside step 7–8 are not locked here)
+  $$('#rcard details.rnd[data-done]').forEach((d) => {
+    const own = (el) => !el.closest('.r4sub');
+    const ctl = [...d.querySelectorAll('input,select,textarea')].filter(own), btn = [...d.querySelectorAll('button[id$="_save"]')].filter(own)[0], chips = [...d.querySelectorAll('[data-ph]')].filter(own);
+    if (!btn) return;
+    ctl.forEach((x) => { x.dataset.wasDis = x.disabled ? '1' : ''; x.disabled = true; }); chips.forEach((x) => (x.style.display = 'none'));
+    btn.style.display = 'none';
+    const ch = document.createElement('div'); ch.className = 'rlock'; ch.innerHTML = '<span>✓ Saved – locked</span><button class="btn ghost small" type="button">Change</button>';
+    btn.after(ch);
+    ch.querySelector('button').onclick = () => { ctl.forEach((x) => { if (!x.dataset.wasDis) x.disabled = false; }); chips.forEach((x) => (x.style.display = '')); btn.style.display = ''; ch.remove(); };
+  });
+  // the status follows the rounds already saved (e.g. the Interaction was saved before the documents were verified)
+  (async () => {
+    const st = s.status || 'Enquiry', rk = STATUS.indexOf(st), I = R.inter || {}, P = R.prin || {};
+    if (rk < STATUS.indexOf('Documents verified') || rk >= STATUS.indexOf('Parents Meeting done')) return;
+    let to = '';
+    if (I.at && rk < STATUS.indexOf('Interaction done')) to = 'Interaction done';
+    if (I.at && P.signed) to = 'Parents Meeting done';
+    if (!to) return;
+    try { if (P.signed && !s.prinSigned) await updateDoc(doc(db, 'students', s.id), { prinSigned: true }); await setStatus(s, to); toast(`Status brought up to date: ${to}.`); reload(); } catch (e) { /* not allowed for this login */ }
+  })();
   // "Conducted by": staff of this campus from the Employee Master (teachers and coordinators first)
   if ($('#ri_staff')) (async () => {
     try {
@@ -1695,7 +1716,7 @@ function bindRounds(s, R, reload) {
       await setDoc(doc(db, 'rounds', s.id), { [key]: { ...val, by: me, at: now() }, studentId: s.id, campus: s.campus, updated: serverTimestamp() }, { merge: true });
       if (extra) await updateDoc(doc(db, 'students', s.id), extra);
       const st = s.status || 'Enquiry';
-      if (key === 'inter' && st === 'Documents verified') await setStatus(s, 'Interaction done');
+      if (key === 'inter' && st === 'Documents verified') { await setStatus(s, R.prin && R.prin.signed ? 'Parents Meeting done' : 'Interaction done'); }
       if (key === 'prin' && val.signed && st === 'Interaction done') await setStatus(s, 'Parents Meeting done');
       toast('Saved.'); reload();
     } catch (e) { toast(niceError(e)); }
@@ -4481,18 +4502,19 @@ function refStaffCard(s) {
   const r = s.referral || {};
   return `<div class="card" data-fold id="refcard"><h2>Referral (2027–28) <span class="fsum">${r.answer === 'yes' ? esc(r.name || r.mobile) : r.answer === 'no' ? 'Not referred' : 'Ask the parent'}</span></h2>
     <p class="small" style="margin:0 0 8px">Ask politely, before mentioning any benefit: <i>"Dear Sir / Madam, did any of our existing parents refer you to Elite? If yes, may we have their name and registered mobile number?"</i></p>
-    ${canAdm(s.campus) ? `<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
+    ${canAdm(s.campus) ? `<div id="rf_edit" ${r.answer ? 'style="display:none"' : ''}><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">
       <div><label for="rf_m">Referring parent's registered mobile</label><input id="rf_m" inputmode="numeric" maxlength="10" value="${esc(r.mobile || '')}" style="width:170px"></div>
       <button class="btn small" id="rf_save">Find and save</button><button class="btn ghost small" id="rf_no">Not referred</button></div>
       <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500;margin-top:8px"><input id="rf_dec" type="checkbox" style="width:18px;min-height:18px;margin-top:2px"> I asked the parent: this child has not studied at Elite before, and the family had not enquired or applied before this referral.</label>
       <label for="rf_q" style="margin-top:10px">Not sure of the number? Search by the child's name, the parent's name or the class</label>
-      <input id="rf_q" placeholder="e.g. Ayaan Grade 3, or the father's name" autocomplete="off"><div id="rf_res" class="small"></div>` : ''}
-    <div id="rf_out" class="small" style="margin-top:8px">${r.answer === 'yes' ? `Referred by <b>${esc(r.name || '')}</b> (${esc(r.mobile)}).` : ''}</div>
+      <input id="rf_q" placeholder="e.g. Ayaan Grade 3, or the father's name" autocomplete="off"><div id="rf_res" class="small"></div></div>` : ''}
+    <div id="rf_out" class="small" style="margin-top:8px">${r.answer === 'yes' ? `✓ Referred by <b>${esc(r.name || '')}</b> (${esc(r.mobile)}).` : r.answer === 'no' ? '✓ Not referred.' : ''}${r.answer && canAdm(s.campus) ? ' <button class="linkbtn small" id="rf_chg" type="button">Change</button>' : ''}</div>
     <div id="rf_code" style="margin-top:8px"></div></div>`;
 }
 async function bindRefStaff(s, reload) {
   if (!$('#refcard')) return;
   const r = s.referral || {}, out = $('#rf_code');
+  if ($('#rf_chg')) $('#rf_chg').onclick = () => { $('#rf_edit').style.display = ''; $('#rf_chg').remove(); };
   const famOf = async (m) => {
     const f = await getDoc(doc(db, 'families', m)); if (!f.exists()) return null;
     const ks = (await getDocs(query(collection(db, 'students'), where('familyId', '==', m)))).docs.map((d) => d.data()).filter((k) => k.existing || k.status === 'Enrolment Confirmed');
