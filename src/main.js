@@ -957,7 +957,7 @@ async function loadContNotes(force) {
   try {
     const since = new Date(Date.now() - 21 * 864e5).toISOString(), mc = myCampus(), rd = new Set(contReadGet());
     const q = await getDocs(query(collection(db, 'students'), where('cont2728.at', '>=', since), limit(300)));
-    CONTN.list = q.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => mc === 'BOTH' || x.campus === mc).map((x) => {
+    CONTN.list = q.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => !x.demo && (mc === 'BOTH' || x.campus === mc)).map((x) => {
       const c = x.cont2728 || {}, yes = c.choice === 'continue', id = `cont_${x.id}_${c.at}`;
       return { id, cont: true, sid: x.id, tag: 'cont', link: '?tab=cont', at: c.at, read: rd.has(id),
         title: yes ? 'Continue form – Continuing in 2027–28' : 'Continue form – Not continuing',
@@ -1359,7 +1359,7 @@ function viewTeacher() {
     $('#tl').innerHTML = rows.length ? `<div class="scroll"><table><tr><th>#</th><th>Name</th><th>Section</th><th>Admission No.</th></tr>${rows.map((x, n) => `<tr><td>${n + 1}</td><td>${esc(x.name)}</td><td>${esc(x.section || '–')}</td><td>${esc(x.admissionNo || '')}</td></tr>`).join('')}</table></div>` : '<span class="muted">No students in this class yet.</span>';
   };
   $('#tc').onchange = fillG; $('#tg').onchange = fillS; $('#ts').onchange = draw;
-  getDocs(query(collection(db, 'students'), where('status', '==', 'Enrolment Confirmed'))).then((snap) => { all = snap.docs.map((d) => ({ id: d.id, ...d.data() })); fillG(); }).catch((e) => { $('#tl').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; });
+  getDocs(query(collection(db, 'students'), where('status', '==', 'Enrolment Confirmed'))).then((snap) => { all = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => !x.demo); fillG(); }).catch((e) => { $('#tl').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; });
 }
 
 // ---------- admin ----------
@@ -1431,7 +1431,8 @@ function statusGroup(st) {
 async function loadStudents() {
   const c = myCampus();
   const q = c === 'BOTH' ? query(collection(db, 'students'), limit(5000)) : query(collection(db, 'students'), where('campus', '==', c), limit(5000));
-  return cachedList('students-' + c, async () => (await getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() })));
+  // the demo family (for showing the parent app to Management) never appears in staff lists, counts or reports
+  return cachedList('students-' + c, async () => (await getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => !x.demo));
 }
 function downloadCsv(name, rows) {
   const csv = rows.map((r) => r.map((v) => { v = String(v ?? ''); return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }).join(',')).join('\r\n');
@@ -2113,7 +2114,7 @@ async function importExisting(file, box) {
   box.innerHTML = '<p class="muted small">Checking against the app…</p>';
   let studs = [], nos = {};
   try {
-    studs = (await getDocs(query(collection(db, 'students'), limit(5000)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+    studs = (await getDocs(query(collection(db, 'students'), limit(5000)))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => !x.demo);
     (await getDocs(query(collection(db, 'admissionNos'), limit(5000)))).docs.forEach((d) => (nos[d.id] = d.data().studentId));
   } catch (e) { box.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
   const seen = new Set(), plan = [];
