@@ -177,13 +177,13 @@ service cloud.firestore {
         && request.resource.data.status in ['Enquiry', 'Application submitted', 'Documents verified', 'Slot booked', 'Interaction done', 'Parents Meeting done', 'Admission Offered'];
       allow update: if isAdmin() || (signedIn() && myFamily() == resource.data.familyId && (
         // the form: editable until submitted; after that locked (only documents can be re-uploaded) unless the office unlocks it
-        (resource.data.status in ['Enquiry', 'Application submitted', 'Slot booked']
+        ((resource.data.status in ['Enquiry', 'Application submitted', 'Slot booked'] || resource.data.get('appUnlocked', false) == true)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['application', 'appUpdated', 'appSubmitted', 'appSubmittedAt', 'appUnlocked', 'status'])
           // status may only move Enquiry → Application submitted, when the fee was already paid at the office (₹300 paper form)
           && (request.resource.data.status == resource.data.status
               || (resource.data.status == 'Enquiry' && request.resource.data.status == 'Application submitted'
                   && resource.data.get('appFee', null) != null && request.resource.data.get('appSubmitted', false) == true))
-          && request.resource.data.get('appUnlocked', false) == false
+          && (request.resource.data.get('appUnlocked', false) == false || resource.data.get('appUnlocked', false) == true)
           && (resource.data.get('appSubmitted', false) == false || resource.data.get('appUnlocked', false) == true
               || request.resource.data.application.diff(resource.data.application).affectedKeys().hasOnly(['docs', 'photoThumb'])
               // a child without Aadhaar: the parent may add the enrolment ID / Aadhaar number later
