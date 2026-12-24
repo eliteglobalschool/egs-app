@@ -857,3 +857,10 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .pl-h{align-items:center}
 .pl-both{display:inline-block;vertical-align:middle;margin-left:8px;font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.3px;color:#24357a;background:#EAF0FF;border:1px solid #CFDAF7;padding:3px 10px;border-radius:99px}
 @media(max-width:600px){.pl-h>span.pl-hi{width:38px;height:38px;flex-basis:38px;font-size:20px}.pl-both{font-size:10.5px;margin-left:4px}}
+/* referral panel: back to the plain gold gift wrap, with bigger text */
+.pl-refl{flex:0 0 210px;padding:24px 14px;background:linear-gradient(160deg,#F2C46B,#D9A441)}
+.pl-refl:before{display:none}
+.pl-gift{font-size:46px;margin-bottom:4px}
+.pl-refamt{font-size:44px;font-weight:900;color:#24336A;background:none;box-shadow:none;padding:0;margin:2px 0;border-radius:0}
+.pl-refsub{font-size:17px;font-weight:800;color:#24336A;background:none;padding:0;margin:0;line-height:1.3;display:block}
+@media(max-width:560px){.pl-refamt{font-size:36px}.pl-refsub{font-size:15px}.pl-gift{font-size:36px}}
