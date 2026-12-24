@@ -155,6 +155,16 @@ function monthsOn(dob, on) {
   const [y, m, d] = dob.split('-').map(Number), [Y, M, D] = on.split('-').map(Number);
   let n = (Y - y) * 12 + (M - m); if (D < d) n--; return n;
 }
+// age in years, months and days on a date (e.g. 4 years 3 months 20 days)
+function ageYMD(dob, on) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dob || '') || !/^\d{4}-\d{2}-\d{2}/.test(on || '')) return '';
+  const [y, m, d] = dob.split('-').map(Number), [Y, M, D] = on.slice(0, 10).split('-').map(Number);
+  let mo = (Y - y) * 12 + (M - m), dd = D - d;
+  if (dd < 0) { mo--; dd += new Date(Date.UTC(Y, M - 1, 0)).getUTCDate(); }
+  if (mo < 0) return '';
+  const yy = Math.floor(mo / 12), mm = mo % 12, pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  return [pl(yy, 'year'), mm ? pl(mm, 'month') : '', dd ? pl(dd, 'day') : ''].filter(Boolean).join(' ');
+}
 const ymTxt = (n) => `${Math.floor(n / 12)} year${Math.floor(n / 12) === 1 ? '' : 's'}${n % 12 ? ` ${n % 12} month${n % 12 === 1 ? '' : 's'}` : ''}`;
 // ok: may apply · warn: below the eligible age but accepted with a parent declaration · fits: the highest class the child may apply for
 function ageCheck(dob, grade, ageOk) {
@@ -162,12 +172,12 @@ function ageCheck(dob, grade, ageOk) {
   if (age === null || need === null) return null;
   const fits = [...GRADES].reverse().find((g) => age >= minMonthsFor(g, true)) || '';
   const relaxed = !!(ageOk && ageOk.grade === grade);
-  return { age, need, low, ok: age >= low || relaxed, warn: !relaxed && age >= low && age < need, relaxed, fits, cutoff: c.cutoff };
+  return { ymd: ageYMD(dob, c.cutoff), age, need, low, ok: age >= low || relaxed, warn: !relaxed && age >= low && age < need, relaxed, fits, cutoff: c.cutoff };
 }
 const AGE_DECL = (name, grade) => `I request the school to consider ${name} for ${grade}. I understand that the school will decide on the admission, and that if government or board age rules require it later, or ${name} moves to a school or state that follows a different age rule, ${name} may need to repeat a class – in this school or another. I will sign this request at the campus office on the Interaction Slot day.`;
 const ageLine = (r, name = 'The child', grade = 'this class', staff = false) => {
   if (!r) return '';
-  const on = esc(ordDate(r.cutoff)), nm = esc(name), gr = esc(grade), age = `<b>${ymTxt(r.age)}</b>`, nep = `The age for ${gr} is <b>${ymTxt(r.need)}</b>, in line with NEP 2020`;
+  const on = esc(ordDate(r.cutoff)), nm = esc(name), gr = esc(grade), age = `<b>${(r.ymd || ymTxt(r.age))}</b>`, nep = `The age for ${gr} is <b>${ymTxt(r.need)}</b>, in line with NEP 2020`;
   const fitWarn = r.fits && r.age < minMonthsFor(r.fits);
   const relax = ''; // the internal "considered from" age is for the school only – never shown to parents
   if (r.relaxed) return `${nm} will be ${age} on ${on} – <b>age relaxation approved</b> by the school.`;
@@ -240,7 +250,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], WDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const toDateObj = (v) => { if (!v) return null; if (v.toDate) return v.toDate(); if (v.seconds) return new Date(v.seconds * 1000); if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return new Date(v + 'T12:00:00+05:30'); const d = new Date(v); return isNaN(d) ? null : d; };
 const istParts = (d) => { const x = new Date(d.getTime() + 5.5 * 3600e3); return { y: x.getUTCFullYear(), m: x.getUTCMonth(), d: x.getUTCDate(), w: x.getUTCDay(), h: x.getUTCHours(), mi: x.getUTCMinutes() }; };
-const dmy = (v, day = true) => { const d = toDateObj(v); if (!d) return v ? String(v) : ''; const p = istParts(d); return `${day ? WDAY[p.w] + ', ' : ''}${String(p.d).padStart(2, '0')} ${MON[p.m]} ${p.y}`; };
+const dmy = (v, day = false) => { const d = toDateObj(v); if (!d) return v ? String(v) : ''; const p = istParts(d); return `${day ? WDAY[p.w] + ', ' : ''}${String(p.d).padStart(2, '0')} ${MON[p.m]} ${p.y}`; };
 const dmyTime = (v) => { const d = toDateObj(v); if (!d) return v ? String(v) : ''; const p = istParts(d); const h = p.h % 12 || 12; return `${dmy(d)}, ${h}:${String(p.mi).padStart(2, '0')} ${p.h < 12 ? 'am' : 'pm'}`; };
 const fmtDob = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? dmy(d, false) : d || '');
 const FOLD_MEM = new Map(); // which collapsible cards the person opened or closed (kept while the app is open)
@@ -1822,7 +1832,7 @@ async function studentDetail(s) {
         ${s.undertakingFile ? `<div class="small muted" style="margin-top:4px">Signed letter on record – attached by ${esc(s.undertakingFile.by || '')}, ${esc(fmtDate(s.undertakingFile.at))}. It stays with ${esc(s.name)}'s record (for TC or any question later).</div>` : ''}${!s.undertakingSigned ? '<div class="small" style="margin-top:4px"><b>Collect the signed undertaking letter before the admission is offered.</b></div>' : ''}` : ''}${r.relaxed ? ` <span class="small muted">(${esc(s.ageOk.by || '')}${s.ageOk.note ? ': ' + esc(s.ageOk.note) : ''})</span>` : ''}
       ${S.profile.role === 'admin' && !r.ok ? `<div class="row" style="gap:6px;margin-top:8px;align-items:center"><input id="agen" placeholder="Reason (e.g. Principal approved, sibling, transfer)" style="flex:1;min-width:180px"><button class="btn small" data-ageok="${esc(s.id)}" data-g="${esc(gr)}">Allow ${esc(gr)} (age relaxation)</button></div>` : ''}
       ${S.profile.role === 'admin' && r.relaxed ? `<button class="linkbtn small" data-ageno="${esc(s.id)}">Remove the relaxation</button>` : ''}</div>`; })()}
-  ${(() => { const dob = s.dob || (s.application || {}).dob; if (!dob) return '<p style="margin:10px 0 0">Date of birth: <b>not given yet</b></p>'; const n = monthsOn(dob, ageCfg().cutoff); return `<p style="margin:10px 0 0">Date of birth: <b>${esc(fmtDob(dob))}</b>${n !== null ? ` · Age on ${esc(ordDate(ageCfg().cutoff))}: <b>${ymTxt(n)}</b>` : ''}</p>`; })()}
+  ${(() => { const dob = s.dob || (s.application || {}).dob; if (!dob) return '<p style="margin:10px 0 0">Date of birth: <b>not given yet</b></p>'; const n = ageYMD(dob, ageCfg().cutoff); return `<p style="margin:10px 0 0">Date of birth: <b>${esc(fmtDob(dob))}</b>${n ? ` · Age on ${esc(ordDate(ageCfg().cutoff))}: <b>${n}</b>` : ''}</p>`; })()}
   <p style="margin:10px 0 0">${s.existing ? '' : `Application SL. No.: <b>${esc(s.appSlNo || (s.appFee ? '–' : 'After ₹500 is paid'))}</b> · `}Admission No.: <b>${esc(s.admissionNo || 'Not given yet')}</b></p>
   ${R.__strip ? '' : `
   <div class="row" style="margin-top:12px" id="acts">
@@ -3311,13 +3321,13 @@ async function paneEnquiries() {
     return out.sort((a, b) => (!!a.done - !!b.done) || (a.r.ok - b.r.ok));
   })();
   const ageMsg = (x) => { const c = x.campus === 'STAR' ? 'STAR' : 'SMART', ph = (SCHOOL_HEAD[c] || {}).ph || '', nm = x.child || 'your child', cut = niceDay(x.r.cutoff).replace(/^\w+, /, '');
-    return `Assalamu Alaikum WRWB and Warm Greetings, ${x.parent || ''},\n\nThank you for choosing Elite Global School for ${nm}.\n\nFor 2027–28 the school goes by the child's age on ${cut}. ${nm} will be ${ymTxt(x.r.age)} on that date.\n\n` +
-      (x.r.ok ? `The required age for ${x.grade} is ${ymTxt(x.r.need)}. As ${nm} will be ${ymTxt(x.r.age)}, the admission can be considered on an undertaking letter from the parent (a tick box in the application form, and the signed letter on the Interaction Slot day). Please note this is only a request for consideration – the final decision rests with the school.`
+    return `Assalamu Alaikum WRWB and Warm Greetings, ${x.parent || ''},\n\nThank you for choosing Elite Global School for ${nm}.\n\nFor 2027–28 the school goes by the child's age on ${cut}. ${nm} will be ${(x.r.ymd || ymTxt(x.r.age))} on that date.\n\n` +
+      (x.r.ok ? `The required age for ${x.grade} is ${ymTxt(x.r.need)}. As ${nm} will be ${(x.r.ymd || ymTxt(x.r.age))}, the admission can be considered on an undertaking letter from the parent (a tick box in the application form, and the signed letter on the Interaction Slot day). Please note this is only a request for consideration – the final decision rests with the school.`
         : `The required age for ${x.grade} is ${ymTxt(x.r.need)}, so ${nm} is eligible for ${x.r.fits || 'a class next year'}${!x.r.fits ? '' : gradesFor(c).includes(x.r.fits) ? '. We will gladly take the application for ' + x.r.fits + ' – please reply YES and we will change it for you' : ', which is at our Smart Campus, Madhavaram. Please reply YES if you would like us to move the application there'}.`) +
       `\n\nFor any question please call us on ${ph}.\n\n— Admissions Office, ${c === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram'}`; };
   const ageCard = () => !ageRows.length ? '' : `<div class="card" data-fold="${ageRows.some((x) => !x.done) ? 'open' : ''}" data-key="fu-age"><h2>Age check – class does not fit the child's age <span class="pill ${ageRows.some((x) => !x.done) ? 'y' : ''}">${ageRows.filter((x) => !x.done).length}</span></h2>
     <p class="muted small" style="margin:0 0 8px">Age on ${esc(niceDay(ageCfg().cutoff))}. ⛔ = too young for the class asked (the parent cannot submit it). ⚠️ = below the required age – can be considered on an undertaking letter. "WhatsApp" opens a ready message on this phone – you press Send. It is then marked as told.</p>
-    <div class="list">${ageRows.map((x, i) => `<div class="item"><div class="grow"><b>${x.r.ok ? '⚠️' : '⛔'} ${esc(x.child || '')}</b> · ${esc(x.grade)} · ${esc(campusShort(x.campus))} · <span class="small">${ymTxt(x.r.age)}${x.r.ok ? '' : x.r.fits ? ' → fits ' + esc(x.r.fits) : ''}</span>
+    <div class="list">${ageRows.map((x, i) => `<div class="item"><div class="grow"><b>${x.r.ok ? '⚠️' : '⛔'} ${esc(x.child || '')}</b> · ${esc(x.grade)} · ${esc(campusShort(x.campus))} · <span class="small">${(x.r.ymd || ymTxt(x.r.age))}${x.r.ok ? '' : x.r.fits ? ' → fits ' + esc(x.r.fits) : ''}</span>
       <div class="small muted">${esc(x.parent || '')} · ${esc(x.mobile || '')} · ${esc(x.status)}${x.done ? ` · <span class="ok">told ${esc(fmtDate(x.done.at))}${x.done.by ? ' by ' + esc(x.done.by) : ''}</span>` : ''}</div></div>
       <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(x.mobile)}">Call</a><a class="btn ${x.done ? 'ghost ' : ''}small" data-agewa="${i}" target="_blank" rel="noopener" href="https://wa.me/91${esc(mobile10(x.mobile))}?text=${encodeURIComponent(ageMsg(x))}">WhatsApp</a></div></div>`).join('')}</div></div>`;
   pane.innerHTML = `<div class="card filters"><div class="row"><input id="eq" class="grow" style="min-width:220px" placeholder="Search name, mobile, child, area or LD / ENQ no.">
@@ -3894,7 +3904,7 @@ async function viewApplication(k) {
   const collect = () => {
     const prev = radio('p_on') === 'Yes', health = radio('a_health') === 'Yes', g = radio('c_gender');
     return {
-      campus: radio('a_camp'), grade: v('a_grade'), ageDeclared: (() => { const r = ageCheck(v('c_dob'), v('a_grade'), k.ageOk); return r && r.warn && ageTick ? { grade: v('a_grade'), age: ymTxt(r.age), at: new Date().toISOString() } : null; })(),
+      campus: radio('a_camp'), grade: v('a_grade'), ageDeclared: (() => { const r = ageCheck(v('c_dob'), v('a_grade'), k.ageOk); return r && r.warn && ageTick ? { grade: v('a_grade'), age: (r.ymd || ymTxt(r.age)), at: new Date().toISOString() } : null; })(),
       childName: v('c_name').toUpperCase(), dob: v('c_dob'), gender: g === 'Boy' ? 'Male' : g === 'Girl' ? 'Female' : g, foreign: radio('c_natT') === 'Foreign national', nationality: radio('c_natT') === 'Foreign national' ? v('c_country') : 'Indian', state: radio('c_natT') === 'Foreign national' ? '' : v('c_state'), passportNo: radio('c_natT') === 'Foreign national' ? v('c_pp').toUpperCase() : '', visaType: radio('c_natT') === 'Foreign national' ? v('c_visa') : '', passportExpiry: radio('c_natT') === 'Foreign national' ? v('c_ppx') : '', religion: v('c_rel'), community: v('c_comm'), caste: v('c_caste'), motherTongue: v('c_mt'), blood: v('c_blood'), noAadhaar: $('#c_noaad').checked, aadhaar: $('#c_noaad').checked || radio('c_natT') === 'Foreign national' ? '' : v('c_aad').replace(/\D/g, ''), aadhaar4: $('#c_noaad').checked ? '' : v('c_aad').replace(/\D/g, '').slice(-4), aadhaarEid: $('#c_noaad').checked ? v('c_eid') : '', emis: v('c_emis'), pen: v('c_pen').replace(/\D/g, ''),
       father: { na: $('#father_na').checked, name: v('father_name').toUpperCase(), mobile: mobile10(v('father_mob')), qualification: v('father_qual'), occupation: v('father_occ'), income: v('father_inc'), office: v('father_off') },
       mother: { na: $('#mother_na').checked, name: v('mother_name').toUpperCase(), mobile: mobile10(v('mother_mob')), qualification: v('mother_qual'), occupation: v('mother_occ'), income: v('mother_inc'), office: v('mother_off') },
@@ -3913,7 +3923,7 @@ async function viewApplication(k) {
     step.querySelectorAll('.miss').forEach((el) => el.classList.remove('miss'));
     step.querySelectorAll('[data-req]').forEach((el) => { if (visible(el) && !String(el.value || '').trim()) bad(el, nameOf(el)); });
     step.querySelectorAll('[data-reqr]').forEach((el) => { if (visible(el) && !radio(el.dataset.reqr)) bad(el, el.dataset.name); });
-    if (i === 0 && app.dob && app.grade) { const r = ageCheck(app.dob, app.grade, k.ageOk); if (r && r.warn && !ageTick) bad($('#c_dob'), 'the undertaking for the child\'s age (please read it and tick the box below the date of birth)'); if (r && !r.ok) bad($('#c_dob'), `the right class for the child's age (${ymTxt(r.age)} on ${niceDay(r.cutoff)} – ${app.grade} needs at least ${ymTxt(r.low)}${r.fits ? '; ' + r.fits + ' fits' : ''})`); }
+    if (i === 0 && app.dob && app.grade) { const r = ageCheck(app.dob, app.grade, k.ageOk); if (r && r.warn && !ageTick) bad($('#c_dob'), 'the undertaking for the child\'s age (please read it and tick the box below the date of birth)'); if (r && !r.ok) bad($('#c_dob'), `the right class for the child's age (${(r.ymd || ymTxt(r.age))} on ${niceDay(r.cutoff)} – ${app.grade} needs at least ${ymTxt(r.low)}${r.fits ? '; ' + r.fits + ' fits' : ''})`); }
     if ($('#c_pen') && $('#c_pen').closest('.step') === step && app.pen && app.pen.length !== 11) bad($('#c_pen'), 'a correct 11-digit PEN (or leave it empty)');
     if (i === 1 && !app.foreign && !app.noAadhaar && app.aadhaar && !aadhaarOk(app.aadhaar)) bad($('#c_aad'), 'a correct 12-digit Aadhaar number (please check it again)');
     if (i === 1 && app.noAadhaar && app.aadhaarEid && ![14, 28].includes(app.aadhaarEid.replace(/\D/g, '').length)) bad($('#c_eid'), 'the enrolment ID as on the slip (14 digits, or 28 with the date and time)');
@@ -4114,7 +4124,7 @@ document.addEventListener('click', async (e) => {
     <div class="sub">Sub: Request for admission of ${esc(a.childName || st.name)} to ${esc(gr)} (2027–28)</div>
     <p>Respected Sir / Madam,</p>
     <p>I have applied for admission of my child, <b>${esc(a.childName || st.name)}</b> (date of birth ${esc(fmtDob(dob))}), to <b>${esc(gr)}</b> at your ${esc(c === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram')} for the academic year 2027–28.</p>
-    <p>I understand that the age for ${esc(gr)} is ${ymTxt(r.need)} as on ${esc(cutTxt)}, and that my child will be ${ymTxt(r.age)} on that date. I kindly request the school to consider my child for ${esc(gr)}.</p>
+    <p>I understand that the age for ${esc(gr)} is ${ymTxt(r.need)} as on ${esc(cutTxt)}, and that my child will be ${(r.ymd || ymTxt(r.age))} on that date. I kindly request the school to consider my child for ${esc(gr)}.</p>
     <p>I understand that:</p>
     <ol><li>The school will consider my request, and the admission will be confirmed by the school.</li>
       <li>If government or board age rules require it later, or if my child moves to a school or state that follows a different age rule, my child may need to repeat a class – in this school or in another school.</li></ol>
@@ -4132,7 +4142,8 @@ document.addEventListener('click', async (e) => {
 const RET_BENEFIT_2728 = { LKG: 0, UKG: 1500, 'Grade 1': 5000, 'Grade 2': 5000, 'Grade 3': 5000, 'Grade 4': 6000, 'Grade 5': 6000, 'Grade 6': 7000, 'Grade 7': 7000, 'Grade 8': 10000, 'Grade 9': 10000 };
 const TERM2_DUE = () => (S.app && S.app.term2Due) || '2027-08-10';
 // "6th January 2027" – the style used in parent messages about 2027–28
-const ordDate = (iso) => { const d = new Date(String(iso).slice(0, 10) + 'T00:00:00'); if (isNaN(d)) return String(iso || ''); const n = d.getDate(), sfx = n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th';
+const ordDate = (iso) => dmy(String(iso).slice(0, 10)); // dates everywhere: DD Mon YYYY
+const ordDateOld = (iso) => { const d = new Date(String(iso).slice(0, 10) + 'T00:00:00'); if (isNaN(d)) return String(iso || ''); const n = d.getDate(), sfx = n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th';
   return `${n}${sfx} ${d.toLocaleString('en-GB', { month: 'long' })} ${d.getFullYear()}`; };
 const TERM1_DUE = () => (S.app && S.app.term1Due) || '2027-02-05';
 // School transport 2027–28 (school's fee sheet): per month; 11 months in two parts – 6 months with Term 1, 5 months with Term 2
