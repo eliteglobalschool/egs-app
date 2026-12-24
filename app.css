@@ -887,3 +887,9 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .pl-ref>.pl-rules,.pl-ref>.pl-rules.open{margin:0;border-radius:0;border-top:1px solid #F1E2B9;padding:14px 20px 16px;background:#FFFCF4}
 .pl-ref>details.pl-rules summary{cursor:pointer;font-weight:700}
 @media(max-width:560px){.pl-reftop{flex-direction:column}.pl-refl{flex-basis:auto;flex-direction:row;gap:10px;padding:14px;border-right:0;border-bottom:2px dashed rgba(255,255,255,.75)}.pl-refl:before{display:none}.pl-refl br{display:none}.pl-refamt,.pl-refsub{margin:0}.pl-gift{font-size:30px;margin:0}.pl-refamt{font-size:24px}}
+/* gift icon on the same line as ₹5,000 off; tuition fee line below */
+.pl-refl{flex:0 0 230px}
+.pl-refamt{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;font-size:26px;font-weight:800;padding:6px 12px}
+.pl-refamt .pl-gift{font-size:24px;margin:0;line-height:1}
+.pl-refsub{font-size:12.5px;font-weight:600}
+@media(max-width:560px){.pl-refl{flex-direction:column;gap:6px}.pl-refamt{font-size:22px}.pl-refamt .pl-gift{font-size:20px}}
