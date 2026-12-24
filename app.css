@@ -893,3 +893,5 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .pl-refamt .pl-gift{font-size:24px;margin:0;line-height:1}
 .pl-refsub{font-size:12.5px;font-weight:600}
 @media(max-width:560px){.pl-refl{flex-direction:column;gap:6px}.pl-refamt{font-size:22px}.pl-refamt .pl-gift{font-size:20px}}
+.pl-refl{flex:0 0 260px}.pl-refamt{font-size:34px;font-weight:900;padding:8px 14px}.pl-refamt .pl-gift{font-size:28px}
+@media(max-width:560px){.pl-refamt{font-size:28px}.pl-refamt .pl-gift{font-size:24px}}
