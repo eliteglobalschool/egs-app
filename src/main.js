@@ -363,7 +363,7 @@ function route() {
 // ?apply – straight to the application form: the child whose ₹500 is paid and whose form is not sent yet
 async function openApplyLink() {
   let kids = [];
-  try { kids = (await getDocs(query(collection(db, 'students'), where('familyId', '==', S.profile.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() })); } catch (e) { return viewParent(); }
+  try { kids = demoFix((await getDocs(query(collection(db, 'students'), where('familyId', '==', S.profile.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() }))); } catch (e) { return viewParent(); }
   const open = kids.filter((k) => (k.status || 'Enquiry') === 'Enquiry' && !k.appSubmitted);
   const ready = open.filter((k) => !payFirst(k) || appFeeIn(k));
   if (ready.length === 1) return viewApplication(ready[0]);
@@ -734,6 +734,9 @@ function famHero(p, kids) {
 const contGated = (k) => !!k && k.existing && isContKid(k) && (k.cont2728 || {}).choice !== 'continue';
 const famGated = () => (S.famKids || []).length > 0 && S.famKids.every((k) => k.existing) && !S.famKids.some((k) => (k.cont2728 || {}).choice === 'continue');
 const initials = (n) => String(n || '').trim().split(/\s+/).filter((w) => w.length > 1).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
+// Demo family (for showing the parent app to Management): every phone starts fresh – the welcome shows again,
+// and the 2027–28 answers are kept only on that phone, never saved for the school
+const demoFix = (kids) => { kids.forEach((x) => { if (!x.demo) return; let c = null; try { c = JSON.parse(localStorage.getItem('egs_demo_cont_' + x.id) || 'null'); } catch (e) { /* none */ } if (c) x.cont2728 = c; else delete x.cont2728; }); return kids; };
 async function viewParent(pv) {
   S.pBack = null;
   if (!pv && S.preview) pv = S.preview; // buttons inside the preview (Back from a page) stay in the preview
@@ -744,7 +747,8 @@ async function viewParent(pv) {
   if (pv) bindPvBar();
   if (!p.familyId) { $('#kids').innerHTML = '<div class="card">Your children will appear here once the school links them to your account.</div>'; return; }
   try {
-    const kids = pv ? pv.kids : (await getDocs(query(collection(db, 'students'), where('familyId', '==', p.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+    const kids = pv ? pv.kids : demoFix((await getDocs(query(collection(db, 'students'), where('familyId', '==', p.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() })));
+    if (!pv && kids.some((x) => x.demo && x.demoUntil && Date.now() > Date.parse(x.demoUntil))) { $('#kids').innerHTML = '<div class="card"><h2>This demo has ended</h2><p class="muted" style="margin:0">Thank you for looking at the Elite Global School parent app.</p></div>'; setTimeout(() => signOut(auth), 6000); return; }
     if (!pv) { S.famKids = kids; bottomNav(); }
     if (!kids.length) { $('#kids').innerHTML = '<div class="card">No children are linked yet. Please contact the school office.</div>'; return; }
     let cur = kids.find((x) => x.id === (S.curKid || localStorage.getItem('egs_curkid'))) || kids.find((x) => !x.existing && !['Withdrawn', 'Admission could not be offered'].includes(x.status)) || kids[0];
@@ -763,7 +767,7 @@ async function viewParent(pv) {
     const others = kids.filter((x) => x.id !== k.id);
     const tile = (id, ic, t, sub, attrs = '') => `<button class="kdt" id="${id}" ${attrs}><i>${ic}</i><b>${t}</b><small>${sub}</small></button>`;
     // every parent sees the welcome once, right after the first login (it can be opened again from the profile menu)
-    const welcomed = !S.forceWelcome && (!!(S.profile || {}).welcomedAt || (() => { try { return localStorage.getItem('egs_welcome2_' + p.familyId) === '1'; } catch (e) { return true; } })());
+    const welcomed = !S.forceWelcome && ((!!(S.profile || {}).welcomedAt && !kids.some((x) => x.demo)) || (() => { try { return localStorage.getItem('egs_welcome2_' + p.familyId) === '1'; } catch (e) { return true; } })());
     if (!pv && (!welcomed || contGated(k))) {
       const yr = contPlan(k), cc = k.cont2728 || {}, fn = first(k), ddl = esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, ''));
       const ios = isIOS();
@@ -805,7 +809,7 @@ async function viewParent(pv) {
       if ($('[data-kmenu="fam"]')) $('[data-kmenu="fam"]').onclick = () => (pv ? toast('Preview only.') : parentTab('fam'));
       if ($('[data-kmenu="welcome"]')) $('[data-kmenu="welcome"]').onclick = () => { S.forceWelcome = true; viewParent(pv); window.scrollTo(0, 0); };
       if ($('#wl_go')) $('#wl_go').onclick = () => { S.forceWelcome = false; try { localStorage.setItem('egs_welcome2_' + p.familyId, '1'); } catch (e) { /* private mode */ }
-        if (!vaOn()) updateDoc(doc(db, 'users', S.profile.id), { welcomedAt: new Date().toISOString() }).then(() => { S.profile.welcomedAt = new Date().toISOString(); }).catch(() => { /* kept on this phone */ });
+        if (!vaOn() && !(S.famKids || []).some((x) => x.demo)) updateDoc(doc(db, 'users', S.profile.id), { welcomedAt: new Date().toISOString() }).then(() => { S.profile.welcomedAt = new Date().toISOString(); }).catch(() => { /* kept on this phone */ });
         viewParent(pv); window.scrollTo(0, 0); };
       $$('[data-cont]').forEach((b) => (b.onclick = () => (pv ? toast('Preview only.') : viewPlans([kids.find((x) => x.id === b.dataset.cont), ...kids.filter((x) => x.id !== b.dataset.cont && isContKid(x))]))));
       return;
@@ -1232,7 +1236,7 @@ function paneHelp() {
 // ---------- Parent: Payments & receipts (all children) and My family ----------
 async function parentKids() {
   const p = S.profile; if (!p || !p.familyId) return [];
-  const kids = (await getDocs(query(collection(db, 'students'), where('familyId', '==', p.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() }));
+  const kids = demoFix((await getDocs(query(collection(db, 'students'), where('familyId', '==', p.familyId)))).docs.map((d) => ({ id: d.id, ...d.data() })));
   S.famKids = kids; return kids;
 }
 // a family with only current students never sees the admission steps (application, ₹500, Interaction Slot)
@@ -4221,7 +4225,7 @@ async function viewContinue(k) {
       ack: choice === 'continue', plan: radio('cp_plan'), bus: { use: bus, stop: ($('#cp_stop') || {}).value?.trim() || '', map: bus === T_YES ? (($('#cp_map') || {}).value || '').trim().slice(0, 300) : '' }, email: $('#cp_mail').value.trim(), address: $('#cp_addr').value.trim(),
       ...(choice === 'discontinue' ? { reason: radio('cp_why'), note: $('#cp_note').value.trim(), tc: $('#cp_tc').checked } : {}) };
     await busy(btn, async () => {
-      try { await updateDoc(doc(db, 'students', k.id), { cont2728: v, appUpdated: serverTimestamp() }); k.cont2728 = v; }
+      try { if (k.demo) { try { localStorage.setItem('egs_demo_cont_' + k.id, JSON.stringify(v)); } catch (e) { /* private mode */ } } else await updateDoc(doc(db, 'students', k.id), { cont2728: v, appUpdated: serverTimestamp() }); k.cont2728 = v; }
       catch (e) { return toast(niceError(e)); }
       const nx2 = nextPlanKid(S.planKids, k.id);
       render(`<div class="wrap mid">${topBar('2027–28', k.name)}<div class="body"><div class="card" style="text-align:center">${choice === 'continue'
