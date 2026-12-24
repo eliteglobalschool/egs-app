@@ -158,6 +158,8 @@ service cloud.firestore {
     match /students/{sid} {
       allow read: if isStaff() || (signedIn() && myFamily() == resource.data.familyId);
       allow create: if canAdm(request.resource.data.campus);
+      // the admin office of either campus can record a paper form / enquiry for a child of the other campus
+      allow create: if hasRole('office') && request.resource.data.status == 'Enquiry';
       // the call desk gives parent logins: adds the enquiry's children (status Enquiry only, nothing paid)
       allow create: if hasRole('calldesk') && request.resource.data.status == 'Enquiry'
         && request.resource.data.keys().hasOnly(['name', 'grade', 'campus', 'dob', 'gender', 'familyId', 'parentName', 'parentMobile', 'status', 'source', 'fromLead', 'created', 'history']);
@@ -165,6 +167,9 @@ service cloud.firestore {
       allow create: if isBackup() && request.resource.data.status == 'Enquiry' && request.resource.data.familyId == request.resource.data.parentMobile;
       allow delete: if isAdmin();
       allow update: if canAdm(resource.data.campus) && canAdm(request.resource.data.campus);
+      // …and update such a child while it is still an enquiry (not a student, no admission number)
+      allow update: if hasRole('office') && resource.data.get('status', 'Enquiry') == 'Enquiry'
+        && resource.data.get('existing', false) == false && resource.data.get('admissionNo', '') == '';
       // Accounts record fee payments only
       // call desk: may only record that the family was told about the age rule
       allow update: if hasRole('calldesk') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ageInformed']);

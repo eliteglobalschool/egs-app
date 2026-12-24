@@ -3231,7 +3231,7 @@ async function paneEnquiries() {
   const called = (l) => (l?.calls || []).some((c) => (c.at || '').slice(0, 10) === td);
   const naRun = (l) => { let n = 0; for (const c of (l?.calls || []).slice().reverse()) { if (/not answered/i.test(c.outcome || '')) n++; else break; } return n; };
   const TIERS = [
-    ['Deadline', 'r', [...g6.filter((r) => feeInfo(r.s).resEnd && feeInfo(r.s).resEnd <= plus2), ...g7, ...g8], 'Remind them of the date and what they save or need to bring. Offer to help on the phone right now.'],
+    ['Deadline', 'r', [...g6.filter((r) => feeInfo(r.s).resEnd && feeInfo(r.s).resEnd <= plus2), ...g7, ...g8.filter((r) => { const d = String(feeInfo(r.s).due || '').slice(0, 10); return d && d <= plus(td, 7); })], 'Remind them of the date and what they save or need to bring. Offer to help on the phone right now.'],
     ['New enquiry', 'g', g0.filter((r) => !r.since || r.since >= plus(td, -2)), 'Thank them for the enquiry, answer questions, and give the app login today.'],
     ['Paid – stuck', 'g', [...g3b, ...g5], 'They have paid ₹500. Help them submit the form or book the Interaction Slot while you are on the call.'],
     ['Promised call', 'y', leads.filter((l) => l.nextCall && l.nextCall <= td && !['Lost', 'Junk', 'Applied'].includes(l.stage)).map((l) => ({ l, s: studs.find((x) => x.parentMobile === l.mobile && !x.existing), since: l.nextCall, note: `Call back promised for <b>${esc(dmy(l.nextCall))}</b>` })), 'You promised to call back today – start with what they asked last time.'],
