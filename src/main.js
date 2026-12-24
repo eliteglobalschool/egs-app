@@ -5659,9 +5659,9 @@ function collectFee(s, y, done) {
     if (!(amount > 0)) return toast('Enter the amount.');
     if (['Cheque', 'Bank transfer', 'UPI'].includes($('#cmode', m).value) && !$('#cref', m).value.trim()) return toast('Enter the reference number.');
     try {
-      await dupPayCheck(s, 'fee', $('#cref', m).value.trim());
+      const txnTotal = await dupPayCheck(s, 'fee', $('#cref', m).value.trim(), amount);
       const rno = await newReceiptNo(s.campus);
-      const rec = { amount, mode: $('#cmode', m).value, ref: $('#cref', m).value.trim(), at: $('#cday', m).value + 'T' + new Date().toTimeString().slice(0, 8), by: S.profile.name || S.profile.mobile, for: $('#cfor', m).value, year: y, rno };
+      const rec = { amount, txnTotal, mode: $('#cmode', m).value, ref: $('#cref', m).value.trim(), at: $('#cday', m).value + 'T' + new Date().toTimeString().slice(0, 8), by: S.profile.name || S.profile.mobile, for: $('#cfor', m).value, year: y, rno };
       const b = writeBatch(db);
       b.update(doc(db, 'students', s.id), { feePays: arrayUnion(rec), updated: serverTimestamp(), history: arrayUnion(historyEntry(`${rec.for} (${y}) ${rupees(amount)} received (${rec.mode}${rec.ref ? ', ' + rec.ref : ''}) – receipt ${rno}`)) });
       b.set(doc(db, 'receipts', rno.replace(/\//g, '-')), receiptDoc(s, 'fee', rec));
@@ -5743,6 +5743,8 @@ async function panePayments() {
     const q = $('#pq').value.trim().toLowerCase(), f = $('#pf').value, t = $('#pt').value, c = $('#pc').value, k = $('#pk').value, m = $('#pm').value;
     rows = rcs.filter((r) => (!f || day(r) >= f) && (!t || day(r) <= t) && (!c || r.campus === c) && (!k || r.kind === k) && (!m || (r.mode || '').replace(/^Online.*/, 'Online') === m)
       && (!q || [r.name, r.parentName, r.mobile, r.rno, r.ref, r.cfTxn, r.cfOrder, r.admissionNo, r.appSlNo].join(' ').toLowerCase().includes(q)));
+    // receipts that share one UPI / bank reference: show the split, and flag more receipted than was paid
+    REFG = {}; rcs.filter((x) => !x.void && x.ref && String(x.ref).trim().length >= 4).forEach((x) => { const g = (REFG[x.ref] = REFG[x.ref] || { n: 0, sum: 0, total: 0 }); g.n++; g.sum += Number(x.amount || 0); g.total = Math.max(g.total, Number(x.txnTotal) || 0); });
     const SO = { new: (a, b) => String(b.at).localeCompare(String(a.at)), old: (a, b) => String(a.at).localeCompare(String(b.at)), amt: (a, b) => b.amount - a.amount, rno: (a, b) => a.rno.localeCompare(b.rno) };
     rows.sort(SO[$('#ps').value]);
     const live = rows.filter((r) => !r.void), tot = live.reduce((a, r) => a + r.amount, 0);
@@ -5750,7 +5752,7 @@ async function panePayments() {
     $('#ptot').innerHTML = `<b>${live.length}</b> receipts · Total <b>${rupees(tot)}</b> · ${Object.entries(byK).map(([a, v]) => `${esc(a)}: ${rupees(v)}`).join(' · ')} <span class="muted">| ${Object.entries(byM).map(([a, v]) => `${esc(a)}: ${rupees(v)}`).join(' · ')}</span>`;
     $('#pl').innerHTML = rows.length ? `<tr><th>Receipt No.</th><th>Date</th><th>Student</th><th>Class</th><th>Campus</th><th>Fee</th><th style="text-align:right">Amount</th><th>Mode · Ref.</th><th></th></tr>` + pg.slice(rows).map((r) => `<tr>
       <td class="nowrap"><b>${esc(r.rno)}</b>${r.void ? ' <span class="pill r">Cancelled</span>' : ''}</td><td class="nowrap">${esc(fmtDate(r.at))}</td><td><b>${esc(r.name)}</b><div class="small muted">${esc(r.parentName)} · ${esc(r.mobile)}</div></td><td>${esc(r.grade)}</td><td>${campusName(r.campus)}</td>
-      <td class="small">${esc(r.feeName)}</td><td style="text-align:right"><b>${Number(r.amount).toLocaleString('en-IN')}</b></td><td class="small">${esc(prettyMode(r.mode))}${r.cfTxn ? '<br>Cashfree txn <b>' + esc(r.cfTxn) + '</b>' : ''}${r.ref ? '<br><span class="muted">' + esc(r.ref) + '</span>' : ''}</td>
+      <td class="small">${esc(r.feeName)}</td><td style="text-align:right"><b>${Number(r.amount).toLocaleString('en-IN')}</b></td><td class="small">${esc(prettyMode(r.mode))}${r.cfTxn ? '<br>Cashfree txn <b>' + esc(r.cfTxn) + '</b>' : ''}${r.ref ? '<br><span class="muted">' + esc(r.ref) + '</span>' + refNote(r) : ''}</td>
       <td class="nowrap"><button class="btn ghost small" data-rp="${esc(r._id)}">Receipt</button>${myRole() === 'admin' && !r.void ? ` <button class="linkbtn small" data-rv="${esc(r._id)}">Cancel</button>` : ''}</td></tr>`).join('') : '<tr><td class="muted">No receipts for these filters.</td></tr>';
     $$('[data-rp]').forEach((b) => (b.onclick = () => openReceipts([rcs.find((r) => r._id === b.dataset.rp)])));
     $$('[data-rv]').forEach((b) => (b.onclick = () => busy(b, async () => {
@@ -5985,19 +5987,34 @@ function paidListHtml(k) {
     ${list.map((x, i) => `<div class="prow"><span>✓ ${esc(KIND_NAME(x.kind))} <b>${rupees(x.rec.amount)}</b> · ${esc(fmtDate(x.rec.at))}${x.rec.rno ? ` · <span class="small muted">${esc(x.rec.rno)}</span>` : ''}</span><button class="btn ghost small" data-rc="${k.id}|${i}">Receipt</button></div>`).join('')}</div>`;
 }
 // Office / accounts: write the payment on the child's record AND its receipt (the receipt number goes on both)
-// Stops the same payment being entered twice (two people at two desks, a double tap, or the same UPI / bank reference again)
-async function dupPayCheck(s, kind, ref) {
+// One UPI / bank / cheque payment can be split over several receipts, but never more than the payment itself.
+// The first receipt with a reference records the transaction total; later receipts can only use what is left.
+// The application fee and the Advance Enrolment Fee can be received only once per child.
+async function dupPayCheck(s, kind, ref, amount) {
   const cur = (await getDoc(doc(db, 'students', s.id))).data() || {};
   if (kind === 'app' && cur.appFee) throw new Error(`The application fee for ${s.name} is already recorded${cur.appFee.rno ? ' – receipt ' + cur.appFee.rno : ''}.`);
   if (kind === 'advance' && cur.advanceFee) throw new Error(`The ${N('advanceFee')} for ${s.name} is already recorded${cur.advanceFee.rno ? ' – receipt ' + cur.advanceFee.rno : ''}.`);
-  const r = String(ref || '').trim();
-  if (r.length >= 4) {
-    const hit = (await getDocs(query(collection(db, 'receipts'), where('ref', '==', r)))).docs.map((d) => d.data()).find((x) => !x.void);
-    if (hit) throw new Error(`This reference (${r}) is already on receipt ${hit.rno} – ${hit.name}, ${rupees(hit.amount)}. The same payment cannot be entered twice.`);
+  const r = String(ref || '').trim(), amt = Number(amount) || 0;
+  if (r.length < 4) return amt;
+  const used = (await getDocs(query(collection(db, 'receipts'), where('ref', '==', r)))).docs.map((d) => d.data()).filter((x) => !x.void);
+  if (used.length) {
+    const total = Math.max(...used.map((x) => Number(x.txnTotal) || 0), 0) || used.reduce((t, x) => t + Number(x.amount || 0), 0);
+    const done = used.reduce((t, x) => t + Number(x.amount || 0), 0), left = total - done;
+    const list = used.map((x) => `${x.rno} – ${x.name}, ${rupees(x.amount)}`).join('; ');
+    if (amt > left) throw new Error(`Reference ${r} is a ${rupees(total)} payment and ${rupees(done)} of it is already receipted (${list}). ${left > 0 ? `Only ${rupees(left)} is left for this receipt.` : 'Nothing is left – this looks like the same payment entered again.'}`);
+    if (!(await askConfirm(`Reference ${r} is a ${rupees(total)} payment, already used on: ${list}.\n${rupees(left)} is left. Use ${rupees(amt)} of it for this receipt?`))) throw new Error('Not saved.');
+    return total;
   }
+  const only = await askBox(`Reference ${r}: was the whole payment ${rupees(amt)}, for this receipt only?`, { ok: `Yes – ${rupees(amt)} only`, cancel: 'No – it was a bigger payment' });
+  if (only) return amt;
+  const v = await askText(`What was the total amount of this payment (reference ${r})? It will be shared over the receipts that use it.`, '');
+  if (v === null) throw new Error('Not saved.');
+  const total = Number(String(v).replace(/[^\d.]/g, ''));
+  if (!(total >= amt)) throw new Error(`The total of the payment cannot be less than this receipt (${rupees(amt)}).`);
+  return total;
 }
 async function recordPayment(s, kind, rec, extra = {}) {
-  await dupPayCheck(s, kind, rec.ref);
+  rec = { ...rec, txnTotal: await dupPayCheck(s, kind, rec.ref, rec.amount) };
   const campus = (s.application || {}).campus || s.campus;
   const rno = await newReceiptNo(campus);
   const r = { ...rec, rno };
@@ -6009,11 +6026,13 @@ async function recordPayment(s, kind, rec, extra = {}) {
   await b.commit();
   return rno;
 }
+let REFG = {};
+const refNote = (r) => { const g = REFG[r.ref]; if (!g || r.void) return ''; const total = g.total || g.sum; if (g.sum > total || (g.n > 1 && !g.total)) return `<br><span style="color:#B3261E;font-weight:600">⚠ ${g.n} receipts, ${rupees(g.sum)}${g.total ? ` – payment was ${rupees(total)}` : ' – same reference twice'}</span>`; return g.n > 1 ? `<br><span class="muted">Part of a ${rupees(total)} payment · ${g.n} receipts</span>` : ''; };
 function receiptDoc(s, kind, r) {
   const a = s.application || {};
   return { rno: r.rno, key: `${s.id}|${kind}|${r.ref || r.at}`, studentId: s.id, familyId: s.familyId || '', name: a.childName || s.name, grade: a.grade || s.grade || '', campus: a.campus || s.campus,
     parentName: s.parentName || '', mobile: s.parentMobile || '', admissionNo: s.admissionNo || '', appSlNo: s.appSlNo || '', kind, feeName: r.for || KIND_NAME(kind), year: r.year || '2027–28',
-    amount: Number(r.amount), mode: r.mode || '', ref: r.ref || '', at: r.at || new Date().toISOString(), by: r.by || '', created: serverTimestamp() };
+    amount: Number(r.amount), txnTotal: Number(r.txnTotal) || Number(r.amount), mode: r.mode || '', ref: r.ref || '', at: r.at || new Date().toISOString(), by: r.by || '', created: serverTimestamp() };
 }
 function receiptHtml(r) {
   const h = SCHOOL_HEAD[r.campus] || SCHOOL_HEAD.SMART;
