@@ -5659,6 +5659,7 @@ function collectFee(s, y, done) {
     if (!(amount > 0)) return toast('Enter the amount.');
     if (['Cheque', 'Bank transfer', 'UPI'].includes($('#cmode', m).value) && !$('#cref', m).value.trim()) return toast('Enter the reference number.');
     try {
+      await dupPayCheck(s, 'fee', $('#cref', m).value.trim());
       const rno = await newReceiptNo(s.campus);
       const rec = { amount, mode: $('#cmode', m).value, ref: $('#cref', m).value.trim(), at: $('#cday', m).value + 'T' + new Date().toTimeString().slice(0, 8), by: S.profile.name || S.profile.mobile, for: $('#cfor', m).value, year: y, rno };
       const b = writeBatch(db);
@@ -5984,7 +5985,19 @@ function paidListHtml(k) {
     ${list.map((x, i) => `<div class="prow"><span>✓ ${esc(KIND_NAME(x.kind))} <b>${rupees(x.rec.amount)}</b> · ${esc(fmtDate(x.rec.at))}${x.rec.rno ? ` · <span class="small muted">${esc(x.rec.rno)}</span>` : ''}</span><button class="btn ghost small" data-rc="${k.id}|${i}">Receipt</button></div>`).join('')}</div>`;
 }
 // Office / accounts: write the payment on the child's record AND its receipt (the receipt number goes on both)
+// Stops the same payment being entered twice (two people at two desks, a double tap, or the same UPI / bank reference again)
+async function dupPayCheck(s, kind, ref) {
+  const cur = (await getDoc(doc(db, 'students', s.id))).data() || {};
+  if (kind === 'app' && cur.appFee) throw new Error(`The application fee for ${s.name} is already recorded${cur.appFee.rno ? ' – receipt ' + cur.appFee.rno : ''}.`);
+  if (kind === 'advance' && cur.advanceFee) throw new Error(`The ${N('advanceFee')} for ${s.name} is already recorded${cur.advanceFee.rno ? ' – receipt ' + cur.advanceFee.rno : ''}.`);
+  const r = String(ref || '').trim();
+  if (r.length >= 4) {
+    const hit = (await getDocs(query(collection(db, 'receipts'), where('ref', '==', r)))).docs.map((d) => d.data()).find((x) => !x.void);
+    if (hit) throw new Error(`This reference (${r}) is already on receipt ${hit.rno} – ${hit.name}, ${rupees(hit.amount)}. The same payment cannot be entered twice.`);
+  }
+}
 async function recordPayment(s, kind, rec, extra = {}) {
+  await dupPayCheck(s, kind, rec.ref);
   const campus = (s.application || {}).campus || s.campus;
   const rno = await newReceiptNo(campus);
   const r = { ...rec, rno };
