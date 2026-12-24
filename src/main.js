@@ -1163,7 +1163,7 @@ const PARENT_FAQ = () => [
     ['What is Big Savings?', 'Pay the term fees for 3, 5 or 7 years at today\'s rate and save 7%, 10% or 15%. Choose "Tell me about Big Savings" in the form and Accounts will call you.'],
     ['What is not included in the fee?', 'School transport (by route and stop); evening classes, after-school sports, extra-curricular and enrichment programmes (optional, details shared before each begins); and optional costs such as field trips, competition and Olympiad fees, event costumes, extra uniform sets and replacing lost books or ID cards.'],
     ['What if I pay late?', 'There is no late fee. You will get reminders and a call from the office. If you need a payment plan, please speak to the office early.'],
-    ['I confirmed, but now my child will not continue.', () => `Please inform the campus office in writing. Before school reopens on 7th April 2027, the Term 1 fee is refunded except the learning kit once handed over. After reopening, the fee for a term that has begun is not refunded; Term 2 is not charged if your child leaves before ${esc(ordDate(TERM2_DUE()))}.`],
+    ['I confirmed, but now my child will not continue.', () => `Please inform the campus office in writing. Before school reopens on 07 Apr 2027, the Term 1 fee is refunded except the learning kit once handed over. After reopening, the fee for a term that has begun is not refunded; Term 2 is not charged if your child leaves before ${esc(ordDate(TERM2_DUE()))}.`],
     ['We will not continue next year.', 'Choose <b>Will discontinue</b> in the form and tell us the reason. The campus office will call you to help with the next steps, including the Transfer Certificate.'],
     ['How does transport work for 2027–28?', 'Tell us in the Continue form if your child needs the bus, and the stop. Transport is charged for the year in the same two parts as the fee. To stop the bus, tell the office a month ahead.'],
   ]],
@@ -1175,7 +1175,7 @@ const PARENT_FAQ = () => [
     ['Who decides the fees?', 'All fees are as per the order of the Tamil Nadu Private Schools Fee Determination Committee. The school does not collect any capitation fee or donation.'],
   ]],
   ['General', [
-    ['When does school reopen?', 'Wednesday, <b>7th April 2027</b>. Books and kits are handed over before that; the dates will be shared in the app.'],
+    ['When does school reopen?', 'Wednesday, <b>07 Apr 2027</b>. Books and kits are handed over before that; the dates will be shared in the app.'],
     ['Will the school timings change?', 'They will be about the same as this year, may change by 5 to 10 minutes, and the final timings will be shared before reopening.'],
     ['Is my family\'s data safe?', 'It is used only for school records under the Digital Personal Data Protection Act, 2023, and not shared outside except where the law requires. You can ask the office to see or correct it.'],
     ['Who do I contact?', 'Smart Campus 96777 92342 · Star Campus 94980 70404 · Admissions <a href="mailto:info@eliteglobalschools.com">info@eliteglobalschools.com</a> · Fees <a href="mailto:accounts@eliteglobalschools.com">accounts@eliteglobalschools.com</a>.'],
@@ -2567,7 +2567,7 @@ function paneSettings() {
     const tnBorn = (m) => niceDay(new Date(Date.UTC(2027, 6 - m, 31 > new Date(Date.UTC(2027, 7 - m, 0)).getUTCDate() ? new Date(Date.UTC(2027, 7 - m, 0)).getUTCDate() : 31)).toISOString().slice(0, 10));
     const born = (m) => { const [Y, M, D] = cut.split('-').map(Number); return niceDay(new Date(Date.UTC(Y, M - 1 - m, D)).toISOString().slice(0, 10)); };
     const tn = $('#agtn') && $('#agtn').checked;
-    $('#agtab').innerHTML = '<div class="scroll"><table><tr><th>Class</th><th>Required age (NEP 2020)</th><th>Born on or before</th><th>Considered with undertaking from</th><th>Born on or before</th>' + (tn ? '<th style="background:#FFF6DF">TN State Board age – on 31st July 2027 (checking only)</th><th style="background:#FFF6DF">Born on or before</th>' : '') + '</tr>' + GRADES.map((g, i) => { const m = lm + (i - 1) * 12, n = ll + (i - 1) * 12; return `<tr><td>${g}</td><td>${ymTxt(m)}</td><td>${esc(born(m))}</td><td>${n < m ? ymTxt(n) : '–'}</td><td>${n < m ? esc(born(n)) : '–'}</td>${tn ? `<td style="background:#FFFBF0">${TN_AGE(g) === null ? '–' : ymTxt(TN_AGE(g))}</td><td style="background:#FFFBF0">${TN_AGE(g) === null ? '–' : esc(tnBorn(TN_AGE(g)))}</td>` : ''}</tr>`; }).join('') + '</table></div>' + (tn ? '<p class="small muted" style="margin:6px 0 0">Tamil Nadu State Board: Class 1 at 5 years completed by <b>31st July</b> of the year (State Education Policy 2025 kept the 5-year entry age), so LKG 3, UKG 4. The NEP 2020 columns use your cut-off above. Shown only to compare – nothing in the app uses it.</p>' : ''); };
+    $('#agtab').innerHTML = '<div class="scroll"><table><tr><th>Class</th><th>Required age (NEP 2020)</th><th>Born on or before</th><th>Considered with undertaking from</th><th>Born on or before</th>' + (tn ? '<th style="background:#FFF6DF">TN State Board age – on 31 Jul 2027 (checking only)</th><th style="background:#FFF6DF">Born on or before</th>' : '') + '</tr>' + GRADES.map((g, i) => { const m = lm + (i - 1) * 12, n = ll + (i - 1) * 12; return `<tr><td>${g}</td><td>${ymTxt(m)}</td><td>${esc(born(m))}</td><td>${n < m ? ymTxt(n) : '–'}</td><td>${n < m ? esc(born(n)) : '–'}</td>${tn ? `<td style="background:#FFFBF0">${TN_AGE(g) === null ? '–' : ymTxt(TN_AGE(g))}</td><td style="background:#FFFBF0">${TN_AGE(g) === null ? '–' : esc(tnBorn(TN_AGE(g)))}</td>` : ''}</tr>`; }).join('') + '</table></div>' + (tn ? '<p class="small muted" style="margin:6px 0 0">Tamil Nadu State Board: Class 1 at 5 years completed by <b>31 Jul</b> of the year (State Education Policy 2025 kept the 5-year entry age), so LKG 3, UKG 4. The NEP 2020 columns use your cut-off above. Shown only to compare – nothing in the app uses it.</p>' : ''); };
   if ($('#agtn')) { try { $('#agtn').checked = localStorage.getItem('egs_agtn') === '1'; } catch (e) { /* */ } $('#agtn').addEventListener('change', () => { try { localStorage.setItem('egs_agtn', $('#agtn').checked ? '1' : ''); } catch (e) { /* */ } agTab(); }); }
   if ($('#agy')) { ['agy', 'agm', 'aly', 'alm', 'agc'].forEach((id) => $('#' + id).addEventListener('change', agTab)); agTab();
     $('#sag').onclick = () => busy($('#sag'), async () => {
@@ -4141,7 +4141,7 @@ document.addEventListener('click', async (e) => {
 // Returning benefit by the class the child moves INTO (fee file "Fees and Admissions 2027-28", page 2). Star Grade 5 → Smart Grade 6: 7,000 + 2,000 transfer.
 const RET_BENEFIT_2728 = { LKG: 0, UKG: 1500, 'Grade 1': 5000, 'Grade 2': 5000, 'Grade 3': 5000, 'Grade 4': 6000, 'Grade 5': 6000, 'Grade 6': 7000, 'Grade 7': 7000, 'Grade 8': 10000, 'Grade 9': 10000 };
 const TERM2_DUE = () => (S.app && S.app.term2Due) || '2027-08-10';
-// "6th January 2027" – the style used in parent messages about 2027–28
+// "06 Jan 2027" – the style used in parent messages about 2027–28
 const ordDate = (iso) => dmy(String(iso).slice(0, 10)); // dates everywhere: DD Mon YYYY
 const ordDateOld = (iso) => { const d = new Date(String(iso).slice(0, 10) + 'T00:00:00'); if (isNaN(d)) return String(iso || ''); const n = d.getDate(), sfx = n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th';
   return `${n}${sfx} ${d.toLocaleString('en-GB', { month: 'long' })} ${d.getFullYear()}`; };
@@ -4154,8 +4154,8 @@ const busUse = (c) => { const u = ((c || {}).bus || {}).use || ''; return u === 
 const GOOD_TO_KNOW = () => [
   { ic: '🎟️', c: 'gold', t: "Your child's seat", tag: 'Confirm by ' + ordDate(CONT_DEADLINE()),
     d: `Confirming by <b>${esc(ordDate(CONT_DEADLINE()))}</b> blocks your child's seat for 2027–28. If we do not hear from you by then, the seat will be treated as unconfirmed and may be offered to a new family.` },
-  { ic: '🏫', c: 'blue', t: 'Start of the year', tag: 'School begins 7th April 2027',
-    d: 'The 2027–28 academic year begins on <b>7th April 2027</b>, as per CBSE norms. Books and learning kits will be handed out on <b>5th and 6th April 2027</b>.' },
+  { ic: '🏫', c: 'blue', t: 'Start of the year', tag: 'School begins 07 Apr 2027',
+    d: 'The 2027–28 academic year begins on <b>07 Apr 2027</b>, as per CBSE norms. Books and learning kits will be handed out on <b>05 and 06 Apr 2027</b>.' },
   { ic: '💳', c: 'green', t: 'Payments', tag: 'Two terms',
     d: `The <b>Term 1 fee</b> should be paid on or before <b>${esc(ordDate(TERM1_DUE()))}</b>.<br>The <b>Term 2 fee</b> should be paid on or before <b>${esc(ordDate(TERM2_DUE()))}</b>.` },
   { ic: '📱', c: 'plum', t: 'Contact details', tag: 'Keep them up to date',
@@ -4710,7 +4710,7 @@ function viewPlans(kids) {
 
     <div class="pl-h" id="pl-uni"><span class="pl-hi">👔</span><div><h2>School uniform from 2027–28 <em class="pl-both">Both campuses</em></h2><p>The new uniform for all students from the 2027–28 academic year.</p></div></div>
     <section class="pl-uni"><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${imgUrl('uniform-boy.jpg')}')"></div><figcaption><b>Boys</b><span>Shirt + trouser + tie + waistcoat</span></figcaption></figure><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${imgUrl('uniform-girl.jpg')}')"></div><figcaption><b>Girls</b><span>Churidar + waistcoat</span></figcaption></figure><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${imgUrl('uniform-girl-hs.jpg')}')"></div><figcaption><b>Girls</b><span>Churidar + headscarf + waistcoat<br><em>Abaaya available on additional payment</em></span></figcaption></figure></section>
-    <div class="pl-soon"><b>Before school reopens on 7th April 2027, we will share:</b><span>⏰ School timings</span><span>🗓️ Academic calendar</span><span>📚 Book and kit dates</span></div>
+    <div class="pl-soon"><b>Before school reopens on 07 Apr 2027, we will share:</b><span>⏰ School timings</span><span>🗓️ Academic calendar</span><span>📚 Book and kit dates</span></div>
 
     ${toAnswer.length && contOpen() ? `<section class="pl-cta" id="pl-cta"><div class="yb-k" style="color:#C9A24B">Next step</div><h2>Tell us your plans for 2027–28</h2>
       <p class="muted" style="margin:4px 0 12px">${toAnswer.length > 1 ? `One short form for each child – ${toAnswer.map((k) => `${esc(k.name)}${k.cont2728 ? ' ✓' : ''}`).join(', ')}.` : 'One short form – about 2 minutes.'}</p>
