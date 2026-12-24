@@ -1817,7 +1817,9 @@ async function studentDetail(s) {
   <div class="card">${R.__strip ? '' : `<div class="row"><div class="grow"><h2 style="margin:0">${esc(s.name)}</h2><div class="muted">${esc(s.grade)} · ${esc(CAMPUSES[s.campus])}${s.dob ? ` · Born ${esc(fmtDob(s.dob))}` : ''}</div></div>${statusPill(s)}</div>`}
   ${R.__strip ? '' : `${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}`}
   ${(() => { const dob = s.dob || (s.application || {}).dob, gr = (s.application || {}).grade || s.grade, r = ageCheck(dob, gr, s.ageOk); if (!r || s.existing) return '';
-    const dc = (s.application || {}).ageDeclared; return `<div class="${!r.ok ? 'note agebad' : r.warn ? 'note adv' : 'note agegood'}" style="margin-top:10px;font-size:13.5px"><b>Age:</b> ${ageLine(r, s.name, gr, true)}${r.warn ? (dc && dc.grade === gr ? ` <b>Undertaking ticked in the form</b> ${esc(fmtDate(dc.at))} – collect the signed request letter on the Interaction Slot day.` : ' <b>Undertaking not given yet.</b>') : ''}${r.warn || (r.relaxed && r.age < r.need) ? `<div class="row" style="margin-top:8px;gap:8px;align-items:center"><button class="btn ghost small" data-undert="${esc(s.id)}">Print undertaking letter</button>${canAdm(s.campus) ? `<label style="display:flex;gap:6px;align-items:center;font-weight:600;margin:0"><input type="checkbox" data-undsig="${esc(s.id)}" ${s.undertakingSigned ? 'checked' : ''} style="width:18px;min-height:18px"> Signed letter received${s.undertakingSigned ? ` <span class="small muted" style="font-weight:400">(${esc(s.undertakingSigned.by || '')}, ${esc(fmtDate(s.undertakingSigned.at))})</span>` : ''}</label>` : ''}</div>${!s.undertakingSigned ? '<div class="small" style="margin-top:4px"><b>Collect the signed undertaking letter before the admission is offered.</b></div>' : ''}` : ''}${r.relaxed ? ` <span class="small muted">(${esc(s.ageOk.by || '')}${s.ageOk.note ? ': ' + esc(s.ageOk.note) : ''})</span>` : ''}
+    const dc = (s.application || {}).ageDeclared; return `<div class="${!r.ok ? 'note agebad' : r.warn ? 'note adv' : 'note agegood'}" style="margin-top:10px;font-size:13.5px"><b>Age:</b> ${ageLine(r, s.name, gr, true)}${r.warn ? (dc && dc.grade === gr ? ` <b>Undertaking ticked in the form</b> ${esc(fmtDate(dc.at))} – collect the signed request letter on the Interaction Slot day.` : ' <b>Undertaking not given yet.</b>') : ''}${r.warn || (r.relaxed && r.age < r.need) ? `<div class="row" style="margin-top:8px;gap:8px;align-items:center"><button class="btn ghost small" data-undert="${esc(s.id)}">Print undertaking letter</button>${canAdm(s.campus) ? `<label style="display:flex;gap:6px;align-items:center;font-weight:600;margin:0"><input type="checkbox" data-undsig="${esc(s.id)}" ${s.undertakingSigned ? 'checked' : ''} style="width:18px;min-height:18px"> Signed letter received${s.undertakingSigned ? ` <span class="small muted" style="font-weight:400">(${esc(s.undertakingSigned.by || '')}, ${esc(fmtDate(s.undertakingSigned.at))})</span>` : ''}</label>` : ''}
+        ${s.undertakingFile ? `<button class="btn ghost small" data-undview="${esc(s.id)}">📄 View signed letter</button>` : ''}${canAdm(s.campus) ? `<label class="btn ghost small" style="margin:0;cursor:pointer">📎 ${s.undertakingFile ? 'Replace' : 'Attach'} signed letter (photo or PDF)<input type="file" accept="image/*,application/pdf" data-undup="${esc(s.id)}" hidden></label>` : ''}</div>
+        ${s.undertakingFile ? `<div class="small muted" style="margin-top:4px">Signed letter on record – attached by ${esc(s.undertakingFile.by || '')}, ${esc(fmtDate(s.undertakingFile.at))}. It stays with ${esc(s.name)}'s record (for TC or any question later).</div>` : ''}${!s.undertakingSigned ? '<div class="small" style="margin-top:4px"><b>Collect the signed undertaking letter before the admission is offered.</b></div>' : ''}` : ''}${r.relaxed ? ` <span class="small muted">(${esc(s.ageOk.by || '')}${s.ageOk.note ? ': ' + esc(s.ageOk.note) : ''})</span>` : ''}
       ${S.profile.role === 'admin' && !r.ok ? `<div class="row" style="gap:6px;margin-top:8px;align-items:center"><input id="agen" placeholder="Reason (e.g. Principal approved, sibling, transfer)" style="flex:1;min-width:180px"><button class="btn small" data-ageok="${esc(s.id)}" data-g="${esc(gr)}">Allow ${esc(gr)} (age relaxation)</button></div>` : ''}
       ${S.profile.role === 'admin' && r.relaxed ? `<button class="linkbtn small" data-ageno="${esc(s.id)}">Remove the relaxation</button>` : ''}</div>`; })()}
   ${(() => { const dob = s.dob || (s.application || {}).dob; if (!dob) return '<p style="margin:10px 0 0">Date of birth: <b>not given yet</b></p>'; const n = monthsOn(dob, ageCfg().cutoff); return `<p style="margin:10px 0 0">Date of birth: <b>${esc(fmtDob(dob))}</b>${n !== null ? ` · Age on ${esc(ordDate(ageCfg().cutoff))}: <b>${ymTxt(n)}</b>` : ''}</p>`; })()}
@@ -2396,6 +2398,7 @@ function paneSettings() {
     <div class="grid2" style="margin-top:10px"><div><label for="agc">Cut-off date</label><input id="agc" type="date" value="${esc(ageCfg().cutoff)}"></div>
     <div><label>LKG – required age</label><div class="row" style="gap:6px"><select id="agy" style="width:auto">${[3, 4].map((y) => `<option ${Math.floor(ageCfg().lkgMonths / 12) === y ? 'selected' : ''}>${y}</option>`).join('')}</select><span class="small">years</span><select id="agm" style="width:auto">${Array.from({ length: 12 }, (_, i) => `<option ${ageCfg().lkgMonths % 12 === i ? 'selected' : ''}>${i}</option>`).join('')}</select><span class="small">months</span></div></div>
     <div><label>LKG – can be considered from (undertaking letter)</label><div class="row" style="gap:6px"><select id="aly" style="width:auto">${[3, 4].map((y) => `<option ${Math.floor(ageCfg().lkgMinMonths / 12) === y ? 'selected' : ''}>${y}</option>`).join('')}</select><span class="small">years</span><select id="alm" style="width:auto">${Array.from({ length: 12 }, (_, i) => `<option ${ageCfg().lkgMinMonths % 12 === i ? 'selected' : ''}>${i}</option>`).join('')}</select><span class="small">months</span></div></div></div>
+    <label class="chk small" style="margin-top:8px"><input type="checkbox" id="agtn"> Show the Tamil Nadu State Board ages next to it – <b>for checking only</b> (the app always follows NEP 2020)</label>
     <div class="small" id="agtab" style="margin-top:8px"></div>
     <button class="btn" id="sag" style="margin-top:12px">Save</button></div>
     <div class="card" data-fold><h2>Online payment (Cashfree)</h2><p class="muted small" style="margin:0">When on, parents pay by UPI, card or net banking on Cashfree's secure page, and the payment is recorded automatically. Needs the Apps Script address above and the Cashfree keys (box below).</p>
@@ -2552,7 +2555,9 @@ function paneSettings() {
   });
   const agTab = () => { const lm = Number($('#agy').value) * 12 + Number($('#agm').value), ll = Math.min(lm, Number($('#aly').value) * 12 + Number($('#alm').value)), cut = $('#agc').value || AGE_DEF.cutoff;
     const born = (m) => { const [Y, M, D] = cut.split('-').map(Number); return niceDay(new Date(Date.UTC(Y, M - 1 - m, D)).toISOString().slice(0, 10)); };
-    $('#agtab').innerHTML = '<div class="scroll"><table><tr><th>Class</th><th>Required age</th><th>Born on or before</th><th>Considered with undertaking from</th><th>Born on or before</th></tr>' + GRADES.map((g, i) => { const m = lm + (i - 1) * 12, n = ll + (i - 1) * 12; return `<tr><td>${g}</td><td>${ymTxt(m)}</td><td>${esc(born(m))}</td><td>${n < m ? ymTxt(n) : '–'}</td><td>${n < m ? esc(born(n)) : '–'}</td></tr>`; }).join('') + '</table></div>'; };
+    const tn = $('#agtn') && $('#agtn').checked;
+    $('#agtab').innerHTML = '<div class="scroll"><table><tr><th>Class</th><th>Required age (NEP 2020)</th><th>Born on or before</th><th>Considered with undertaking from</th><th>Born on or before</th>' + (tn ? '<th style="background:#FFF6DF">TN State Board – for checking only</th>' : '') + '</tr>' + GRADES.map((g, i) => { const m = lm + (i - 1) * 12, n = ll + (i - 1) * 12; return `<tr><td>${g}</td><td>${ymTxt(m)}</td><td>${esc(born(m))}</td><td>${n < m ? ymTxt(n) : '–'}</td><td>${n < m ? esc(born(n)) : '–'}</td>${tn ? `<td style="background:#FFFBF0">${TN_AGE(g) === null ? '–' : ymTxt(TN_AGE(g))}</td>` : ''}</tr>`; }).join('') + '</table></div>' + (tn ? '<p class="small muted" style="margin:6px 0 0">Tamil Nadu State Board: Class 1 at 5 years (State Education Policy 2025 kept the 5-year entry age), so LKG 3, UKG 4. Shown only to compare – nothing in the app uses it.</p>' : ''); };
+  if ($('#agtn')) { try { $('#agtn').checked = localStorage.getItem('egs_agtn') === '1'; } catch (e) { /* */ } $('#agtn').addEventListener('change', () => { try { localStorage.setItem('egs_agtn', $('#agtn').checked ? '1' : ''); } catch (e) { /* */ } agTab(); }); }
   if ($('#agy')) { ['agy', 'agm', 'aly', 'alm', 'agc'].forEach((id) => $('#' + id).addEventListener('change', agTab)); agTab();
     $('#sag').onclick = () => busy($('#sag'), async () => {
       const lm = Number($('#agy').value) * 12 + Number($('#agm').value); const v = { ageCutoff: $('#agc').value || AGE_DEF.cutoff, ageLkgMonths: lm, ageLkgMinMonths: Math.min(lm, Number($('#aly').value) * 12 + Number($('#alm').value)) };
@@ -4040,6 +4045,38 @@ document.addEventListener('click', async (e) => {
       toast('Relaxation removed.');
       try { const d = await getDoc(doc(db, 'students', a.dataset.ageno)); if (d.exists() && $('#pane')) await studentDetail({ id: d.id, ...d.data() }); } catch (x) { /* */ }
     }
+  } catch (err) { toast(niceError(err)); }
+});
+// Tamil Nadu State Board ages (Class 1 at 5 years) – shown in Settings for checking only, never used by the app
+const TN_AGE = (g) => { const i = GRADES.indexOf(g); return i < 0 ? null : 36 + (i - 1) * 12; };
+// The signed undertaking letter is kept against the child (undertakings/{studentId}), so it can be shared at TC time or if any question comes up
+async function undFileData(file) {
+  if (file.type === 'application/pdf') { if (file.size > 700 * 1024) throw new Error('The PDF is too big (over 700 KB). Please take a clear photo of the signed letter instead.'); return { mime: 'application/pdf', data: await readAsBase64(file) }; }
+  const bmp = await createImageBitmap(file), sc = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+  let q = 0.72, url = c.toDataURL('image/jpeg', q); while (url.length > 900000 && q > 0.35) { q -= 0.1; url = c.toDataURL('image/jpeg', q); }
+  return { mime: 'image/jpeg', data: url.split(',')[1] };
+}
+document.addEventListener('change', async (e) => {
+  const inp = e.target.closest && e.target.closest('[data-undup]'); if (!inp || !inp.files || !inp.files[0]) return;
+  const sid = inp.dataset.undup, f = inp.files[0]; inp.value = '';
+  try {
+    toast('Saving the signed letter…');
+    const { mime, data } = await undFileData(f), by = S.profile.name || S.profile.mobile, at = new Date().toISOString();
+    await setDoc(doc(db, 'undertakings', sid), { studentId: sid, mime, data, name: f.name || '', by, at });
+    const cur = (await getDoc(doc(db, 'students', sid))).data() || {};
+    await updateDoc(doc(db, 'students', sid), { undertakingFile: { by, at, mime }, ...(cur.undertakingSigned ? {} : { undertakingSigned: { by, at } }), history: arrayUnion(historyEntry('Signed age undertaking letter attached to the record')) });
+    toast('Signed letter saved with the child\'s record.');
+    const d = await getDoc(doc(db, 'students', sid)); if (d.exists() && $('#pane')) await studentDetail({ id: d.id, ...d.data() });
+  } catch (err) { toast(err.message && !err.code ? err.message : niceError(err)); }
+});
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-undview]'); if (!b) return;
+  try {
+    const d = await getDoc(doc(db, 'undertakings', b.dataset.undview)); if (!d.exists()) return toast('The signed letter was not found.');
+    const u = d.data(), src = `data:${u.mime};base64,${u.data}`, w = inAppWin(); if (!w) return;
+    w.document.write(`<html><head><title>Signed undertaking letter</title><style>body{margin:0;background:#f3f4f8;font-family:Arial,sans-serif}img{display:block;max-width:100%;margin:0 auto;background:#fff}iframe{width:100%;height:92vh;border:0}.m{padding:8px 12px;font-size:12px;color:#555}</style></head><body><div class="m">Attached by ${esc(u.by || '')} on ${esc(fmtDate(u.at))}</div>${u.mime === 'application/pdf' ? `<iframe src="${src}"></iframe>` : `<img src="${src}" alt="Signed undertaking letter">`}</body></html>`);
+    w.document.close();
   } catch (err) { toast(niceError(err)); }
 });
 // Printable undertaking letter for a child below the required age (signed by the parent on the Interaction Slot day)

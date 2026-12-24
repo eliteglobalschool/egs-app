@@ -208,6 +208,10 @@ service cloud.firestore {
       ));
     }
 
+    // Signed age undertaking letters, kept against the child (Management and the admin office only)
+    match /undertakings/{sid} {
+      allow read, write: if isAdmin() || hasRole('office');
+    }
     // Notifications inbox (the bell): each person reads and marks their own; the server and staff create them
     // One-time "set a new PIN" links: made by Management (anyone) or the admin office (parents); used only by the school server
     match /pinResets/{id} {
