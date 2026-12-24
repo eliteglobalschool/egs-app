@@ -4135,7 +4135,7 @@ async function viewContinue(k) {
   render(`<div class="wrap mid">${topBar('2027–28', k.name)}<div class="body cform">
   ${fk.length > 1 ? `<div class="ktabs">${fk.map((x) => `<button class="ktab ${x.id === k.id ? 'on' : ''}" data-kgo="${x.id}"><span class="av ${x.campus === 'STAR' ? 'star' : ''}">${esc(initials(x.name))}</span><span><b>${esc(x.name)}</b><small>${x.cont2728 ? '✓ Answered' : 'To answer'}</small></span></button>`).join('')}</div>` : ''}
   <section class="cf-hero ${p.campus === 'STAR' ? 'star' : 'smart'}"><div class="kdav">${esc(initials(k.name))}</div>
-    <div class="kdid"><div class="kdk">2027–28 plans · please answer by ${ddl}</div><h2>${esc(k.name)}</h2>
+    <div class="kdid"><div class="kdk">2027–28 plans · please answer on or before ${esc(ordDate(CONT_DEADLINE()))}</div><h2>${esc(k.name)}</h2>
       <div class="cf-move"><span>${esc(k.grade)}<small>2026–27</small></span><i>→</i><span class="nx">${esc(p.next)}<small>2027–28 · ${esc(campShort(p.campus))} Campus${p.star5 ? ' (moves from Star)' : ''}</small></span></div></div></section>
   <div class="steps3 cf-steps"><span class="on" id="st1"><i>1</i>See the fee</span><span id="st2"><i>2</i>Your choice</span><span id="st3"><i>3</i>Details &amp; send</span></div>
   <div class="card contcard cf-fee" id="cp_fee"><div class="kicker" style="margin:0 0 6px"><span class="stepn">1</span> ${esc(k.name)}'s 2027–28 fee</div>
