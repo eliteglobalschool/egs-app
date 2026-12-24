@@ -4586,17 +4586,17 @@ function viewPlans(kids) {
       <p>Two campuses, one Elite family. Here is what is coming next year – then tell us your plans.</p>
       </div></section>
 
-    <div class="pl-h" id="pl-camps"><span>01</span><div><h2>Two campuses, one Elite family</h2><p>From the first day of school to Grade 9.</p></div></div>
+    <div class="pl-h" id="pl-camps"><span class="pl-hi">🏫</span><div><h2>Two campuses, one Elite family</h2><p>From the first day of school to Grade 9.</p></div></div>
     <div class="pl-camps">
-      ${camp('campus-star.jpg', 'Star Campus', 'Villivakkam', 'LKG – Grade 5', [tile('⚽', 'After-school sports'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('🤝', 'Remedial classes'), ...hz, tile('🚌', 'School transport')])}
-      ${camp('campus-smart.jpg', 'Smart Campus', 'Madhavaram', 'Pre-KG – Grade 9', [tile('🧲', 'Physics lab'), tile('⚗️', 'Chemistry lab'), tile('🧬', 'Biology lab'), tile('🔬', 'Composite lab'), tile('💻', 'Computer science lab'), tile('🌳', 'Big campus &amp; bigger playgrounds'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('⚽', 'After-school sports'), tile('🤝', 'Remedial classes'), ...hz, tile('🎯', 'JEE / NEET foundation · Grade 9'), tile('🍽️', 'Breakfast &amp; lunch'), tile('🚌', 'School transport')])}
+      ${camp('campus-star.jpg', 'Star Campus', 'Villivakkam', 'LKG – Grade 5', [tile('⚽', 'After-school sports'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('🤝', 'Remedial classes'), ...hz, tile('🏅', 'Olympiads &amp; Spell Bee'), tile('🚌', 'School transport')])}
+      ${camp('campus-smart.jpg', 'Smart Campus', 'Madhavaram', 'Pre-KG – Grade 9', [tile('🧲', 'Physics lab'), tile('⚗️', 'Chemistry lab'), tile('🧬', 'Biology lab'), tile('🔬', 'Composite lab'), tile('💻', 'Computer science lab'), tile('🌳', 'Big campus &amp; bigger playgrounds'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('⚽', 'After-school sports'), tile('🤝', 'Remedial classes'), ...hz, tile('🎯', 'JEE / NEET foundation · Grade 9'), tile('🍽️', 'Breakfast &amp; lunch'), tile('🏅', 'Olympiads &amp; Spell Bee'), tile('🚌', 'School transport')])}
     </div>
     ${(() => { const mv = kids.filter((k) => k.existing && k.campus === 'STAR' && ['Grade 1', 'Grade 2', 'Grade 3', 'Grade 4'].includes(k.grade)); return mv.length ? `<div class="pl-visit">🏫 <span>Smart Campus, Madhavaram is built to deliver world-class education with excellent infrastructure. If you would like ${esc(mv.map((k) => k.name).join(' and '))} to move to Smart Campus in 2027–28, <b>please talk to us.</b></span></div>` : ''; })()}
 
-    <div class="pl-h" id="pl-know"><span>02</span><div><h2>Good to know</h2><p>Before you confirm your plans for 2027–28.</p></div></div>
+    <div class="pl-h" id="pl-know"><span class="pl-hi">💡</span><div><h2>Good to know <em class="pl-both">Both campuses</em></h2><p>Before you confirm your plans for 2027–28.</p></div></div>
     <section class="gk-grid">${GOOD_TO_KNOW().map((x) => `<div class="gk gk-${x.c}"><div class="gk-top"><span class="gk-ic">${x.ic}</span><div><h3>${x.t}</h3><em>${esc(x.tag)}</em></div></div><div class="gk-d">${x.d}</div></div>`).join('')}</section>
 
-    <div class="pl-h" id="pl-bus"><span>03</span><div><h2>School transport, 2027–28</h2><p>Paid together with the school fee, in the same two parts.</p></div></div>
+    <div class="pl-h" id="pl-bus"><span class="pl-hi">🚌</span><div><h2>School transport, 2027–28 <em class="pl-both">Both campuses</em></h2><p>Paid together with the school fee, in the same two parts.</p></div></div>
     <section class="pl-bus">
       <div class="bus-hero"><span class="bus-big">🚌</span><div><b>Pay for 11 months, not 12</b><span>The bus fee is collected in two parts, together with the school fee – 6 months with Term 1 and 5 months with Term 2.</span></div></div>
       <div class="bus-rows"><div class="bus-r bus-hd"><span>Option</span><span>Term 1</span><span>Term 2</span></div>
@@ -4604,7 +4604,7 @@ function viewPlans(kids) {
       <div class="bus-n"><div><span>To stop using the bus, please tell the office <b>one month ahead</b>. It stops from the next part, and a part that has already begun is not refunded.</span></div>
         <div><span>Pick-up and drop times depend on the route. Travel time is usually <b>45 minutes to 1 hour 30 minutes</b>, and may vary a little. Routes and timings may change, with notice.</span></div></div></section>
 
-    <div class="pl-h" id="pl-uni"><span>04</span><div><h2>School uniform from 2027–28</h2><p>The new uniform for all students from the 2027–28 academic year.</p></div></div>
+    <div class="pl-h" id="pl-uni"><span class="pl-hi">👔</span><div><h2>School uniform from 2027–28 <em class="pl-both">Both campuses</em></h2><p>The new uniform for all students from the 2027–28 academic year.</p></div></div>
     <section class="pl-uni"><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${imgUrl('uniform-boy.jpg')}')"></div><figcaption><b>Boys</b><span>Shirt + trouser + tie + waistcoat</span></figcaption></figure><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${imgUrl('uniform-girl.jpg')}')"></div><figcaption><b>Girls</b><span>Churidar + waistcoat</span></figcaption></figure><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${imgUrl('uniform-girl-hs.jpg')}')"></div><figcaption><b>Girls</b><span>Churidar + headscarf + waistcoat<br><em>Abaaya available on additional payment</em></span></figcaption></figure></section>
     <div class="pl-soon"><b>Before school reopens on 7th April 2027, we will share:</b><span>⏰ School timings</span><span>🗓️ Academic calendar</span><span>📚 Book and kit dates</span></div>
 

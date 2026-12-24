@@ -853,3 +853,7 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .pl-refr h3{font-size:21px;line-height:1.3}
 .pl-rh{font-size:15px;color:#152048}
 @media(max-width:560px){.pl-refl{padding:18px}.pl-refl:before{display:none}.pl-refamt{font-size:36px}.pl-gift{font-size:40px}}
+.pl-h>span.pl-hi{font:normal 24px/1 system-ui;width:46px;height:46px;flex:0 0 46px;display:grid;place-items:center;padding:0;margin:0;border:0;border-radius:14px;background:linear-gradient(145deg,#FFF6E0,#F6E2B0);box-shadow:0 3px 10px rgba(201,150,43,.25)}
+.pl-h{align-items:center}
+.pl-both{display:inline-block;vertical-align:middle;margin-left:8px;font-style:normal;font-size:11.5px;font-weight:700;letter-spacing:.3px;color:#24357a;background:#EAF0FF;border:1px solid #CFDAF7;padding:3px 10px;border-radius:99px}
+@media(max-width:600px){.pl-h>span.pl-hi{width:38px;height:38px;flex-basis:38px;font-size:20px}.pl-both{font-size:10.5px;margin-left:4px}}

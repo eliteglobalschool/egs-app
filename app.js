@@ -875,17 +875,17 @@ Elite Global School`)}`,B=r[0];B?(s.innerHTML=`<div class="note ${B.status==="ca
       <p>Two campuses, one Elite family. Here is what is coming next year \u2013 then tell us your plans.</p>
       </div></section>
 
-    <div class="pl-h" id="pl-camps"><span>01</span><div><h2>Two campuses, one Elite family</h2><p>From the first day of school to Grade 9.</p></div></div>
+    <div class="pl-h" id="pl-camps"><span class="pl-hi">\u{1F3EB}</span><div><h2>Two campuses, one Elite family</h2><p>From the first day of school to Grade 9.</p></div></div>
     <div class="pl-camps">
-      ${o("campus-star.jpg","Star Campus","Villivakkam","LKG \u2013 Grade 5",[s("\u26BD","After-school sports"),s("\u{1F916}","Robotics &amp; AI lab"),s("\u{1F5E3}\uFE0F","English language lab"),s("\u{1F91D}","Remedial classes"),...d,s("\u{1F68C}","School transport")])}
-      ${o("campus-smart.jpg","Smart Campus","Madhavaram","Pre-KG \u2013 Grade 9",[s("\u{1F9F2}","Physics lab"),s("\u2697\uFE0F","Chemistry lab"),s("\u{1F9EC}","Biology lab"),s("\u{1F52C}","Composite lab"),s("\u{1F4BB}","Computer science lab"),s("\u{1F333}","Big campus &amp; bigger playgrounds"),s("\u{1F916}","Robotics &amp; AI lab"),s("\u{1F5E3}\uFE0F","English language lab"),s("\u26BD","After-school sports"),s("\u{1F91D}","Remedial classes"),...d,s("\u{1F3AF}","JEE / NEET foundation \xB7 Grade 9"),s("\u{1F37D}\uFE0F","Breakfast &amp; lunch"),s("\u{1F68C}","School transport")])}
+      ${o("campus-star.jpg","Star Campus","Villivakkam","LKG \u2013 Grade 5",[s("\u26BD","After-school sports"),s("\u{1F916}","Robotics &amp; AI lab"),s("\u{1F5E3}\uFE0F","English language lab"),s("\u{1F91D}","Remedial classes"),...d,s("\u{1F3C5}","Olympiads &amp; Spell Bee"),s("\u{1F68C}","School transport")])}
+      ${o("campus-smart.jpg","Smart Campus","Madhavaram","Pre-KG \u2013 Grade 9",[s("\u{1F9F2}","Physics lab"),s("\u2697\uFE0F","Chemistry lab"),s("\u{1F9EC}","Biology lab"),s("\u{1F52C}","Composite lab"),s("\u{1F4BB}","Computer science lab"),s("\u{1F333}","Big campus &amp; bigger playgrounds"),s("\u{1F916}","Robotics &amp; AI lab"),s("\u{1F5E3}\uFE0F","English language lab"),s("\u26BD","After-school sports"),s("\u{1F91D}","Remedial classes"),...d,s("\u{1F3AF}","JEE / NEET foundation \xB7 Grade 9"),s("\u{1F37D}\uFE0F","Breakfast &amp; lunch"),s("\u{1F3C5}","Olympiads &amp; Spell Bee"),s("\u{1F68C}","School transport")])}
     </div>
     ${(()=>{let u=n.filter(m=>m.existing&&m.campus==="STAR"&&["Grade 1","Grade 2","Grade 3","Grade 4"].includes(m.grade));return u.length?`<div class="pl-visit">\u{1F3EB} <span>Smart Campus, Madhavaram is built to deliver world-class education with excellent infrastructure. If you would like ${p(u.map(m=>m.name).join(" and "))} to move to Smart Campus in 2027\u201328, <b>please talk to us.</b></span></div>`:""})()}
 
-    <div class="pl-h" id="pl-know"><span>02</span><div><h2>Good to know</h2><p>Before you confirm your plans for 2027\u201328.</p></div></div>
+    <div class="pl-h" id="pl-know"><span class="pl-hi">\u{1F4A1}</span><div><h2>Good to know <em class="pl-both">Both campuses</em></h2><p>Before you confirm your plans for 2027\u201328.</p></div></div>
     <section class="gk-grid">${oF().map(u=>`<div class="gk gk-${u.c}"><div class="gk-top"><span class="gk-ic">${u.ic}</span><div><h3>${u.t}</h3><em>${p(u.tag)}</em></div></div><div class="gk-d">${u.d}</div></div>`).join("")}</section>
 
-    <div class="pl-h" id="pl-bus"><span>03</span><div><h2>School transport, 2027\u201328</h2><p>Paid together with the school fee, in the same two parts.</p></div></div>
+    <div class="pl-h" id="pl-bus"><span class="pl-hi">\u{1F68C}</span><div><h2>School transport, 2027\u201328 <em class="pl-both">Both campuses</em></h2><p>Paid together with the school fee, in the same two parts.</p></div></div>
     <section class="pl-bus">
       <div class="bus-hero"><span class="bus-big">\u{1F68C}</span><div><b>Pay for 11 months, not 12</b><span>The bus fee is collected in two parts, together with the school fee \u2013 6 months with Term 1 and 5 months with Term 2.</span></div></div>
       <div class="bus-rows"><div class="bus-r bus-hd"><span>Option</span><span>Term 1</span><span>Term 2</span></div>
@@ -893,7 +893,7 @@ Elite Global School`)}`,B=r[0];B?(s.innerHTML=`<div class="note ${B.status==="ca
       <div class="bus-n"><div><span>To stop using the bus, please tell the office <b>one month ahead</b>. It stops from the next part, and a part that has already begun is not refunded.</span></div>
         <div><span>Pick-up and drop times depend on the route. Travel time is usually <b>45 minutes to 1 hour 30 minutes</b>, and may vary a little. Routes and timings may change, with notice.</span></div></div></section>
 
-    <div class="pl-h" id="pl-uni"><span>04</span><div><h2>School uniform from 2027\u201328</h2><p>The new uniform for all students from the 2027\u201328 academic year.</p></div></div>
+    <div class="pl-h" id="pl-uni"><span class="pl-hi">\u{1F454}</span><div><h2>School uniform from 2027\u201328 <em class="pl-both">Both campuses</em></h2><p>The new uniform for all students from the 2027\u201328 academic year.</p></div></div>
     <section class="pl-uni"><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${Tl("uniform-boy.jpg")}')"></div><figcaption><b>Boys</b><span>Shirt + trouser + tie + waistcoat</span></figcaption></figure><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${Tl("uniform-girl.jpg")}')"></div><figcaption><b>Girls</b><span>Churidar + waistcoat</span></figcaption></figure><figure class="pl-uf"><div class="pl-ui" style="background-image:url('${Tl("uniform-girl-hs.jpg")}')"></div><figcaption><b>Girls</b><span>Churidar + headscarf + waistcoat<br><em>Abaaya available on additional payment</em></span></figcaption></figure></section>
     <div class="pl-soon"><b>Before school reopens on 7th April 2027, we will share:</b><span>\u23F0 School timings</span><span>\u{1F5D3}\uFE0F Academic calendar</span><span>\u{1F4DA} Book and kit dates</span></div>
 
