@@ -901,3 +901,4 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 #c_name,#father_name,#mother_name,#pn,#sn,#cpn,#fm_oname,#pfc,#pfp,.ckn,#kids [data-f="name"]{text-transform:uppercase}
 .pinwrap{position:relative}.pinwrap input{padding-right:70px}
 .pinshow{position:absolute;right:8px;top:50%;transform:translateY(-50%);height:34px;min-height:0;padding:0 12px;border-radius:10px;border:1px solid #D5DAE8;background:#F6F7FB;color:#24357a;font-weight:600;font-size:13px;cursor:pointer}
+.cf-talk{background:#F6F8FD;border:1px solid #DCE3F5;border-radius:14px;padding:12px 14px}.cf-talk b{color:#152048;font-size:15px}.cf-talk p{margin:6px 0 10px;font-size:13.5px;color:#4A5272}

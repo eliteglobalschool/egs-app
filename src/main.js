@@ -714,7 +714,8 @@ function statusPill(s) {
   const st = s.status || 'Enquiry';
   if (s.existing && !['Withdrawn'].includes(st)) { const ch = (s.cont2728 || {}).choice;
     if (ch === 'continue') return '<span class="pill g">Continuing in 2027–28</span>';
-    if (ch === 'discontinue') return '<span class="pill r">Not continuing in 2027–28</span>';
+    if (ch === 'discontinue') return '<span class="pill r">Moving on from Elite</span>';
+    if (ch === 'talk') return '<span class="pill y">We will call you</span>';
     return '<span class="pill g">Current student</span>'; }
   if (st === 'Enrolment Confirmed') return `<span class="pill g">${esc(N('confirmed'))}</span>`;
   if (st === 'Admission Offered') return `<span class="pill y">${esc(N('offered'))}</span>`;
@@ -811,14 +812,16 @@ async function viewParent(pv) {
       : `<section class="kdhero ${k.campus === 'STAR' ? 'star' : 'smart'}"><div class="kdav">${esc(initials(k.name))}</div>
           <div class="kdid"><div class="kdk">2026–27 · ${esc(k.grade || '')} · ${esc(CAMPUSES[k.campus] || '')}</div><h2>${esc(k.name)}</h2>
             <div class="kdmeta">${k.admissionNo ? `Adm. No. <b>${esc(k.admissionNo)}</b>` : ''}</div></div>
-          ${yr ? `<div class="kdyr"><span>2027–28</span><b>${esc(yr.next)}</b><small>${cc.choice === 'discontinue' ? 'Not continuing' : 'Awaiting your plans'}</small></div>` : ''}</section>
-        ${cc.choice === 'discontinue'
-          ? `<section class="wl2-next"><div class="wl2-nb"><div class="wl2-k dark">2027–28</div><h2>Thank you for letting us know</h2><p>You have told us that ${esc(fn)} will not continue in 2027–28. The campus office will be in touch to help with the next steps. If your plans change, you can update your answer until ${ddl}.</p>${contOpen() ? `<button class="btn ghost" data-cont="${k.id}">Review the plans or change my answer</button>` : ''}</div></section>`
+          ${yr ? `<div class="kdyr"><span>2027–28</span><b>${esc(yr.next)}</b><small>${cc.choice === 'discontinue' ? 'Moving on' : cc.choice === 'talk' ? 'We will call you' : 'Awaiting your plans'}</small></div>` : ''}</section>
+        ${cc.choice === 'talk'
+          ? `<section class="wl2-next"><div class="wl2-nb"><div class="wl2-k dark">2027–28</div><h2>We will call you</h2><p>Thank you – our campus office will call you shortly about ${esc(fn)}'s 2027–28 journey. You can update your choice until ${ddl}.</p>${contOpen() ? `<button class="btn ghost" data-cont="${k.id}">Review the plans or update my choice</button>` : ''}</div></section>`
+          : cc.choice === 'discontinue'
+          ? `<section class="wl2-next"><div class="wl2-nb"><div class="wl2-k dark">2027–28</div><h2>Thank you for being part of the Elite family</h2><p>It has been a joy to have ${esc(fn)} with us. We wish ${esc(fn)} and your family every success, In Sha Allah. If your plans change, you can update your choice until ${ddl}.</p>${contOpen() ? `<button class="btn ghost" data-cont="${k.id}">Review the plans or change my answer</button>` : ''}</div></section>`
           : `<section class="wl2-next"><div class="wl2-ni" style="background-image:linear-gradient(135deg,rgba(18,26,58,.15),rgba(18,26,58,.55)),url('${imgUrl(yr && yr.campus === 'STAR' ? 'campus-star.jpg' : 'campus-smart.jpg')}')"><span>${esc(yr ? yr.next : '')} · 2027–28</span></div>
             <div class="wl2-nb"><div class="wl2-k dark">Planning for 2027–28 · reply by ${ddl}</div>
               <h2>${esc(fn)}'s place for 2027–28</h2>
               <p>We are delighted to have had ${esc(fn)} with us in ${esc(k.grade || '')} this year. The 2027–28 academic year brings new classroom spaces, new opportunities, upgraded infrastructure, after-school sports and much more to explore${yr && yr.star5 ? ` – with ${esc(fn)} moving to Smart Campus, Madhavaram` : ''}.</p>
-              <p>We are pleased to share our plans for 2027–28 with you. All you need to do is confirm ${esc(fn)}'s continuation with us on or before <b>${ddl}</b>.</p>
+              <p>We are pleased to share our plans for 2027–28 with you. All you need to do is share ${esc(fn)}'s 2027–28 journey with us on or before <b>${ddl}</b>.</p>
               <button class="btn gold block wl-cta" data-cont="${k.id}">Review the 2027–28 plans</button></div></section>`}
         <div class="wl2-more"><div class="wl2-mh">More in this app <span>– opens after you confirm ${esc(fn)}'s plans</span></div>
           <div class="wl2-mi"><div><span>${I.fee}</span>Fees &amp; receipts</div><div><span>${I.hw}</span>Homework &amp; updates</div><div><span>${I.plan}</span>Circulars</div><div><span>${I.bell}</span>Notifications</div><div><span>${ico('<path d="M20 12v9H4v-9"/><path d="M2 7h20v5H2z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>')}</span>Referral savings</div></div></div>
@@ -839,7 +842,7 @@ async function viewParent(pv) {
       <section class="kdhero ${k.campus === 'STAR' ? 'star' : 'smart'}"><div class="kdav">${esc(initials(k.name))}</div>
         <div class="kdid"><div class="kdk">${esc(k.existing ? '2026–27' : '2027–28 admission')} · ${esc(k.grade || '')} · ${esc(CAMPUSES[k.campus] || '')}</div><h2>${esc(k.name)}</h2>
           <div class="kdmeta">${k.admissionNo ? `Adm. No. <b>${esc(k.admissionNo)}</b>` : k.appSlNo ? `Application No. <b>${esc(k.appSlNo)}</b>` : ''} ${statusPill(k)}</div></div>
-        ${k.existing && nx ? `<div class="kdyr"><span>2027–28</span><b>${esc(nx.next)}</b><small>${cc.choice === 'continue' ? '✓ Confirmed' : cc.choice === 'discontinue' ? 'Not continuing' : 'Plans to share'}</small></div>` : ''}</section>
+        ${k.existing && nx ? `<div class="kdyr"><span>2027–28</span><b>${esc(nx.next)}</b><small>${cc.choice === 'continue' ? '✓ Staying with Elite' : cc.choice === 'discontinue' ? 'Moving on' : cc.choice === 'talk' ? 'We will call you' : 'Plans to share'}</small></div>` : ''}</section>
       ${banner}
       <div class="kdtiles">
         ${tile('hq_pay', '💳', 'Fees &amp; receipts', d && d.bal ? `Next: ${rupees(d.fullChosen ? d.full : d.t1 || d.t2)}` : 'Pay and download')}
@@ -1815,7 +1818,7 @@ async function paneRounds() {
 // Current students: no admission steps – just this year's and next year's fee
 function curFeeCard(s) {
   const c = s.cont2728 || {}, d = feeDues(s), p = contPlan(s);
-  const ans = c.choice === 'continue' ? `Continuing in 2027–28 (${esc(c.nextClass || (p ? p.next : ''))})` : c.choice === 'discontinue' ? 'Not continuing in 2027–28' : '2027–28 plans not shared yet';
+  const ans = c.choice === 'continue' ? `Continuing in 2027–28 (${esc(c.nextClass || (p ? p.next : ''))})` : c.choice === 'discontinue' ? 'Moving on from Elite in 2027–28' : c.choice === 'talk' ? 'Asked us to call before deciding' : '2027–28 plans not shared yet';
   return `<div class="card" data-fold><h2>Fees <span class="fsum">${ans}</span></h2>
     ${d ? `<div class="grid2" style="margin-top:4px"><div><div class="small muted">2027–28 Term 1 due</div><b>${rupees(d.t1)}</b></div><div><div class="small muted">2027–28 Term 2 due</div><b>${rupees(d.t2)}</b></div></div>` : `<p class="small muted" style="margin:0">${c.choice === 'discontinue' ? 'No 2027–28 fee – the parent said the child will not continue.' : 'The 2027–28 fee shows here once the parent confirms.'}</p>`}
     ${s.fees2627 ? `<p class="small" style="margin:8px 0 0">2026–27 pending: <b>${rupees((feeRow(s, '2026–27') || {}).pending || 0)}</b></p>` : ''}
@@ -4190,7 +4193,8 @@ function contCardHtml(k) {
   if (!isContKid(k)) return '';
   const c = k.cont2728, p = contPlan(k), cls = `${p.next}${p.star5 ? ' at Smart Campus, Madhavaram' : ''}`;
   if (c && c.choice === 'continue') return `<div class="note agegood" style="margin-top:12px">✅ <b>${esc(k.name)} is confirmed for ${esc(c.nextClass || cls)}, 2027–28.</b> ${(() => { const d = feeDues(k); return d && d.fullChosen ? `Full year: <b>${rupees(d.full)}</b> due` : `Term 1: <b>${rupees(d ? d.t1 : p.t1)}</b> by ${esc(ordDate(TERM1_DUE()))} (includes the learning kit) · Term 2: <b>${rupees(d ? d.t2 : p.t2)}</b>`; })()} by ${esc(ordDate(TERM2_DUE()))}.${contOpen() ? ` <button class="linkbtn small" data-cont="${k.id}">Change my answer</button>` : ''}</div>`;
-  if (c && c.choice === 'discontinue') return `<div class="note" style="margin-top:12px">You told us ${esc(k.name)} will not continue in 2027–28. The campus office will call you. ${contOpen() ? `<button class="linkbtn small" data-cont="${k.id}">Change my answer</button>` : ''}</div>`;
+  if (c && c.choice === 'talk') return `<div class="note" style="margin-top:12px">You asked us to call you about ${esc(k.name)}'s 2027–28 journey. Our campus office will call you shortly. ${contOpen() ? `<button class="linkbtn small" data-cont="${k.id}">Update my choice</button>` : ''}</div>`;
+  if (c && c.choice === 'discontinue') return `<div class="note" style="margin-top:12px">Thank you for being part of the Elite family. You told us ${esc(k.name)} is moving on from Elite in 2027–28. ${contOpen() ? `<button class="linkbtn small" data-cont="${k.id}">Change my answer</button>` : ''}</div>`;
   return '';
   return `<div class="note adv" style="margin-top:12px"><b>2027–28 is coming!</b> See what's new at Elite next year and tell us your plans for ${esc(k.name)}.
     <button class="btn block" data-cont="${k.id}" style="margin-top:10px">See 2027–28 at Elite</button></div>`;
@@ -4230,9 +4234,9 @@ async function viewContinue(k) {
       <div class="cf-ex"><h4>Not included – charged separately</h4>${exc.map((x) => `<div><i>+</i>${esc(x)}</div>`).join('')}</div></div></div>
   ${refCardHtml([k]).replace('<details class="pl-rules">', '<div class="pl-rules open">').replace('<summary>Referral Benefit 2027–28 Rules</summary>', '<b class="pl-rh">Referral Benefit 2027–28 Rules</b>').replace('</ol></details>', '</ol></div>')}
   <div class="card cf-choice" id="cp_choice"><div class="kicker" style="margin:0"><span class="stepn">2</span> Your choice</div>
-    <h2 style="margin:6px 0 12px">What would you like to do in 2027–28?</h2>
-    <div class="cf-opts"><button class="cf-opt yes" id="cp_pickyes"><i>🎓</i><b>Continue at Elite</b><small>${esc(k.name)} moves to ${esc(p.next)}</small></button>
-      <button class="cf-opt no" id="cp_no"><i>👋</i><b>Will not continue</b></button></div></div>
+    <h2 style="margin:6px 0 12px">Your 2027–28 Journey with Elite</h2>
+    <div class="cf-opts"><button class="cf-opt yes" id="cp_pickyes"><i>🎓</i><b>Staying with Elite</b><small>${esc(k.name)} steps up to ${esc(p.next)}</small></button>
+      <button class="cf-opt no" id="cp_no"><i>🤝</i><b>Moving on from Elite</b><small>${esc(k.name)} will not be travelling with Elite in 2027–28</small></button></div></div>
   <div id="cp_yesbox" style="display:none">
 
   <div class="card"><div class="kicker" style="margin:0 0 6px"><span class="stepn">3</span> A few details</div><h3 class="cf-q" style="margin:0 0 8px"><i>💳</i>How would you like to pay? <span class="cf-qn">(select now, pay later)</span></h3>
@@ -4249,8 +4253,11 @@ async function viewContinue(k) {
       <div><label for="cp_mail">Email</label><input id="cp_mail" type="email" value="${esc(c.email || fam.email || (k.application || {}).email || '')}"></div></div>
     <label for="cp_addr">Home address</label><textarea id="cp_addr" rows="2">${esc(c.address || fam.address || (k.application || {}).address || '')}</textarea></div>
   <div class="card"><label class="chk" style="align-items:flex-start;margin:0 0 12px"><input type="checkbox" id="cp_ack" ${c.ack ? 'checked' : ''}> <span>I have read ${esc(k.name)}'s 2027–28 fee above. I understand that Term 1 is due by ${esc(ordDate(TERM1_DUE()))} and Term 2 by ${esc(ordDate(TERM2_DUE()))}, and that transport and optional after-school programmes (evening classes, sports, extra-curricular activities) are charged separately.</span></label>
-    <button class="btn block" id="cp_yes">Confirm – ${esc(k.name)} continues in 2027–28</button></div></div>
-  <div class="card" id="cp_nocard" style="display:none"><div class="kicker" style="margin:0 0 6px"><span class="stepn">3</span> A few details</div><div id="cp_nobox" style="margin-top:4px"><label>Please tell us why</label>${seg('cp_why', CONT_REASONS, c.reason || '')}
+    <button class="btn block" id="cp_yes">Confirm – ${esc(k.name)} stays with Elite for 2027–28</button></div></div>
+  <div class="card" id="cp_nocard" style="display:none"><div class="kicker" style="margin:0 0 6px"><span class="stepn">3</span> A few details</div><div id="cp_talk" class="cf-talk" ${c.choice === 'discontinue' ? 'style="display:none"' : ''}><b>Would you like to talk to us before you decide?</b>
+        <p>If anything has made it difficult to continue – apart from your own personal reasons – we would be glad to talk it through with you.</p>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn small" type="button" id="cp_talkyes">Yes, please call me</button><button class="btn ghost small" type="button" id="cp_talkno">No, continue</button></div></div>
+      <div id="cp_nobox" style="margin-top:4px;${c.choice === 'discontinue' ? '' : 'display:none'}"><label>Please tell us the main reason</label>${seg('cp_why', CONT_REASONS, c.reason || '')}
       <label for="cp_note" style="margin-top:8px">Anything you would like us to know (optional)</label><textarea id="cp_note" rows="2">${esc(c.note || '')}</textarea>
       <label class="chk" style="margin-top:8px"><input type="checkbox" id="cp_tc" ${c.tc ? 'checked' : ''}> I will need the Transfer Certificate</label>
       <button class="btn block" id="cp_nogo" style="margin-top:10px;background:#5A6380">Send my answer</button></div></div>
@@ -4276,7 +4283,7 @@ async function viewContinue(k) {
   $('#cp_pickyes').onclick = () => pick(true);
   $('#cp_no').onclick = () => pick(false);
   if (c.choice === 'continue') { $('#cp_yesbox').style.display = ''; $('#cp_pickyes').classList.add('sel'); }
-  else if (c.choice === 'discontinue') { $('#cp_nocard').style.display = ''; $('#cp_no').classList.add('sel'); }
+  else if (c.choice === 'discontinue' || c.choice === 'talk') { $('#cp_nocard').style.display = ''; $('#cp_no').classList.add('sel'); }
   if (c.choice) stp(3);
   const save = async (choice, btn) => {
     if (vaOn && vaOn()) return toast('View-as mode: nothing is saved.');
@@ -4284,9 +4291,9 @@ async function viewContinue(k) {
     if (choice === 'continue' && !feeSeen) { $('#cp_fee').open = true; $('#cp_fee').scrollIntoView({ behavior: 'smooth', block: 'start' }); return toast('Please look at the 2027–28 fee first (Step 1).'); }
     if (choice === 'continue' && !bus) return toast('Please answer the school transport question.');
     if (choice === 'continue' && !$('#cp_ack').checked) { $('#cp_ack').closest('label').scrollIntoView({ behavior: 'smooth', block: 'center' }); return toast('Please read and tick the fee confirmation above the button.'); }
-    if (choice === 'discontinue' && !radio('cp_why')) return toast('Please choose a reason.');
+    if (choice === 'discontinue' && !radio('cp_why')) return toast('Please choose the main reason.');
     const v = { choice, at: new Date().toISOString(), by: S.profile?.mobile || '', nextClass: p.next, nextCampus: p.campus, fee: { newYear: p.newYear, benefit: p.benefit, youPay: p.youPay, t1: p.t1, t2: p.t2, full: p.full },
-      ack: choice === 'continue', plan: radio('cp_plan'), bus: { use: bus, stop: ($('#cp_stop') || {}).value?.trim() || '', map: bus === T_YES ? (($('#cp_map') || {}).value || '').trim().slice(0, 300) : '' }, email: $('#cp_mail').value.trim(), address: $('#cp_addr').value.trim(),
+      ack: choice === 'continue', ...(choice === 'talk' ? { talk: true } : {}), plan: radio('cp_plan'), bus: { use: bus, stop: ($('#cp_stop') || {}).value?.trim() || '', map: bus === T_YES ? (($('#cp_map') || {}).value || '').trim().slice(0, 300) : '' }, email: $('#cp_mail').value.trim(), address: $('#cp_addr').value.trim(),
       ...(choice === 'discontinue' ? { reason: radio('cp_why'), note: $('#cp_note').value.trim(), tc: $('#cp_tc').checked } : {}) };
     await busy(btn, async () => {
       try { if (k.demo) { try { localStorage.setItem('egs_demo_cont_' + k.id, JSON.stringify(v)); } catch (e) { /* private mode */ } } else await updateDoc(doc(db, 'students', k.id), { cont2728: v, appUpdated: serverTimestamp() }); k.cont2728 = v; }
@@ -4294,13 +4301,16 @@ async function viewContinue(k) {
       const nx2 = nextPlanKid(S.planKids, k.id);
       render(`<div class="wrap mid">${topBar('2027–28', k.name)}<div class="body"><div class="card" style="text-align:center">${choice === 'continue'
         ? `<div style="font-size:44px">🎉</div><h2>Thank you! ${esc(k.name)} is confirmed for ${esc(cls)}, 2027–28.</h2><p>Term 1: <b>${rupees(Math.max(0, p.t1 - Math.round(concOff2728(k) * 0.6) - refC))}</b> by ${esc(ordDate(TERM1_DUE()))} (includes the learning kit) · Term 2: <b>${rupees(Math.max(0, p.t2 - (concOff2728(k) - Math.round(concOff2728(k) * 0.6))))}</b> by ${esc(ordDate(TERM2_DUE()))}${v.plan === 'Full year (₹2,000 off)' ? `, or the full year <b>${rupees(Math.max(0, p.full - concOff2728(k) - refC))}</b>` : ''}. You can pay in this app or at the campus office.</p>${v.plan === 'Tell me about Big Savings' ? '<p class="small">Accounts will call you about Big Savings.</p>' : ''}`
-        : `<h2>Thank you for letting us know.</h2><p>Thank you for being part of the Elite family. The campus office will call you to help with the next steps.</p>`}
+        : choice === 'talk' ? `<div style="font-size:40px">📞</div><h2>Thank you – we will call you.</h2><p>Our campus office will call you shortly. You can come back and update ${esc(k.name)}'s choice any time until ${esc(ordDate(CONT_DEADLINE()))}.</p>`
+        : `<div style="font-size:40px">🤝</div><h2>Thank you for being part of the Elite family.</h2><p>It has been a joy to have ${esc(k.name)} with us. We wish ${esc(k.name)} and your family every success, In Sha Allah.</p><p class="muted">If your plans change, you can update your choice here until ${esc(ordDate(CONT_DEADLINE()))}.</p>`}
         ${nx2 ? `<button class="btn gold" id="cp_next" style="margin-top:8px">Next: ${esc(nx2.name)}'s plans →</button><br>` : ''}<button class="${nx2 ? 'linkbtn' : 'btn'}" id="cp_home" style="margin-top:8px">Back to home</button></div></div></div>`);
       bindOut(); bottomNav(); $('#cp_home').onclick = () => viewParent(); if (nx2) $('#cp_next').onclick = () => viewContinue(nx2);
     });
   };
   $('#cp_yes').onclick = (e) => save('continue', e.target);
   $('#cp_nogo').onclick = (e) => save('discontinue', e.target);
+  $('#cp_talkyes').onclick = (e) => save('talk', e.target);
+  $('#cp_talkno').onclick = () => { $('#cp_talk').style.display = 'none'; $('#cp_nobox').style.display = ''; $('#cp_nobox').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 }
 // Staff: who has answered
 async function paneContinue() {
@@ -4315,14 +4325,14 @@ async function paneContinue() {
   const msg = (s) => { const p = contPlan(s); return `Assalamu Alaikum WRWB and Warm Greetings, ${s.parentName || ''},\n\n${s.name}'s place in ${p.next}${p.star5 ? ' (Smart Campus, Madhavaram)' : ''} for 2027–28 is ready.\nAs part of the Elite family, ${s.name} gets a benefit of ₹${p.benefit.toLocaleString('en-IN')} on the 2027–28 fee – a saving of ₹${p.saving.toLocaleString('en-IN')} compared with a new admission.\n\nPlease open the Elite Global School app and confirm by ${niceDay(CONT_DEADLINE())}:\n${appLink('').replace(/\?$/, '')}\n\n— ${s.campus === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram'}`; };
   const byClass = {}; studs.forEach((s) => { const k = `${campusShort(s.campus)} · ${s.grade}`; const b = (byClass[k] = byClass[k] || { c: 0, d: 0, n: 0 }); b[st(s) === 'continue' ? 'c' : st(s) === 'discontinue' ? 'd' : 'n']++; });
   pane.innerHTML = `<div class="card"><h2 style="margin:0">Continue 2027–28</h2><p class="muted small" style="margin:4px 0 10px">Existing students only (added with "Add existing student"). Parents answer in the app until ${esc(niceDay(CONT_DEADLINE()))}.</p>
-    <div class="rkpis"><div><span>Students</span><b>${studs.length}</b></div><div><span>Continue</span><b style="color:#0B7A1F">${cnt((s) => st(s) === 'continue')}</b></div><div><span>Not continuing</span><b style="color:#B3261E">${cnt((s) => st(s) === 'discontinue')}</b></div><div><span>No answer yet</span><b>${cnt((s) => st(s) === 'none')}</b></div><div><span>Parent has no app login</span><b>${cnt((s) => !hasLogin.has(s.familyId))}</b></div></div></div>
-  <div class="card" data-fold><h2>By class</h2><div class="scroll"><table><tr><th>Class now</th><th>Continue</th><th>Not continuing</th><th>No answer</th></tr>${Object.entries(byClass).sort().map(([k, b]) => `<tr><td>${esc(k)}</td><td>${b.c}</td><td>${b.d}</td><td>${b.n}</td></tr>`).join('')}</table></div></div>
-  <div class="card"><div class="row" style="gap:8px"><input id="cq" class="grow" placeholder="Search child, parent, mobile, Adm. No."><select id="cf" style="width:auto"><option value="">Everyone</option><option value="none">No answer yet</option><option value="continue">Continue</option><option value="discontinue">Not continuing</option><option value="nologin">No app login</option></select><button class="btn ghost small" id="ccsv">Excel (CSV)</button></div>
+    <div class="rkpis"><div><span>Students</span><b>${studs.length}</b></div><div><span>Staying</span><b style="color:#0B7A1F">${cnt((s) => st(s) === 'continue')}</b></div><div><span>Wants a call</span><b style="color:#9A6A00">${cnt((s) => st(s) === 'talk')}</b></div><div><span>Moving on</span><b style="color:#B3261E">${cnt((s) => st(s) === 'discontinue')}</b></div><div><span>No answer yet</span><b>${cnt((s) => st(s) === 'none')}</b></div><div><span>Parent has no app login</span><b>${cnt((s) => !hasLogin.has(s.familyId))}</b></div></div></div>
+  <div class="card" data-fold><h2>By class</h2><div class="scroll"><table><tr><th>Class now</th><th>Staying</th><th>Moving on</th><th>No answer / call</th></tr>${Object.entries(byClass).sort().map(([k, b]) => `<tr><td>${esc(k)}</td><td>${b.c}</td><td>${b.d}</td><td>${b.n}</td></tr>`).join('')}</table></div></div>
+  <div class="card"><div class="row" style="gap:8px"><input id="cq" class="grow" placeholder="Search child, parent, mobile, Adm. No."><select id="cf" style="width:auto"><option value="">Everyone</option><option value="none">No answer yet</option><option value="continue">Staying</option><option value="talk">Wants a call</option><option value="discontinue">Moving on</option><option value="nologin">No app login</option></select><button class="btn ghost small" id="ccsv">Excel (CSV)</button></div>
   <div class="list" id="cl" style="margin-top:10px"></div></div>`;
   foldCards(pane);
   const shown = () => { const q = $('#cq').value.trim().toLowerCase(), f = $('#cf').value; return studs.filter((s) => (!f || (f === 'nologin' ? !hasLogin.has(s.familyId) : st(s) === f)) && (!q || [s.name, s.parentName, s.parentMobile, s.admissionNo].join(' ').toLowerCase().includes(q))); };
   const draw = () => { const L = shown(); $('#cl').innerHTML = L.length ? L.map((s) => { const c = s.cont2728 || {}, p = contPlan(s); return `<div class="item"><div class="grow"><b>${esc(s.name)}</b> · ${esc(s.grade)} → ${esc(p.next)} · ${esc(campusShort(s.campus))}${s.admissionNo ? ' · ' + esc(s.admissionNo) : ''}
-      <div class="small muted">${esc(s.parentName || '')} · ${esc(s.parentMobile || '')}${hasLogin.has(s.familyId) ? '' : ' · <span style="color:#B3261E">no app login</span>'} · ${st(s) === 'continue' ? `<span class="ok">Continue</span> · ${esc(c.plan || '')}${busUse(c) ? ' · ' + esc(busUse(c)) + (c.bus.stop ? ' (' + esc(c.bus.stop) + ')' : '') + (c.bus.map && /^https:\/\//.test(c.bus.map) ? ` · <a href="${esc(c.bus.map)}" target="_blank" rel="noopener">📍 Map</a>` : '') : ''}` : st(s) === 'discontinue' ? `<span style="color:#B3261E">Not continuing</span> · ${esc(c.reason || '')}${c.tc ? ' · TC' : ''}${c.note ? ' · ' + esc(c.note) : ''}` : 'No answer yet'}</div></div>
+      <div class="small muted">${esc(s.parentName || '')} · ${esc(s.parentMobile || '')}${hasLogin.has(s.familyId) ? '' : ' · <span style="color:#B3261E">no app login</span>'} · ${st(s) === 'continue'  ? `<span class="ok">Staying</span> · ${esc(c.plan || '')}${busUse(c) ? ' · ' + esc(busUse(c)) + (c.bus.stop ? ' (' + esc(c.bus.stop) + ')' : '') + (c.bus.map && /^https:\/\//.test(c.bus.map) ? ` · <a href="${esc(c.bus.map)}" target="_blank" rel="noopener">📍 Map</a>` : '') : ''}` : st(s) === 'discontinue' ? `<span style="color:#B3261E">Moving on</span> · ${esc(c.reason || '')}${c.tc ? ' · TC' : ''}${c.note ? ' · ' + esc(c.note) : ''}` : st(s) === 'talk' ? '<span style="color:#9A6A00;font-weight:600">📞 Wants a call before deciding</span>' : 'No answer yet'}</div></div>
       <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(mobile10(s.parentMobile))}">Call</a>${hasLogin.has(s.familyId) ? `<a class="btn small" target="_blank" rel="noopener" href="https://wa.me/91${esc(mobile10(s.parentMobile))}?text=${encodeURIComponent(msg(s))}">WhatsApp</a>` : `<button class="btn small" data-clog="${esc(s.id)}">Give app login</button>`}</div></div>`; }).join('') : '<p class="muted">Nobody here.</p>';
     $$('[data-clog]').forEach((b) => (b.onclick = () => busy(b, async () => { const s = studs.find((x) => x.id === b.dataset.clog), out = document.createElement('div'); b.closest('.item').appendChild(out);
       await makeInvite({ role: 'parent', name: s.parentName || '', mobile: s.parentMobile, familyId: s.familyId }, out, s.name); hasLogin.add(s.familyId); }))); };
@@ -4378,7 +4388,7 @@ function kidBody(k) {
 // Current student with nothing to do: this year and next year side by side
 function yearStripHtml(k) {
   const c = k.cont2728 || {}, p = contPlan(k), nx = p ? `${p.next}${p.campus !== k.campus ? ' · ' + (CAMPUSES[p.campus] || '') : ''}` : '';
-  const st = c.choice === 'continue' ? ['ok', 'Confirmed'] : c.choice === 'discontinue' ? ['no', 'Not continuing'] : ['wait', 'Plans to share'];
+  const st = c.choice === 'continue' ? ['ok', 'Staying with Elite'] : c.choice === 'discontinue' ? ['no', 'Moving on'] : c.choice === 'talk' ? ['wait', 'We will call you'] : ['wait', 'Plans to share'];
   return `<div class="ystrip"><div class="yt now"><span class="ytk">2026–27 · now</span><b>${esc(k.grade)}</b><small>${esc(CAMPUSES[k.campus] || '')}</small></div>
     <div class="yarrow">→</div><div class="yt next ${st[0]}"><span class="ytk">2027–28</span><b>${esc(nx || '–')}</b><small>${st[1]}</small></div></div>`;
 }
@@ -4388,7 +4398,7 @@ function yearBoxHtml(k) {
   return `<div class="journey" aria-label="This year and next year">
     <div class="jh"><span>At Elite Global School</span></div>
     <ol class="jsteps">${row('2026–27', `Studying in ${esc(k.grade)} · ${esc(CAMPUSES[k.campus] || '')}`, 'done')}
-    ${p ? row('2027–28', c.choice === 'continue' ? `Confirmed for ${esc(nx)}` : c.choice === 'discontinue' ? 'You told us you are not continuing' : `${esc(nx)} – please confirm by ${esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, ''))}`, c.choice === 'continue' ? 'done' : c.choice ? '' : 'now') : ''}</ol>
+    ${p ? row('2027–28', c.choice === 'continue' ? `Confirmed for ${esc(nx)}` : c.choice === 'discontinue' ? 'You told us you are moving on from Elite' : c.choice === 'talk' ? 'We will call you before you decide' : `${esc(nx)} – please confirm by ${esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, ''))}`, c.choice === 'continue' ? 'done' : c.choice ? '' : 'now') : ''}</ol>
     <div class="jnote">No admission steps needed – ${esc(k.name)} is already part of the Elite family.</div></div>`;
 }
 function stepsHtml(s) {
