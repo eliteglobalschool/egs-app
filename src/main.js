@@ -136,9 +136,9 @@ export const CAMPUSES = {
   STAR: 'Star Campus, Villivakkam'
 };
 const GRADES = ['Pre-KG', 'LKG', 'UKG', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9'];
-// Classes and sections that run (Settings → Classes). 2027-28: Star LKG–Grade 5, Smart Pre-KG–Grade 9.
+// Classes and sections that run (Settings → Classes). 2027-28: Star Pre-KG–Grade 5, Smart Pre-KG–Grade 9.
 const DEFAULT_CLASSES = {
-  STAR: GRADES.slice(1, 8).map((g) => ({ g, s: ['A'], cap: 30 })),
+  STAR: GRADES.slice(0, 8).map((g) => ({ g, s: ['A'], cap: 30 })),
   SMART: GRADES.map((g) => ({ g, s: g === 'Grade 9' ? ['A', 'B'] : ['A'], cap: 30 })),
 };
 const classList = (c) => (S.classes && S.classes[c]) || DEFAULT_CLASSES[c] || [];
@@ -1151,7 +1151,7 @@ const PARENT_FAQ = () => [
   ]],
   ['New admission – steps', [
     ['What are the admission steps?', '1. ₹500 Application &amp; Registration Fee, then the application form and documents · 2. Book an Interaction Slot · 3. Bring the original documents on the slot day · 4. Student Interaction and Parents Meeting · 5. Admission Offered · 6. Pay the balance fees · 7. Enrolment Confirmed. Your child\'s card shows where you are.'],
-    ['Which campus has which class?', '<b>Smart Campus, Madhavaram:</b> Pre-KG to Grade 9. <b>Star Campus, Villivakkam:</b> LKG to Grade 5.'],
+    ['Which campus has which class?', '<b>Smart Campus, Madhavaram:</b> Pre-KG to Grade 9. <b>Star Campus, Villivakkam:</b> Pre-KG to Grade 5.'],
     ['What age does my child need?', () => `Age on ${esc(niceDay(ageCfg().cutoff))}, in line with NEP 2020: Pre-KG 3 years, LKG 4 years, UKG 5 years, Grade 1 6 years, and one year more for each class after that. If your child is a little younger, you can apply for age relaxation – it will be considered with an undertaking letter from the parent; the school decides. The form checks the date of birth and tells you.`],
     ['What documents do I need?', 'The application form lists the documents for your child\'s class. Upload them in the form, and bring the originals with one photocopy each on the Interaction Slot day.'],
     ['My child does not have Aadhaar yet.', 'Choose "does not have Aadhaar yet" in the form and upload the birth certificate and the father\'s or mother\'s Aadhaar. You can add the child\'s Aadhaar later. Admission is never refused for lack of Aadhaar.'],
@@ -1361,7 +1361,7 @@ function viewParentHelp() {
   render(`<div class="wrap">${topBar('Help', 'Elite Global School')}<div class="body">
     <section class="card"><h2>Talk to us</h2>
       <div class="helprow"><b>Smart Campus, Madhavaram</b><span>Pre-KG to Grade 9</span><div class="row" style="gap:8px;margin-top:6px"><a class="btn small" href="tel:+919677792342">Call 96777 92342</a><a class="btn ghost small" href="https://wa.me/919677792342" target="_blank" rel="noopener">WhatsApp</a></div></div>
-      <div class="helprow"><b>Star Campus, Villivakkam</b><span>LKG to Grade 5</span><div class="row" style="gap:8px;margin-top:6px"><a class="btn small" href="tel:+919498070404">Call 94980 70404</a><a class="btn ghost small" href="https://wa.me/919498070404" target="_blank" rel="noopener">WhatsApp</a></div></div>
+      <div class="helprow"><b>Star Campus, Villivakkam</b><span>Pre-KG to Grade 5</span><div class="row" style="gap:8px;margin-top:6px"><a class="btn small" href="tel:+919498070404">Call 94980 70404</a><a class="btn ghost small" href="https://wa.me/919498070404" target="_blank" rel="noopener">WhatsApp</a></div></div>
       <div class="helprow"><b>Email</b><span>Admissions: <a href="mailto:info@eliteglobalschools.com">info@eliteglobalschools.com</a><br>Fees and refunds: <a href="mailto:accounts@eliteglobalschools.com">accounts@eliteglobalschools.com</a></span></div></section>
     <section class="card"><h2>Common questions</h2>${faqHtml(PARENT_FAQ())}</section>
     <section class="card"><h2>School policies</h2><p style="margin:0"><a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a> · <a href="refunds.html" target="_blank" rel="noopener">Refunds &amp; Cancellations</a> · <a href="contact.html" target="_blank" rel="noopener">Contact Us</a></p></section>
@@ -1866,7 +1866,7 @@ async function studentDetail(s) {
       + stage(2, 'Interaction Slot', slotSum, P.slot || (s.slot ? `<p style="margin:0">${esc(N('slot'))}: <b>${slotSum}</b></p>` : ''), !!s.slot)
       + stage(3, 'Documents', i >= 3 ? 'verified' : `${nd} of ${DOC_LIST.length} uploaded`, P.docs + appD, i >= 3)
       + roundsCard(s, R) + (P.other ? `<div class="card" data-fold="open"><h2>Next step</h2>${P.other}</div>` : '')
-      + stage(9, 'Fees paid', f.waiver ? 'Enrolment Fee ₹0 (Smart waiver)' : i >= 6 && !f.balance ? 'Enrolment Fee fully paid' : s.advanceFee ? '₹10,000 advance paid' : 'Advance not paid yet', P.fees, i >= 6 && !f.balance)
+      + stage(9, 'Fees paid', f.waiver ? (((s.application || {}).grade || s.grade) === 'Pre-KG' ? 'No Enrolment Fee for Pre-KG' : 'Enrolment Fee ₹0 (Smart waiver)') : i >= 6 && !f.balance ? 'Enrolment Fee fully paid' : s.advanceFee ? '₹10,000 advance paid' : 'Advance not paid yet', P.fees, i >= 6 && !f.balance)
       + stage(10, 'Enrolment confirmed', st === 'Enrolment Confirmed' ? 'Confirmed' : 'Not yet', P.confirm, st === 'Enrolment Confirmed');
   })()}
   ${s.existing || (ROUND_STAGES.includes(s.status || 'Enquiry') && ['admin', 'office'].includes(S.profile.role)) ? '' : scorecardCard(s)}
@@ -4358,7 +4358,8 @@ function feeInfo(s) {
   const resStart = pf && !subDay ? '' : [day0, paperEnteredDay(s), pf ? subDay : ''].filter(Boolean).sort().pop() || '';
   const resEnd = resStart ? [addWorkingDays(resStart, 5), s.resUntil || ''].sort().pop() : '';
   const today = isoDay(new Date());
-  const waiver = camp === 'SMART' && day0 && day0 <= FEE.waiverSmartTill;
+  const preKG = ((a || {}).grade || s.grade) === 'Pre-KG';
+  const waiver = preKG || (camp === 'SMART' && day0 && day0 <= FEE.waiverSmartTill);
   const canConcession = !waiver && day0 && day0 >= FEE.concessionFrom[camp] && day0 <= FEE.concessionTill;
   const advPaid = s.advanceFee ? s.advanceFee.amount : 0;
   const advOnTime = s.advanceFee && isoDay(s.advanceFee.at) <= resEnd;
@@ -4715,7 +4716,7 @@ function viewPlans(kids) {
 
     <div class="pl-h" id="pl-camps"><span class="pl-hi">🏫</span><div><h2>Two campuses, one Elite family</h2><p>From the first day of school to Grade 9.</p></div></div>
     <div class="pl-camps">
-      ${camp('campus-star.jpg', 'Star Campus', 'Villivakkam', 'LKG – Grade 5', [tile('⚽', 'After-school sports'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('🤝', 'Remedial classes'), ...hz, tile('🏅', 'Olympiads'), tile('🐝', 'Spell Bee'), tile('🚌', 'School transport')])}
+      ${camp('campus-star.jpg', 'Star Campus', 'Villivakkam', 'Pre-KG – Grade 5', [tile('⚽', 'After-school sports'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('🤝', 'Remedial classes'), ...hz, tile('🏅', 'Olympiads'), tile('🐝', 'Spell Bee'), tile('🚌', 'School transport')])}
       ${camp('campus-smart.jpg', 'Smart Campus', 'Madhavaram', 'Pre-KG – Grade 9', [tile('🧲', 'Physics lab'), tile('⚗️', 'Chemistry lab'), tile('🧬', 'Biology lab'), tile('🔬', 'Composite lab'), tile('💻', 'Computer science lab'), tile('🌳', 'Big campus &amp; bigger playgrounds'), tile('🤖', 'Robotics &amp; AI lab'), tile('🗣️', 'English language lab'), tile('⚽', 'After-school sports'), tile('🤝', 'Remedial classes'), ...hz, tile('🎯', 'JEE / NEET foundation · Grade 9'), tile('🍽️', 'Breakfast &amp; lunch'), tile('🏅', 'Olympiads'), tile('🐝', 'Spell Bee'), tile('🚌', 'School transport')])}
     </div>
     ${(() => { const mv = kids.filter((k) => k.existing && k.campus === 'STAR' && ['Grade 1', 'Grade 2', 'Grade 3', 'Grade 4'].includes(k.grade)); return mv.length ? `<div class="pl-visit">🏫 <span>Smart Campus, Madhavaram is built to deliver world-class education with excellent infrastructure. If you would like ${esc(mv.map((k) => k.name).join(' and '))} to move to Smart Campus in 2027–28, <b>please talk to us.</b></span></div>` : ''; })()}
@@ -4834,7 +4835,6 @@ async function panePaperForms() {
     const v = { p: $('#pfp').value.trim(), m: mobile10($('#pfm').value), c: $('#pfc').value.trim(), g: $('#pfg').value, x: $('#pfx').value, a: $('#pfa').value.trim(), n: $('#pfn').value.trim(), d: $('#pfd').value, r: Number($('#pfr').value), y: $('#pfy').value, b: $('#pfb').value.trim(), s: $('#pfs').value, o: $('#pfo').value.trim() };
     const miss = [['Parent\'s name', v.p], ['Mobile', v.m.length === 10], ['Child\'s name', v.c], ['Class', v.g], ['Campus', v.x], ['Form number', v.n], ['Date', v.d], ['Amount', v.r > 0], ['Received by', v.b]].filter((x) => !x[1]).map((x) => x[0]);
     if (miss.length) return toast('Please fill: ' + miss.join(', '));
-    if (v.x === 'STAR' && v.g === 'Pre-KG') return toast('Star Campus has no Pre-KG.');
     try {
       // 1. the family's lead (kept with all its calls if it already exists)
       const lref = doc(db, 'leads', v.m), lcur = await getDoc(lref);
@@ -5647,8 +5647,8 @@ function feeRow(s, y) {
     total = p.newYear; disc = p.benefit + ((s.cont2728 || {}).plan === 'Full year (₹2,000 off)' ? 2000 : 0); t1 = p.t1;
   } else {
     if (!['Admission Offered', 'Enrolment Confirmed'].includes(s.status)) return null;
-    const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? 40200 : 0); if (!t) return null;
-    total = t + KIT_FEE_2728; t1 = Math.round(t * 0.6) + KIT_FEE_2728;
+    const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? PREKG_2728.term : 0); if (!t) return null;
+    if (g === 'Pre-KG') { total = PREKG_2728.term + PREKG_2728.kit; t1 = PREKG_2728.t1; } else { total = t + KIT_FEE_2728; t1 = Math.round(t * 0.6) + KIT_FEE_2728; }
   }
   const fullPaid = y === '2027–28' && pays.some((p) => /^Full year/.test(p.for || p.feeFor || ''));
   if (fullPaid && !(s.existing && (s.cont2728 || {}).plan === 'Full year (₹2,000 off)')) disc += 2000;
@@ -5660,7 +5660,7 @@ function feeDues(s, y = '2027–28') {
   if (y !== '2027–28') return { r, t1: 0, t2: 0, full: 0, bal: r.pending };
   let t1n, t2n, fulln;
   if (s.existing) { const p = contPlan(s); if (!p) return null; t1n = p.t1; t2n = p.t2; fulln = p.full; }
-  else { const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? 40200 : 0); if (!t) return null; t1n = Math.round(t * 0.6) + KIT_FEE_2728; t2n = t - Math.round(t * 0.6); fulln = t + KIT_FEE_2728 - 2000; }
+  else { const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? PREKG_2728.term : 0); if (!t) return null; if (g === 'Pre-KG') { const tot = PREKG_2728.term + PREKG_2728.kit; t1n = PREKG_2728.t1; t2n = tot - PREKG_2728.t1; fulln = tot - 2000; } else { t1n = Math.round(t * 0.6) + KIT_FEE_2728; t2n = t - Math.round(t * 0.6); fulln = t + KIT_FEE_2728 - 2000; } }
   const co = concOff2728(s), coT1 = Math.round(co * 0.6); t1n -= coT1; t2n -= co - coT1; // an approved concession is shared 60 : 40 between the two terms
   const extra = Number((s.feeConc || {})[feeKey(y)] || 0) + Number(s._ref || 0), paid = r.paid; fulln -= co;
   const fullChosen = ((s.cont2728 || {}).plan || '').startsWith('Full year') || (s.feePays || []).some((p) => p.year === y && !p.void && /^Full year/.test(p.for || p.feeFor || ''));
@@ -6226,6 +6226,8 @@ async function mergeStudents(src, dst) {
 // Approved concessions are saved on the child (students.concessions) and used by the fees screens.
 const TERM_FEE_2728 = { LKG: 58200, UKG: 59700, 'Grade 1': 65200, 'Grade 2': 65200, 'Grade 3': 65200, 'Grade 4': 67200, 'Grade 5': 67200, 'Grade 6': 69700, 'Grade 7': 69700, 'Grade 8': 72700, 'Grade 9': 72700 };
 const KIT_FEE_2728 = 9800;
+// Pre-KG (both campuses): tuition 42,700 + kit 6,000 = 48,700; Term 1 is one payment of 34,000, Term 2 the balance; no Enrolment Fee
+const PREKG_2728 = { term: 42700, kit: 6000, t1: 34000 };
 const CONC_TYPES = [
   ['staff', 'Staff child', 'pct', 25], ['vp', "Vice Principal's child", 'pct', 50], ['tiger', 'Tiger / Sensorisch', 'pct', 20],
   ['referral', "Referral (for the referring parent's child)", 'amt', 5000], ['transfer', 'Star Grade 5 → Smart Grade 6 transfer', 'amt', 2000],
