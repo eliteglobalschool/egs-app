@@ -397,7 +397,13 @@ function loginShell(title, sub, inner, kicker = '') {
 }
 const POLICY_LINKS = '<a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a> · <a href="refunds.html" target="_blank" rel="noopener">Refunds &amp; Cancellations</a> · <a href="contact.html" target="_blank" rel="noopener">Contact Us</a>';
 const pinField = (id, label) => `<label for="${id}">${label}</label>
-  <input id="${id}" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="current-password" placeholder="••••">`;
+  <div class="pinwrap"><input id="${id}" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="current-password" placeholder="••••"><button type="button" class="pinshow" data-pinshow="${id}" aria-label="Show PIN">Show</button></div>`;
+// Show / hide a PIN so people can check what they typed
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-pinshow]'); if (!b) return;
+  const i = document.getElementById(b.dataset.pinshow); if (!i) return;
+  const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.textContent = show ? 'Hide' : 'Show'; b.setAttribute('aria-label', show ? 'Hide PIN' : 'Show PIN'); i.focus();
+});
 
 function viewLogin() {
   const saved = localStorage.getItem('egs_mobile') || '';
@@ -420,7 +426,10 @@ function viewLogin() {
         await setPersistence(auth, $('#keep').checked ? browserLocalPersistence : browserSessionPersistence);
         localStorage.setItem('egs_mobile', m);
         await signInWithEmailAndPassword(auth, emailFor(m), pwFor(pin));
-      } catch (e) { $('#err').textContent = niceError(e); }
+      } catch (e) {
+        if (/invalid-credential|wrong-password|user-not-found/.test(String(e.code))) $('#err').innerHTML = 'Mobile number or PIN is not correct. Tap <b>Show</b> to check the PIN.<br><span class="small">Management who secured their login with email: use <b>Administrator? Sign in with email and password</b> below. Forgot your PIN? The school office can send you a link to set a new one.</span>';
+        else $('#err').textContent = niceError(e);
+      }
     });
   };
   $('#go').onclick = go;

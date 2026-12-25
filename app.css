@@ -899,3 +899,5 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 #rcard details.rnd[data-done] .rchip{opacity:.75}
 .cf-qn{font-size:14px;font-weight:500;color:#7A839F;margin-left:4px}
 #c_name,#father_name,#mother_name,#pn,#sn,#cpn,#fm_oname,#pfc,#pfp,.ckn,#kids [data-f="name"]{text-transform:uppercase}
+.pinwrap{position:relative}.pinwrap input{padding-right:70px}
+.pinshow{position:absolute;right:8px;top:50%;transform:translateY(-50%);height:34px;min-height:0;padding:0 12px;border-radius:10px;border:1px solid #D5DAE8;background:#F6F7FB;color:#24357a;font-weight:600;font-size:13px;cursor:pointer}
