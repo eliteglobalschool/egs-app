@@ -751,7 +751,7 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .wl2-next{display:grid;grid-template-columns:260px 1fr;background:#fff;border-radius:24px;overflow:hidden;border:1px solid #EEF0F6;box-shadow:0 10px 30px rgba(20,28,60,.08);margin:0 0 14px}
 .wl2-ni{background-size:cover;background-position:center;display:flex;align-items:flex-end;padding:16px;min-height:220px}
 .wl2-ni span{background:rgba(255,255,255,.95);color:#24305E;font-weight:800;border-radius:999px;padding:6px 14px;font-size:14px}
-.wl2-nb{padding:24px 26px}.wl2-nb h2{margin:6px 0 10px;font-size:25px}.wl2-nb p{color:#4a5272;font-size:15.5px;line-height:1.65;margin:0 0 14px}
+.wl2-nb{padding:24px 26px;max-width:720px}.wl2-nb h2{margin:6px 0 10px;font-size:25px}.wl2-nb p{color:#4a5272;font-size:15.5px;line-height:1.65;margin:0 0 14px}
 .wl2-steps{list-style:none;padding:0;margin:0 0 16px;display:flex;gap:8px;flex-wrap:wrap}
 .wl2-steps li{display:flex;align-items:center;gap:8px;background:#F3F5FB;border-radius:999px;padding:6px 14px 6px 6px;font-size:13.5px;font-weight:600;color:#2a3358}
 .wl2-steps b{width:24px;height:24px;border-radius:50%;background:#24305E;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12.5px}
