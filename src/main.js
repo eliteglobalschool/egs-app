@@ -5647,7 +5647,7 @@ function feeRow(s, y) {
     total = p.newYear; disc = p.benefit + ((s.cont2728 || {}).plan === 'Full year (₹2,000 off)' ? 2000 : 0); t1 = p.t1;
   } else {
     if (!['Admission Offered', 'Enrolment Confirmed'].includes(s.status)) return null;
-    const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? 40000 : 0); if (!t) return null;
+    const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? 40200 : 0); if (!t) return null;
     total = t + KIT_FEE_2728; t1 = Math.round(t * 0.6) + KIT_FEE_2728;
   }
   const fullPaid = y === '2027–28' && pays.some((p) => /^Full year/.test(p.for || p.feeFor || ''));
@@ -5660,7 +5660,7 @@ function feeDues(s, y = '2027–28') {
   if (y !== '2027–28') return { r, t1: 0, t2: 0, full: 0, bal: r.pending };
   let t1n, t2n, fulln;
   if (s.existing) { const p = contPlan(s); if (!p) return null; t1n = p.t1; t2n = p.t2; fulln = p.full; }
-  else { const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? 40000 : 0); if (!t) return null; t1n = Math.round(t * 0.6) + KIT_FEE_2728; t2n = t - Math.round(t * 0.6); fulln = t + KIT_FEE_2728 - 2000; }
+  else { const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? 40200 : 0); if (!t) return null; t1n = Math.round(t * 0.6) + KIT_FEE_2728; t2n = t - Math.round(t * 0.6); fulln = t + KIT_FEE_2728 - 2000; }
   const co = concOff2728(s), coT1 = Math.round(co * 0.6); t1n -= coT1; t2n -= co - coT1; // an approved concession is shared 60 : 40 between the two terms
   const extra = Number((s.feeConc || {})[feeKey(y)] || 0) + Number(s._ref || 0), paid = r.paid; fulln -= co;
   const fullChosen = ((s.cont2728 || {}).plan || '').startsWith('Full year') || (s.feePays || []).some((p) => p.year === y && !p.void && /^Full year/.test(p.for || p.feeFor || ''));
@@ -6224,8 +6224,8 @@ async function mergeStudents(src, dst) {
 
 // ---------- Concessions: asked for by the accountant / office, approved by Management (Correspondent, Principal, VP) ----------
 // Approved concessions are saved on the child (students.concessions) and used by the fees screens.
-const TERM_FEE_2728 = { LKG: 58000, UKG: 59500, 'Grade 1': 65000, 'Grade 2': 65000, 'Grade 3': 65000, 'Grade 4': 67000, 'Grade 5': 67000, 'Grade 6': 69500, 'Grade 7': 69500, 'Grade 8': 72500, 'Grade 9': 72500 };
-const KIT_FEE_2728 = 10000;
+const TERM_FEE_2728 = { LKG: 58200, UKG: 59700, 'Grade 1': 65200, 'Grade 2': 65200, 'Grade 3': 65200, 'Grade 4': 67200, 'Grade 5': 67200, 'Grade 6': 69700, 'Grade 7': 69700, 'Grade 8': 72700, 'Grade 9': 72700 };
+const KIT_FEE_2728 = 9800;
 const CONC_TYPES = [
   ['staff', 'Staff child', 'pct', 25], ['vp', "Vice Principal's child", 'pct', 50], ['tiger', 'Tiger / Sensorisch', 'pct', 20],
   ['referral', "Referral (for the referring parent's child)", 'amt', 5000], ['transfer', 'Star Grade 5 → Smart Grade 6 transfer', 'amt', 2000],
