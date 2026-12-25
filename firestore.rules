@@ -64,6 +64,9 @@ service cloud.firestore {
       allow get: if true;
       allow list, delete: if isAdmin();
       allow create: if isAdmin() || ((hasRole('office') || hasRole('calldesk')) && request.resource.data.role == 'parent')
+        // a parent may invite the other parent saved on their own family page (same children, that number only)
+        || (hasProfile() && ("familyId" in me()) && request.resource.data.role == 'parent' && request.resource.data.familyId == me().familyId
+            && request.resource.data.mobile == get(/databases/$(db)/documents/families/$(me().familyId)).data.otherMobile && request.resource.data.used == false)
         || (hasRole('hr') && request.resource.data.role == 'teacher')
         || (isBackup() && request.resource.data.role == 'parent' && request.resource.data.familyId == request.resource.data.mobile);
       allow update: if isAdmin() || (signedIn() && resource.data.used == false && resource.data.mobile == myMobile()

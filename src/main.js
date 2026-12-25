@@ -1145,9 +1145,9 @@ const PARENT_FAQ = () => [
     ['How do I install it on my phone?', '<b>Android:</b> open the link in Chrome and tap <b>Install app</b> (or ⋮ → Add to Home screen). <b>iPhone:</b> open the link in Safari, tap <b>Share</b> → <b>Add to Home Screen</b>.'],
     ['I forgot my PIN.', 'Please call your campus office; they will send you a new login link on WhatsApp.'],
     ['I have more than one child in the school.', 'One login shows all your children. Each child has a separate card on the Home screen.'],
-    ['Can the other parent also log in?', 'The login is the registered mobile number. If the other parent also needs a login, please ask the campus office.'],
+    ['Can the other parent also log in?', 'Yes. Open <b>Family</b>, add the other parent\'s name and mobile number, press Save, then <b>Give … an app login</b> and send them the link. They set their own PIN and see the same children.'],
     ["I'm not getting notifications.", 'Allow notifications when the app asks. On iPhone, add the app to the Home Screen first, then allow notifications.'],
-    ['My mobile number, email or address has changed.', 'Please tell the campus office. Email and address can also be updated in the 2027–28 Continue form.'],
+    ['My mobile number, email or address has changed.', 'Update your email, address and the other parent\'s details under <b>Family</b> in this app. To change the login mobile number, please call the campus office.'],
   ]],
   ['New admission – steps', [
     ['What are the admission steps?', '1. ₹500 Application &amp; Registration Fee, then the application form and documents · 2. Book an Interaction Slot · 3. Bring the original documents on the slot day · 4. Student Interaction and Parents Meeting · 5. Admission Offered · 6. Pay the balance fees · 7. Enrolment Confirmed. Your child\'s card shows where you are.'],
@@ -1163,21 +1163,23 @@ const PARENT_FAQ = () => [
     ['What is the ₹10,000 Advance Enrolment Fee?', 'After you submit the application form, you have a Reservation Period of 5 working days (Sundays not counted). Pay ₹10,000 within it and the Enrolment Fee becomes <b>₹20,000 instead of ₹25,000</b>. The countdown is on your child\'s card.'],
     ['Is there an Enrolment Fee Waiver at Smart Campus?', 'Yes. For Smart Campus applications made (₹500 paid) on or before <b>31 Jan 2027</b>, the Enrolment Fee is ₹0.'],
     ['When are the balance fees due?', 'By <b>5 Mar 2027</b>, or within 3 working days of the admission offer, whichever is later.'],
-    ['Is the ₹10,000 refunded if admission is not offered, or if I withdraw?', 'Yes – in full, within 7 working days. Withdrawal must be in writing (WhatsApp or email from the registered number/email, or at the office).'],
-    ['What does the Term 1 fee include?', 'The learning kit – books, notebooks, uniform material, school bag, shoes and stationery. It is not sold separately.'],
+    ['Is the ₹10,000 refunded if admission is not offered, or if I withdraw?', 'Yes – in full, within 7 working days, if admission could not be offered, or if you withdraw in writing before paying the balance fees.'],
+    ['What does the fee include?', 'The annual fee is the tuition fee plus the learning kit – ₹9,800 (Pre-KG ₹6,000): books, notebooks, uniform material, school bag, shoes and socks, and stationery. The kit is paid with Term 1.'],
+    ['Is there an Enrolment Fee for Pre-KG?', 'No. Pre-KG has no Enrolment Fee. The Pre-KG fee is ₹48,700 for the year: Term 1 ₹34,000 and Term 2 ₹14,700.'],
+    ['If we change our mind, is the fee refunded?', 'The Enrolment Fee and the term fees are <b>not refunded once paid</b>. Only the ₹10,000 Advance Enrolment Fee is refunded, as above. See <a href="refunds.html" target="_blank" rel="noopener">Refunds &amp; Cancellations</a>.'],
     ['Can I pay in parts?', 'Yes. Each part must be at least ₹20,000, or the full balance if it is less than that.'],
   ]],
   ['Returning families – 2027–28', [
-    ['What is the Continue form, and by when?', () => `On the Home screen, each child has a 2027–28 card. Tap <b>See the fee and confirm</b> and choose <b>Yes, continue</b> or <b>Will discontinue</b> by <b>${esc(niceDay(CONT_DEADLINE()))}, 11:59 pm</b>. You can change your answer until then.`],
+    ['What is the Journey with Elite form, and by when?', () => `On the Home screen, tap <b>Review the 2027–28 plans</b>, then <b>Start</b> with your child\'s name and choose <b>Staying with Elite</b> or <b>Moving on from Elite</b>, on or before <b>${esc(niceDay(CONT_DEADLINE()))}</b>. You can change your answer until then.`],
     ['What is the Elite family benefit?', 'A reduction on the 2027–28 term fee for every returning student – from ₹1,500 to ₹10,000 depending on the class. Your child\'s own amount is on the card.'],
     ['When are the 2027–28 fees due?', () => `Term 1 (60% of the term fee + the learning kit) by <b>${esc(ordDate(TERM1_DUE()))}</b>, and Term 2 (40%) by <b>${esc(ordDate(TERM2_DUE()))}</b>. Paying the full year in one payment saves a further ₹2,000.`],
     ['My child is in Grade 5 at Star Campus.', 'Grade 6 onwards is at Smart Campus, Madhavaram. Your child gets an extra ₹2,000 campus-transfer benefit.'],
     ['What is Big Savings?', 'Pay the term fees for 3, 5 or 7 years at today\'s rate and save 7%, 10% or 15%. Choose "Tell me about Big Savings" in the form and Accounts will call you.'],
     ['What is not included in the fee?', 'School transport (by route and stop); evening classes, after-school sports, extra-curricular and enrichment programmes (optional, details shared before each begins); and optional costs such as field trips, competition and Olympiad fees, event costumes, extra uniform sets and replacing lost books or ID cards.'],
-    ['What if I pay late?', 'There is no late fee. You will get reminders and a call from the office. If you need a payment plan, please speak to the office early.'],
-    ['I confirmed, but now my child will not continue.', () => `Please inform the campus office in writing. Before school reopens on 07 Apr 2027, the Term 1 fee is refunded except the learning kit once handed over. After reopening, the fee for a term that has begun is not refunded; Term 2 is not charged if your child leaves before ${esc(ordDate(TERM2_DUE()))}.`],
-    ['We will not continue next year.', 'Choose <b>Will discontinue</b> in the form and tell us the reason. The campus office will call you to help with the next steps, including the Transfer Certificate.'],
-    ['How does transport work for 2027–28?', 'Tell us in the Continue form if your child needs the bus, and the stop. Transport is charged for the year in the same two parts as the fee. To stop the bus, tell the office a month ahead.'],
+    ['What if I cannot pay by the due date?', 'Fees must be paid on or before the due dates. If you have any difficulty, please speak to the campus office before the due date.'],
+    ['I confirmed, but now my child will not continue.', 'Please inform the campus office in writing. Fees already paid are not refunded; a term that is not yet due is not charged.'],
+    ['We will not continue next year.', 'Choose <b>Moving on from Elite</b> in the form. You can ask us to call you first, or tell us the reason and send it. The campus office will help with the Transfer Certificate.'],
+    ['How does transport work for 2027–28?', 'Tell us in the Journey with Elite form if your child needs school transportation, and the stop. It is charged for 11 months, in two parts with the fee. To stop, tell the office a month ahead; a part that has begun is not refunded.'],
   ]],
   ['Payments and receipts', [
     ['How do I pay the fees?', 'Tap <b>Pay</b> on your child\'s card – UPI, card or net banking. You can also pay at the campus office by cash, UPI, card or cheque. Please do not pay any individual.'],
@@ -1334,7 +1336,8 @@ async function viewFamily() {
         <div class="grid2"><div><label for="fm_oname">Name</label><input id="fm_oname" value="${esc(f.otherName || '')}"></div>
         <div><label for="fm_omob">Mobile</label><input id="fm_omob" inputmode="numeric" maxlength="10" value="${esc(f.otherMobile || '')}" placeholder="10-digit mobile"></div></div>
         <label>Relation</label>${seg('fm_orel', ['Father', 'Mother', 'Guardian'], rel)}
-        <p class="small muted" style="margin:8px 0 0">The school uses this number to reach the other parent. If they also need an app login, ask the campus office.</p>
+        <p class="small muted" style="margin:8px 0 0">The school uses this number to reach the other parent. After saving, you can give them their own app login – they will see the same children.</p>
+        ${f.otherMobile ? `<button class="btn ghost block" id="fm_olog" style="margin-top:10px">Give ${esc(f.otherName || 'the other parent')} an app login</button>` : ''}
         <button class="btn block" id="fm_save" style="margin-top:14px">Save changes</button><div id="fm_msg" class="small" style="margin-top:8px"></div>
         ${f.parentUpdated ? `<div class="small muted" style="margin-top:6px">Last updated by you on ${esc(fmtDate(f.parentUpdated))}.</div>` : ''}</div>
       <div class="card"><h2 style="margin:0 0 8px">Children</h2>${kids.map((k) => `<div class="prow"><span><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span> <b>${esc(k.name)}</b> · ${esc(k.grade || '')} · ${esc(CAMPUSES[k.campus] || '')}${k.admissionNo ? ` · Adm. No. ${esc(k.admissionNo)}` : ''}</span></div>`).join('') || '<p class="muted">No children linked yet.</p>'}
@@ -1352,6 +1355,20 @@ async function viewFamily() {
       if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return ($('#fm_msg').innerHTML = '<span class="err">Please check the email address.</span>');
       await updateDoc(doc(db, 'families', fid), { email: mail, area: $('#fm_area').value.trim(), address: $('#fm_addr').value.trim(), otherName: $('#fm_oname').value.trim(), otherMobile: om, otherRelation: radio('fm_orel') || '', parentUpdated: serverTimestamp() });
       $('#fm_msg').innerHTML = '<span style="color:#0B7A1F">✓ Saved. Thank you – the school office can see the new details.</span>'; toast('Saved.');
+    });
+    if ($('#fm_olog')) $('#fm_olog').onclick = () => busy($('#fm_olog'), async () => {
+      const om = mobile10(f.otherMobile || ''), nm = f.otherName || '';
+      if (om.length !== 10) return toast('Save a 10-digit mobile number for the other parent first.');
+      if (om === mobile10(S.profile.mobile || '')) return toast('This is your own number.');
+      const tok = randomToken();
+      try { await setDoc(doc(db, 'invites', tok), { role: 'parent', familyId: fid, mobile: om, name: nm, used: false, created: serverTimestamp(), by: S.profile.id, byParent: true }); }
+      catch (e) { return toast(niceError(e)); }
+      const link = appLink(`invite=${tok}`);
+      const msg = `Assalamu Alaikum ${nm}. Please open this link to set up your own login for the Elite Global School app, with your mobile number ${om}. You will see our children there: ${link}`;
+      const m = modalBox('Login link ready', `<p>Send this link to <b>${esc(nm || om)}</b>. They open it on their phone, type <b>${esc(om)}</b> and choose their own 4-digit PIN. They will then see the same children as you.</p>
+        <p><a class="btn" target="_blank" rel="noopener" href="https://wa.me/91${om}?text=${encodeURIComponent(msg)}">Send on WhatsApp</a> <button class="btn ghost" id="fm_ocp">Copy link</button></p>
+        <p class="small muted">The link works once, only for ${esc(om)}. If they already have a login with this number (for example as staff), please ask the campus office to link the children.</p>`);
+      $('#fm_ocp', m).onclick = () => { navigator.clipboard.writeText(link).then(() => toast('Link copied.')).catch(() => toast(link)); };
     });
   } catch (e) { $('#pfam').innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; }
 }
@@ -4252,8 +4269,8 @@ async function viewContinue(k) {
       <div id="cp_mapv" class="small" style="margin-top:4px"></div><div class="small muted">Tap the button when you are at home, or share the location from Google Maps and paste the link here.</div></div>
     <h3 class="cf-q" style="margin:18px 0 8px"><i>🏠</i>Please check your details</h3>
     <div class="grid2"><div><label>Mobile (login)</label><input value="${esc(k.parentMobile || k.familyId || '')}" disabled></div>
-      <div><label for="cp_mail">Email</label><input id="cp_mail" type="email" value="${esc(c.email || fam.email || (k.application || {}).email || '')}"></div></div>
-    <label for="cp_addr">Home address</label><textarea id="cp_addr" rows="2">${esc(c.address || fam.address || (k.application || {}).address || '')}</textarea></div>
+      <div><label for="cp_mail">Email</label><input id="cp_mail" type="email" value="${esc(c.email || fam.email || ((S.famKids || []).map((x) => x.cont2728 || {}).find((x) => x.email) || {}).email || (k.application || {}).email || '')}"></div></div>
+    <label for="cp_addr">Home address</label><textarea id="cp_addr" rows="2">${esc(c.address || fam.address || ((S.famKids || []).map((x) => x.cont2728 || {}).find((x) => x.address) || {}).address || (k.application || {}).address || '')}</textarea></div>
   <div class="card"><label class="chk" style="align-items:flex-start;margin:0 0 12px"><input type="checkbox" id="cp_ack" ${c.ack ? 'checked' : ''}> <span>I have read ${esc(k.name)}'s 2027–28 fee above. I understand that Term 1 is due by ${esc(ordDate(TERM1_DUE()))} and Term 2 by ${esc(ordDate(TERM2_DUE()))}, and that transport and optional after-school programmes (evening classes, sports, extra-curricular activities) are charged separately.</span></label>
     <button class="btn block" id="cp_yes">Confirm – ${esc(k.name)} stays with Elite for 2027–28</button></div></div>
   <div class="card" id="cp_nocard" style="display:none"><div class="kicker" style="margin:0 0 6px"><span class="stepn">3</span> A few details</div><div id="cp_talk" class="cf-talk" ${c.choice === 'discontinue' ? 'style="display:none"' : ''}><b>Would you like to talk to us before you decide?</b>
@@ -4298,7 +4315,7 @@ async function viewContinue(k) {
       ack: choice === 'continue', ...(choice === 'talk' ? { talk: true } : {}), plan: radio('cp_plan'), bus: { use: bus, stop: ($('#cp_stop') || {}).value?.trim() || '', map: bus === T_YES ? (($('#cp_map') || {}).value || '').trim().slice(0, 300) : '' }, email: $('#cp_mail').value.trim(), address: $('#cp_addr').value.trim(),
       ...(choice === 'discontinue' ? { reason: radio('cp_why'), note: $('#cp_note').value.trim(), tc: $('#cp_tc').checked } : {}) };
     await busy(btn, async () => {
-      try { if (k.demo) { try { localStorage.setItem('egs_demo_cont_' + k.id, JSON.stringify(v)); } catch (e) { /* private mode */ } } else await updateDoc(doc(db, 'students', k.id), { cont2728: v, appUpdated: serverTimestamp() }); k.cont2728 = v; }
+      try { if (k.demo) { try { localStorage.setItem('egs_demo_cont_' + k.id, JSON.stringify(v)); } catch (e) { /* private mode */ } } else { await updateDoc(doc(db, 'students', k.id), { cont2728: v, appUpdated: serverTimestamp() }); const fu = {}; if (v.address && !fam.address) fu.address = fam.address = v.address; if (v.email && !fam.email) fu.email = fam.email = v.email; if (Object.keys(fu).length && S.profile.familyId) updateDoc(doc(db, 'families', S.profile.familyId), fu).catch(() => {}); } k.cont2728 = v; }
       catch (e) { return toast(niceError(e)); }
       const nx2 = nextPlanKid(S.planKids, k.id);
       render(`<div class="wrap mid">${topBar('2027–28', k.name)}<div class="body"><div class="card" style="text-align:center">${choice === 'continue'
