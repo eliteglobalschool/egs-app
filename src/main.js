@@ -1392,6 +1392,7 @@ function viewTeacher() {
   render(`<div class="wrap">${vaBar()}${topBar(`Hello, ${(S.profile.name || '').split(' ')[0]}`, `Elite Global School · ${esc(S.profile.staffRole || 'Teacher')}`, 'My children')}<div class="body">
     <div class="card"><h2>Class lists</h2><div class="row"><select id="tc" style="width:auto">${(myCampus() === 'BOTH' ? ['STAR', 'SMART'] : [myCampus()]).map((c) => `<option value="${c}">${campusName(c)} Campus</option>`).join('')}</select><select id="tg" style="width:auto"></select><select id="ts" style="width:auto"></select></div>
     <div id="tl" style="margin-top:12px" class="muted">Loading…</div></div>
+    <div class="card" id="tdocs" style="display:none"></div>
     <div class="card"><h2>Coming next</h2><p class="muted" style="margin:0">Marking attendance, posting homework and your timetable will appear here in the next version.</p></div></div></div>`);
   bindOut();
   if ($('#vaback')) $('#vaback').onclick = endViewAs;
@@ -1403,22 +1404,207 @@ function viewTeacher() {
     $('#tl').innerHTML = rows.length ? `<div class="scroll"><table><tr><th>#</th><th>Name</th><th>Section</th><th>Admission No.</th></tr>${rows.map((x, n) => `<tr><td>${n + 1}</td><td>${esc(x.name)}</td><td>${esc(x.section || '–')}</td><td>${esc(x.admissionNo || '')}</td></tr>`).join('')}</table></div>` : '<span class="muted">No students in this class yet.</span>';
   };
   $('#tc').onchange = fillG; $('#tg').onchange = fillS; $('#ts').onchange = draw;
+  getDocs(query(collection(db, 'apprDocs'), where('readers', 'array-contains', S.profile.id), limit(100))).then((snap) => {
+    const ds = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((d) => ['approved', 'shared'].includes(d.status)).sort((a, b) => String(b.approvedAt).localeCompare(String(a.approvedAt))); const box = $('#tdocs'); if (!ds.length || !box) return;
+    box.style.display = ''; box.innerHTML = `<h2>Documents from Management</h2>${ds.map((d) => `<div class="prow"><span class="grow"><b>${esc(d.title)}</b> <span class="small muted">· approved ${esc(dmy(d.approvedAt))}</span></span><button class="btn ghost small" data-tdv="${d.id}">View</button> <button class="btn ghost small" data-tdc="${d.id}">Approved copy</button></div>`).join('')}`;
+    $$('[data-tdv]').forEach((b) => (b.onclick = () => apprOpenPdf(ds.find((d) => d.id === b.dataset.tdv)))); $$('[data-tdc]').forEach((b) => (b.onclick = () => busy(b, async () => { try { await apprApprovedCopy(ds.find((d) => d.id === b.dataset.tdc)); } catch (e) { toast(e.message || niceError(e)); } })));
+  }).catch(() => {});
   getDocs(query(collection(db, 'students'), where('status', '==', 'Enrolment Confirmed'))).then((snap) => { all = snap.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => !x.demo); fillG(); }).catch((e) => { $('#tl').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; });
 }
 
+// ---------- Approvals & documents ----------
+// Management sends a PDF; the chosen approvers (any order, all must agree) approve with a one-time code sent to their
+// official email. Only the separate "EGS Approvals" Apps Script writes approvals (Firestore rules block the app).
+// Once approved, Management chooses who receives it; they see it here, read-only.
+const APPR_PILL = { pending: ['Waiting', '#FFF4DB', '#8A5A00'], approved: ['Approved – not shared yet', '#E6F6EC', '#1f7a4d'], shared: ['Approved & shared', '#E6F6EC', '#1f7a4d'], rejected: ['Rejected', '#FDE8E8', '#B42318'], withdrawn: ['Withdrawn', '#EEF0F6', '#5E6782'] };
+const apprPill = (s) => { const p = APPR_PILL[s] || [s, '#EEF0F6', '#333']; return `<span class="pill" style="background:${p[1]};color:${p[2]};padding:3px 10px;border-radius:99px;font-size:12.5px;font-weight:700">${p[0]}</span>`; };
+async function callAppr(body) {
+  if (vaOn()) throw new Error('View as: nothing is sent while you are viewing the app as someone else.');
+  if (!S.app.apprUrl) throw new Error('Approvals are not switched on yet.');
+  const idToken = await auth.currentUser.getIdToken();
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 60000);
+  let res;
+  try { res = await fetch(S.app.apprUrl, { method: 'POST', body: JSON.stringify({ ...body, idToken }), signal: ctl.signal }); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'The approvals server is taking too long. Please try again.' : 'No internet connection. Please try again.'); }
+  finally { clearTimeout(tm); }
+  let out = {}; try { out = await res.json(); } catch (e) { throw new Error('The approvals server did not answer. Please try again.'); }
+  if (!out.ok) throw new Error(out.error || 'Something went wrong.');
+  return out;
+}
+const b64ToBytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+const shaHex = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((x) => x.toString(16).padStart(2, '0')).join('');
+async function apprFetchPdf(d) {
+  const r = await callAppr({ action: 'file', id: d.id });
+  const bytes = b64ToBytes(r.b64), sha = await shaHex(bytes);
+  return { bytes, ok: r.intact && sha === d.sha256 };
+}
+async function apprOpenPdf(d) {
+  const w = window.open('', '_blank');
+  try { const f = await apprFetchPdf(d); if (!f.ok) toast('Warning: this file does not match the document that was sent.'); const u = URL.createObjectURL(new Blob([f.bytes], { type: 'application/pdf' })); if (w) w.location = u; else location.href = u; return f.ok; }
+  catch (e) { if (w) w.close(); toast(e.message || niceError(e)); return false; }
+}
+// Approved copy: the original PDF with a footer on every page and an approval record page at the end (made in the browser)
+async function apprApprovedCopy(d) {
+  const f = await apprFetchPdf(d);
+  if (!f.ok) return toast('This file does not match the approved document. Please tell the Vice Principal.');
+  const lib = await import(/* @vite-ignore */ 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm');
+  const { PDFDocument, StandardFonts, rgb } = lib;
+  const clean = (s) => String(s || '').replace(/₹/g, 'Rs. ').replace(/[^\x20-\x7E\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u00A0-\u00FF]/g, '');
+  const pdf = await PDFDocument.load(f.bytes), font = await pdf.embedFont(StandardFonts.Helvetica), bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const names = d.approvers.map((a) => a.name).join(', ');
+  const foot = clean(`Approved by ${names} · ${d.ref} · see the approval record on the last page`);
+  pdf.getPages().forEach((pg) => { const { width } = pg.getSize(); pg.drawText(foot, { x: 24, y: 12, size: 7, font, color: rgb(0.1, 0.45, 0.25), maxWidth: width - 48 }); });
+  const pg = pdf.addPage([595.28, 841.89]); let y = 790;
+  const line = (t, o = {}) => { pg.drawText(clean(t), { x: 50, y, size: o.size || 10.5, font: o.bold ? bold : font, color: o.color || rgb(0.1, 0.12, 0.2), maxWidth: 495 }); y -= o.gap || 17; };
+  line('ELITE GLOBAL SCHOOL – APPROVAL RECORD', { size: 15, bold: true, gap: 26 });
+  line('Document: ' + d.title, { bold: true }); line('Reference: ' + d.ref); line('File: ' + d.fileName);
+  line('Sent by: ' + d.createdBy.name + ' on ' + dmyTime(d.createdAt), { gap: 24 });
+  line('Approved by mutual agreement of:', { bold: true, gap: 20 });
+  d.approvers.forEach((a) => { const x = (d.decisions || {})[a.uid] || {}; line(`• ${a.name}${a.designation ? ' – ' + a.designation : ''}`, { bold: true, gap: 14 }); line(`   Approved on ${dmyTime(x.at)} · one-time code sent to ${x.email || a.email}`, { size: 9.5, gap: 18 }); });
+  y -= 6; line('Document fingerprint (SHA-256) of the approved PDF:', { size: 9.5, gap: 13 }); line(d.sha256, { size: 8.5, gap: 22 });
+  line('Each approval above was given in the Elite Global School app after the approver entered a one-time code sent to their', { size: 9, gap: 12 });
+  line('official school email. The record is kept by the school and cannot be edited. Pages before this one are unchanged.', { size: 9, gap: 12 });
+  const out = await pdf.save();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out], { type: 'application/pdf' }));
+  a.download = (d.title.replace(/[^\w –-]/g, '').trim() || 'document') + ' – approved.pdf'; document.body.appendChild(a); a.click(); a.remove();
+}
+let APPR_USERS = null;
+async function apprUsers() {
+  if (APPR_USERS) return APPR_USERS;
+  APPR_USERS = (await getDocs(query(collection(db, 'users'), where('role', 'in', STAFF_ROLES)))).docs.map((d) => ({ uid: d.id, ...d.data() }));
+  return APPR_USERS;
+}
+async function paneApprovals() {
+  const pane = $('#pane'), admin = myRole() === 'admin', me = S.profile.id;
+  pane.innerHTML = '<div class="card muted">Loading…</div>';
+  let docs = [], list = [];
+  try {
+    const q = admin ? query(collection(db, 'apprDocs'), orderBy('createdAt', 'desc'), limit(200)) : query(collection(db, 'apprDocs'), where('readers', 'array-contains', me), limit(200));
+    docs = (await getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    if (admin) list = ((await getDoc(doc(db, 'settings', 'approvers'))).data() || {}).list || [];
+  } catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
+  const mine = docs.filter((d) => d.status === 'pending' && (d.approvers || []).some((a) => a.uid === me) && !(d.decisions || {})[me]);
+  const visible = admin ? docs : docs.filter((d) => ['approved', 'shared'].includes(d.status) || (d.approvers || []).some((a) => a.uid === me));
+  const chips = (d) => (d.approvers || []).map((a) => { const x = (d.decisions || {})[a.uid]; return `<span class="small" style="display:inline-block;margin:2px 6px 2px 0;padding:2px 8px;border-radius:99px;background:${x ? (x.status === 'approved' ? '#E6F6EC' : '#FDE8E8') : '#F3F5FA'}">${x ? (x.status === 'approved' ? '✓' : '✗') : '…'} ${esc(a.name)}</span>`; }).join('');
+  const row = (d) => `<div class="kid" style="margin:10px 0"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><b class="grow">${esc(d.title)}</b>${apprPill(d.status)}</div>
+    <div class="small muted" style="margin:4px 0">${esc(d.ref)} · sent by ${esc(d.createdBy?.name || '')} on ${esc(dmy(d.createdAt))}${d.approvedAt ? ` · approved ${esc(dmy(d.approvedAt))}` : ''}</div>
+    ${d.note ? `<div class="small" style="margin:4px 0">${esc(d.note)}</div>` : ''}<div>${chips(d)}</div>
+    <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn ghost small" data-av="${d.id}">View PDF</button>
+    ${['approved', 'shared'].includes(d.status) ? `<button class="btn ghost small" data-ac="${d.id}">Download approved copy</button>` : ''}
+    ${admin && ['approved', 'shared'].includes(d.status) ? `<button class="btn small" data-as="${d.id}">${d.status === 'shared' ? 'Share with more people' : 'Choose who receives it'}</button>` : ''}
+    ${admin && d.status === 'pending' ? `<button class="btn ghost small" data-aw="${d.id}">Withdraw</button>` : ''}
+    <button class="linkbtn small" data-ah="${d.id}">History</button></div></div>`;
+  pane.innerHTML = `
+    ${admin && !S.app.apprUrl ? `<div class="card"><h2>Switch on approvals</h2><p class="small muted">Paste the Web app address of the "EGS Approvals" Apps Script.</p><div class="row"><input id="apu" class="grow" placeholder="https://script.google.com/macros/s/…/exec"><button class="btn" id="apus">Save</button></div></div>` : ''}
+    ${mine.length ? `<div class="card" style="border:2px solid #E9A13B"><h2>Waiting for your approval (${mine.length})</h2>${mine.map((d) => `<div class="kid" style="margin:10px 0"><b>${esc(d.title)}</b><div class="small muted">${esc(d.ref)} · from ${esc(d.createdBy?.name || '')} · ${esc(dmy(d.createdAt))}</div>${d.note ? `<div class="small">${esc(d.note)}</div>` : ''}<button class="btn small" data-ago="${d.id}" style="margin-top:8px">Open and decide</button></div>`).join('')}</div>` : ''}
+    ${admin ? `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Approvals</h2><button class="btn" id="apnew" ${S.app.apprUrl ? '' : 'disabled'}>Send a document for approval</button></div>
+      <p class="small muted" style="margin:8px 0 0">Choose the approvers for each document. They can approve in any order; it is approved only when every chosen person agrees. Each one confirms with a one-time code sent to their official school email.</p></div>` : ''}
+    <div class="card"><h2>${admin ? 'All documents' : 'Documents'}</h2>${visible.length ? visible.map(row).join('') : '<p class="muted">No documents yet.</p>'}</div>
+    ${admin ? `<details class="card"><summary><b>Approvers list</b> <span class="small muted">(${list.length})</span></summary>
+      <p class="small muted">Only people in this list can be chosen as approvers. Each one needs an app login and an official @eliteglobalschools.com email – the one-time code goes there.</p>
+      <div id="aplist">${list.map((a, i) => `<div class="row" style="gap:8px;align-items:center;margin:6px 0"><span class="grow"><b>${esc(a.name)}</b> · ${esc(a.designation || '')} · ${esc(a.email)}</span><button class="linkbtn small" data-apdel="${i}">Remove</button></div>`).join('') || '<p class="muted">No approvers yet.</p>'}</div>
+      <div class="grid2" style="margin-top:10px"><div><label for="apuser">App login</label><select id="apuser"><option value="">Loading…</option></select></div>${fld('apdes', 'Designation', '')}${fld('apmail', 'Official email', '', 'type="email" placeholder="name@eliteglobalschools.com"')}</div>
+      <button class="btn small" id="apadd" style="margin-top:8px">Add approver</button></details>` : ''}`;
+  const byId = (id) => docs.find((d) => d.id === id);
+  if ($('#apus')) $('#apus').onclick = () => busy($('#apus'), async () => { const u = $('#apu').value.trim(); if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) return toast('Paste the full Web app address ending in /exec.'); await setDoc(doc(db, 'settings', 'app'), { apprUrl: u }, { merge: true }); S.app.apprUrl = u; toast('Saved.'); paneApprovals(); });
+  $$('[data-av]').forEach((b) => (b.onclick = () => apprOpenPdf(byId(b.dataset.av))));
+  $$('[data-ac]').forEach((b) => (b.onclick = () => busy(b, async () => { try { await apprApprovedCopy(byId(b.dataset.ac)); } catch (e) { toast(e.message || niceError(e)); } })));
+  $$('[data-ah]').forEach((b) => (b.onclick = () => { const d = byId(b.dataset.ah); modalBox('History – ' + esc(d.title), `<div class="small muted" style="margin:8px 0">Fingerprint (SHA-256): <code style="word-break:break-all">${esc(d.sha256)}</code></div>${(d.history || []).map((h) => `<div class="prow"><span><b>${esc(dmyTime(h.at))}</b> · ${esc(h.by)} – ${esc(h.what)}</span></div>`).join('')}`); }));
+  $$('[data-aw]').forEach((b) => (b.onclick = async () => { if (!await askConfirm('Withdraw this document? The approvers will no longer be able to approve it.')) return; busy(b, async () => { try { await callAppr({ action: 'withdraw', id: b.dataset.aw }); toast('Withdrawn.'); paneApprovals(); } catch (e) { toast(e.message); } }); }));
+  $$('[data-ago]').forEach((b) => (b.onclick = () => apprDecide(byId(b.dataset.ago))));
+  $$('[data-as]').forEach((b) => (b.onclick = () => apprShare(byId(b.dataset.as))));
+  if ($('#apnew')) $('#apnew').onclick = () => apprNew(list);
+  if (admin) {
+    apprUsers().then((us) => { const sel = $('#apuser'); if (sel) sel.innerHTML = '<option value="">Choose…</option>' + us.filter((u) => u.role === 'admin').sort((a, b) => String(a.name).localeCompare(b.name)).map((u) => `<option value="${u.uid}">${esc(u.name || u.mobile)} · ${esc(u.staffRole || ROLE_SHORT[u.role] || '')}</option>`).join(''); const o = $('#apuser'); if (o) o.onchange = () => { const u = us.find((x) => x.uid === o.value); if (u && !$('#apdes').value) $('#apdes').value = u.staffRole || ''; }; }).catch(() => {});
+    const saveList = async (nl) => { await setDoc(doc(db, 'settings', 'approvers'), { list: nl, updated: serverTimestamp(), by: S.profile.name || '' }); toast('Saved.'); paneApprovals(); };
+    if ($('#apadd')) $('#apadd').onclick = () => busy($('#apadd'), async () => {
+      const uid = $('#apuser').value, us = await apprUsers(), u = us.find((x) => x.uid === uid), mail = $('#apmail').value.trim().toLowerCase();
+      if (!u) return toast('Choose the app login.');
+      if (!/^[^\s@]+@eliteglobalschools\.com$/.test(mail)) return toast('Use the official @eliteglobalschools.com email.');
+      if (list.some((a) => a.uid === uid)) return toast('Already in the list.');
+      await saveList([...list, { uid, name: u.name || u.mobile, designation: $('#apdes').value.trim(), email: mail }]);
+    });
+    $$('[data-apdel]').forEach((b) => (b.onclick = async () => { if (!await askConfirm('Remove this approver from the list?')) return; await saveList(list.filter((_, i) => i !== Number(b.dataset.apdel))); }));
+  }
+  const want = params.get('appr'); if (want && byId(want) && mine.some((d) => d.id === want)) { history.replaceState(null, '', location.pathname); apprDecide(byId(want)); }
+}
+function apprNew(list) {
+  if (!list.length) return toast('First add the approvers (Approvers list, below).');
+  const m = modalBox('Send a document for approval', `<div style="margin-top:10px">${fld('ant', 'Title *', '', 'maxlength="150" placeholder="e.g. Fees Details 2027–28"')}
+    <label for="ann">Note for the approvers (optional)</label><textarea id="ann" rows="2" maxlength="1500"></textarea>
+    <label for="anf">PDF file * (up to 10 MB)</label><input id="anf" type="file" accept="application/pdf">
+    <label style="margin-top:10px">Approvers – all chosen people must approve (mutual agreement), in any order</label>
+    ${list.map((a) => `<label class="chk" style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" value="${a.uid}" class="anap"> <span><b>${esc(a.name)}</b> · ${esc(a.designation || '')}</span></label>`).join('')}
+    <button class="btn block" id="ango" style="margin-top:12px">Send for approval</button></div>`);
+  $('#ango', m).onclick = () => busy($('#ango', m), async () => {
+    const title = $('#ant', m).value.trim(), f = $('#anf', m).files[0], ap = $$('.anap', m).filter((x) => x.checked).map((x) => x.value);
+    if (!title) return toast('Enter a title.'); if (!f) return toast('Choose the PDF.'); if (!ap.length) return toast('Choose at least one approver.');
+    if (f.type !== 'application/pdf' && !/\.pdf$/i.test(f.name)) return toast('Please choose a PDF file.'); if (f.size > 10 * 1024 * 1024) return toast('The PDF is larger than 10 MB.');
+    const names = list.filter((a) => ap.includes(a.uid)).map((a) => a.name).join(', ');
+    if (!await askConfirm(`Send "${title}" for approval by ${names}? Once sent, the PDF cannot be changed – to change it, withdraw it and send a new one.`)) return;
+    const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(f); });
+    try { const r = await callAppr({ action: 'create', title, note: $('#ann', m).value.trim(), pdf: b64, fileName: f.name, approvers: ap }); m.remove(); toast(`Sent (${r.ref}). The approvers have been emailed.`); paneApprovals(); }
+    catch (e) { toast(e.message || niceError(e)); }
+  });
+}
+function apprDecide(d) {
+  let opened = false;
+  const m = modalBox('Approve or reject', `<p style="margin-top:10px"><b>${esc(d.title)}</b><br><span class="small muted">${esc(d.ref)} · from ${esc(d.createdBy?.name || '')} · ${esc(dmy(d.createdAt))}</span></p>${d.note ? `<p class="small">${esc(d.note)}</p>` : ''}
+    <p class="small muted">Other approvers: ${(d.approvers || []).filter((a) => a.uid !== S.profile.id).map((a) => esc(a.name) + ((d.decisions || {})[a.uid] ? ' ✓' : '')).join(', ') || 'none'}</p>
+    <button class="btn ghost block" id="adv">1. Read the PDF</button>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn grow" id="adok">2. Approve</button><button class="btn ghost grow" id="adno">Reject</button></div><div id="adstep"></div>`);
+  $('#adv', m).onclick = async () => { opened = (await apprOpenPdf(d)) || opened; if (opened) $('#adv', m).textContent = '✓ PDF opened – read it again'; };
+  const step = (decision) => {
+    if (!opened) return toast('Please open and read the PDF first.');
+    $('#adstep', m).innerHTML = `${decision === 'reject' ? `<label for="adr">Reason for rejecting *</label><textarea id="adr" rows="2" maxlength="500"></textarea>` : ''}<button class="btn small" id="adsend" style="margin-top:10px">Send the code to my email</button><div id="adcode"></div>`;
+    $('#adsend', m).onclick = () => busy($('#adsend', m), async () => {
+      if (decision === 'reject' && ($('#adr', m).value.trim().length < 3)) return toast('Please write the reason.');
+      try {
+        const r = await callAppr({ action: 'otp', id: d.id, decision });
+        $('#adcode', m).innerHTML = `<p class="small" style="margin:10px 0 4px">We have sent a 6-digit code to <b>${esc(r.to)}</b>. It works for 10 minutes.</p><div class="row" style="gap:8px"><input id="adc" inputmode="numeric" maxlength="6" placeholder="6-digit code" class="grow"><button class="btn" id="adconf">${decision === 'reject' ? 'Confirm rejection' : 'Confirm approval'}</button></div>`;
+        $('#adconf', m).onclick = () => busy($('#adconf', m), async () => {
+          const code = $('#adc', m).value.trim(); if (!/^\d{6}$/.test(code)) return toast('Enter the 6-digit code.');
+          try { const x = await callAppr({ action: 'decide', id: d.id, code, reason: decision === 'reject' ? $('#adr', m).value.trim() : '' }); m.remove(); toast(decision === 'reject' ? 'Rejected. Management has been told.' : x.status === 'approved' ? 'Approved – everyone has now agreed.' : 'Approved. Waiting for the others.'); paneApprovals(); }
+          catch (e) { toast(e.message); }
+        });
+      } catch (e) { toast(e.message); }
+    });
+  };
+  $('#adok', m).onclick = () => step('approve'); $('#adno', m).onclick = () => step('reject');
+}
+async function apprShare(d) {
+  const us = await apprUsers();
+  const G = [['admin', 'Management', (u) => u.role === 'admin'], ['office', 'Admin office / Admin Managers', (u) => u.role === 'office'], ['accounts', 'Accounts', (u) => u.role === 'accounts'],
+    ['coord', 'Coordinators', (u) => /coordinat/i.test(u.staffRole || '')], ['teacher', 'All teachers', (u) => u.role === 'teacher'], ['hr', 'HR', (u) => u.role === 'hr'], ['calldesk', 'Call desk', (u) => u.role === 'calldesk']];
+  const m = modalBox('Who should receive it?', `<p class="small muted" style="margin-top:10px"><b>${esc(d.title)}</b> is approved by everyone. Choose who can see it in the app (read-only, with the approval record).</p>
+    ${G.map(([k, l, f]) => `<label class="chk" style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" class="shg" value="${k}"> ${l} <span class="small muted">(${us.filter(f).length})</span></label>`).join('')}
+    <details style="margin-top:8px"><summary class="small"><b>Or choose people one by one</b></summary><input id="shq" placeholder="Search a name" style="margin:8px 0"><div id="shp" style="max-height:220px;overflow:auto">${us.sort((a, b) => String(a.name).localeCompare(b.name)).map((u) => `<label class="chk shpr" data-n="${esc((u.name || '').toLowerCase())}" style="display:flex;gap:8px;margin:4px 0"><input type="checkbox" class="shu" value="${u.uid}"> ${esc(u.name || u.mobile)} <span class="small muted">${esc(u.staffRole || ROLE_SHORT[u.role] || '')}</span></label>`).join('')}</div></details>
+    <div id="shc" class="small" style="margin-top:8px"></div><button class="btn block" id="shgo" style="margin-top:10px">Share</button>`);
+  const pick = () => { const gs = $$('.shg', m).filter((x) => x.checked).map((x) => x.value), set = new Set($$('.shu', m).filter((x) => x.checked).map((x) => x.value)); G.filter((g) => gs.includes(g[0])).forEach((g) => us.filter(g[2]).forEach((u) => set.add(u.uid))); return { uids: [...set], labels: [...G.filter((g) => gs.includes(g[0])).map((g) => g[1]), ...($$('.shu', m).some((x) => x.checked) ? ['chosen people'] : [])] }; };
+  const upd = () => { const p = pick(); $('#shc', m).textContent = p.uids.length ? `${p.uids.length} people will see it.` : ''; };
+  $$('input[type=checkbox]', m).forEach((x) => (x.onchange = upd));
+  $('#shq', m).oninput = () => { const q = $('#shq', m).value.trim().toLowerCase(); $$('.shpr', m).forEach((r) => (r.style.display = !q || r.dataset.n.includes(q) ? '' : 'none')); };
+  $('#shgo', m).onclick = () => busy($('#shgo', m), async () => {
+    const p = pick(); if (!p.uids.length) return toast('Choose who should receive it.');
+    if (!await askConfirm(`Share "${d.title}" with ${p.uids.length} people (${p.labels.join(', ')})?`)) return;
+    try { await callAppr({ action: 'share', id: d.id, uids: p.uids, groups: p.labels.join(', ') }); m.remove(); toast('Shared. They can see it under Documents.'); paneApprovals(); } catch (e) { toast(e.message); }
+  });
+}
+
 // ---------- admin ----------
-const ALL_TABS = [['home', 'Overview'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['help', 'Help & FAQs']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['home', 'dash', 'leads', 'enq', 'slots', 'rounds', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'help'], accounts: ['home', 'fees', 'pay', 'conc', 'reports', 'students', 'classes', 'help'], calldesk: ['home', 'dash', 'leads', 'enq', 'students', 'help'], hr: ['rec', 'qp', 'staff', 'help'] };
+const ALL_TABS = [['home', 'Overview'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['appr', 'Approvals'], ['help', 'Help & FAQs']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['home', 'dash', 'leads', 'enq', 'slots', 'rounds', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'appr', 'help'], accounts: ['home', 'fees', 'pay', 'conc', 'reports', 'students', 'classes', 'appr', 'help'], calldesk: ['home', 'dash', 'leads', 'enq', 'students', 'appr', 'help'], hr: ['rec', 'qp', 'staff', 'appr', 'help'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Overview', ['home']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['rec', 'staff']], ['More', ['reports', 'settings', 'viewas']]];
+const NAV_GROUPS = [['Overview', ['home']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['rec', 'staff']], ['More', ['appr', 'reports', 'settings', 'viewas']]];
 // View as sits inside Settings for Management; the office and call desk see it in the menu
 const navKeep = (k, tabs) => !(k === 'viewas' && tabs.some((t) => t[0] === 'settings'));
 // pages that live inside another menu item (shown as small tabs at the top of that page)
 const SUBNAV = [['leads', 'enq'], ['students', 'add', 'old'], ['rec', 'qp'], ['reports', 'dash'], ['settings', 'viewas', 'help']];
 const navOn = (k) => S.tab === k || SUBNAV.some((g) => g[0] === k && g.includes(S.tab));
-const NAV_LABEL = { home: 'Overview', leads: 'Enquiries & calls', enq: 'Follow-up', dash: 'Admissions dashboard', add: 'Add new family', old: 'Add existing student', fees: 'Fees (student-wise)', reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rounds: 'Admission rounds', rec: 'Vacancies & candidates', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', cont: 'Continue 2027–28', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings', help: 'Help & FAQs' };
+const NAV_LABEL = { home: 'Overview', leads: 'Enquiries & calls', enq: 'Follow-up', dash: 'Admissions dashboard', add: 'Add new family', old: 'Add existing student', fees: 'Fees (student-wise)', reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rounds: 'Admission rounds', rec: 'Vacancies & candidates', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', cont: 'Continue 2027–28', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings', help: 'Help & FAQs', appr: 'Approvals & documents' };
 const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const NAV_ICON = {
+  appr: ic('<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 15l2 2 4-4"/>'),
   home: ic('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>'),
   rounds: ic('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/><path d="M17 3l1.5 1.5L21 2"/>'),
   help: ic('<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>'),
@@ -1445,6 +1631,7 @@ const NAV_ICON = {
 const tabsFor = () => ALL_TABS.filter((t) => (TABS_FOR[myRole()] || []).includes(t[0]));
 function viewAdmin() {
   document.body.dataset.view = 'staff';
+  if (params.get('appr') && !S._apprJump) { S._apprJump = 1; S.tab = 'appr'; }
   const tabs = tabsFor();
   if (!tabs.some((t) => t[0] === S.tab)) S.tab = tabs[0][0];
   const title = { admin: 'Admin', office: 'Admin office', calldesk: 'Call desk', accounts: 'Accounts', hr: 'HR' }[myRole()] || 'Staff';
@@ -1460,7 +1647,7 @@ function viewAdmin() {
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button[data-t]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
   $$('.side .sgh').forEach((h) => (h.onclick = () => { const g = h.closest('.sg'), shut = g.classList.toggle('shut'); h.setAttribute('aria-expanded', String(!shut)); const list = navShut().filter((x) => x !== h.dataset.g); if (shut) list.push(h.dataset.g); try { localStorage.setItem('egs_navshut', JSON.stringify(list)); } catch (e) { /* ignore */ } }));
-  ({ reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, fees: paneFees, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, rounds: paneRounds, home: paneHome, students: paneStudents, help: paneHelp, cont: paneContinue, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ appr: paneApprovals, reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, fees: paneFees, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, rounds: paneRounds, home: paneHome, students: paneStudents, help: paneHelp, cont: paneContinue, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 const navShut = () => { try { return JSON.parse(localStorage.getItem('egs_navshut') || '[]'); } catch (e) { return []; } };

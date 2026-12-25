@@ -74,6 +74,8 @@ service cloud.firestore {
         && request.resource.data.used == true);
     }
 
+    // Approvals: read by Management and by the people listed in readers; only the EGS Approvals server writes
+    match /apprDocs/{id} { allow read: if isAdmin() || (signedIn() && request.auth.uid in resource.data.readers); allow write: if false; }
     match /settings/{id} { allow read: if signedIn() || id in ['age', 'public']; allow write: if isAdmin()
       || (id == 'staffSync' && isBackup())
       || (id in ['names', 'admission'] && !exists(/databases/$(db)/documents/config/setup)
