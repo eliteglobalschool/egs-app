@@ -414,7 +414,7 @@ function viewLogin() {
     <label style="display:flex;gap:10px;align-items:center;font-weight:500"><input id="keep" type="checkbox" checked style="width:20px;min-height:20px"> Keep me signed in on this device</label>
     <button class="btn block" id="go" style="margin-top:12px">Sign in</button>
     <div class="err" id="err"></div>
-    <p class="small muted">First time? Use the link the school sent you on WhatsApp, or <a href="${esc(appLink('join'))}"><b>set up your login here</b></a> (parents of current students).<br>Forgot your PIN? Please contact the school office.</p>
+    <p class="small muted">First time here? <a href="${esc(appLink('join'))}"><b>Set up your login here</b></a> with your registered mobile number.<br>Forgot your PIN? Please contact the school office.</p>
     <p class="small" style="text-align:center;margin-top:4px"><button class="linkbtn" id="admlog">Administrator? Sign in with email and password</button></p>`));
   $('#admlog').onclick = () => viewAdminLogin();
   const go = async () => {
