@@ -4161,7 +4161,9 @@ const ordDateOld = (iso) => { const d = new Date(String(iso).slice(0, 10) + 'T00
   return `${n}${sfx} ${d.toLocaleString('en-GB', { month: 'long' })} ${d.getFullYear()}`; };
 const TERM1_DUE = () => (S.app && S.app.term1Due) || '2027-02-05';
 // School transport 2027–28 (school's fee sheet): per month; 11 months in two parts – 6 months with Term 1, 5 months with Term 2
-const BUS_FEES = [['Shuttle service', 2000], ['Up to 5 km', 2750], ['5 – 10 km', 3250], ['Above 10 km', 3750]];
+// Transport 2027–28 per month. Existing students (the 2027–28 page and form) pay ₹1,850 for the shuttle; new admissions ₹2,000.
+const BUS_FEES = [['Shuttle service', 1850], ['Up to 5 km', 2750], ['5 – 10 km', 3250], ['Above 10 km', 3750]];
+const BUS_FEES_NEW = [['Shuttle service', 2000], ['Up to 5 km', 2750], ['5 – 10 km', 3250], ['Above 10 km', 3750]];
 const T_YES = 'Yes, we need school transport', T_NO = 'No school transport';
 // older answers said "bus"
 const busUse = (c) => { const u = ((c || {}).bus || {}).use || ''; return u === 'Yes, we need the bus' ? T_YES : u === 'No bus' ? T_NO : u; };
