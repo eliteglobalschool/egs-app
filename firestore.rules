@@ -230,6 +230,8 @@ service cloud.firestore {
       allow read: if isAdmin() || hasRole('accounts') || (hasRole('office') && campusOk(resource.data.campus));
       allow create: if (isAdmin() || hasRole('accounts') || (hasRole('office') && campusOk(request.resource.data.campus)))
         && request.resource.data.status == 'pending' && request.resource.data.requestedBy.uid == request.auth.uid;
+      // Admin can remove a concession record completely (used to clear test entries)
+      allow delete: if isAdmin();
       // Management can cancel an approved concession (kept on record with who, when and why)
       allow update: if isAdmin() && resource.data.status == 'approved' && request.resource.data.status == 'cancelled'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledBy', 'cancelledAt', 'cancelNote']);
