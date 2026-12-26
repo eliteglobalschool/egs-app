@@ -1514,15 +1514,18 @@ async function apprMakeCopy(d) {
   const r = await buildApprovedCopy({ bytes: f.bytes, d, PDFLib, pdfjs, qrcode, appUrl: APP_HOME });
   const sha = await shaHex(r.pdf);
   const canSeal = myRole() === 'admin' || (d.approvers || []).some((a) => a.uid === S.profile.id);
-  let same = d.copySha ? d.copySha === sha : null;
-  if (!d.copySha && canSeal) { const x = await callAppr({ action: 'copy', id: d.id, sha, pages: r.pages }); same = x.match; d.copySha = x.copySha; }
+  let same = d.copySha && ['approved', 'shared'].includes(d.status) ? d.copySha === sha : null;
+  const final = ['approved', 'shared'].includes(d.status);
+  if (final && !d.copySha && canSeal) { const x = await callAppr({ action: 'copy', id: d.id, sha, pages: r.pages }); same = x.match; d.copySha = x.copySha; }
   return { ...r, sha, same };
 }
 async function apprApprovedCopy(d) {
   const r = await apprMakeCopy(d);
   if (r.same === false) toast('Note: this copy does not match the first approved copy. Please tell the Vice Principal.');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.pdf], { type: 'application/pdf' }));
-  a.download = (d.title.replace(/[^\w –-]/g, '').trim() || 'document') + ' – approved.pdf'; document.body.appendChild(a); a.click(); a.remove();
+  const final = ['approved', 'shared'].includes(d.status);
+  a.download = (d.title.replace(/[^\w –-]/g, '').trim() || 'document') + (final ? ' – approved.pdf' : ' – progress copy (NOT approved).pdf'); document.body.appendChild(a); a.click(); a.remove();
+  if (!final) return toast('Progress copy downloaded. It is marked NOT YET APPROVED on every page.');
   if (r.unplaced.length) toast(`Stamps for ${r.unplaced.join(', ')} are on the record page (their names are not printed in the PDF).`);
 }
 // Signature / seal image: white paper becomes transparent, cropped and made small
@@ -1590,6 +1593,7 @@ async function paneApprovals() {
     ${d.note ? `<div class="small" style="margin:4px 0">${esc(d.note)}</div>` : ''}<div>${chips(d)}</div>
     <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn ghost small" data-av="${d.id}">View PDF</button>
     ${['approved', 'shared'].includes(d.status) ? `<button class="btn ghost small" data-ac="${d.id}">Download approved copy</button>` : ''}
+    ${d.status === 'pending' && Object.values(d.decisions || {}).some((x) => x.status === 'approved') ? `<button class="btn ghost small" data-ac="${d.id}" title="Shows the stamps given so far; every page is marked NOT YET APPROVED">See progress so far</button>` : ''}
     ${admin && ['approved', 'shared'].includes(d.status) ? `<button class="btn small" data-as="${d.id}">${d.status === 'shared' ? 'Share with more people' : 'Choose who receives it'}</button>` : ''}
     ${admin && d.status === 'pending' ? `<button class="btn ghost small" data-aw="${d.id}">Withdraw</button>` : ''}
     <button class="linkbtn small" data-ah="${d.id}">History</button></div></div>`;

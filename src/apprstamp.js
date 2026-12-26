@@ -64,13 +64,16 @@ export async function buildApprovedCopy({ bytes, d, PDFLib, pdfjs, qrcode, appUr
   const { PDFDocument, StandardFonts, rgb, degrees } = PDFLib;
   const GREEN = rgb(0.09, 0.45, 0.27), INK = rgb(0.1, 0.12, 0.2), GREY = rgb(0.38, 0.4, 0.48), WHITE = rgb(1, 1, 1);
   const approvers = d.approvers || [], dec = d.decisions || {}, STW = 158;
+  const final = ['approved', 'shared'].includes(d.status);
+  const AMBER = rgb(0.72, 0.43, 0);
+  const waitingFor = approvers.filter((a) => (dec[a.uid] || {}).status !== 'approved').map((a) => a.name).join(', ');
   const { found, lows } = await findNames(bytes, approvers, pdfjs);
   const src = await PDFDocument.load(bytes, { updateMetadata: false });
   const out = await PDFDocument.create({ updateMetadata: false });
   const font = await out.embedFont(StandardFonts.Helvetica), bold = await out.embedFont(StandardFonts.HelveticaBold);
   const sigImg = {};
   for (const a of approvers) { const s = (dec[a.uid] || {}).sig; if (s && /^data:image\/png;base64,/.test(s)) { try { sigImg[a.uid] = await out.embedPng(s); } catch (e) { /* skip a bad image */ } } }
-  let seal = null; if (d.seal && /^data:image\/png;base64,/.test(d.seal)) { try { seal = await out.embedPng(d.seal); } catch (e) { /* skip */ } }
+  let seal = null; if (final && d.seal && /^data:image\/png;base64,/.test(d.seal)) { try { seal = await out.embedPng(d.seal); } catch (e) { /* skip */ } }
   const verifyUrl = `${appUrl}?verify=${encodeURIComponent(d.ref)}`;
   const qr = qrPath(qrcode, verifyUrl);
   // Approvers whose names are not printed get a signature block at the bottom of the last page (or on an extra page)
@@ -91,17 +94,18 @@ export async function buildApprovedCopy({ bytes, d, PDFLib, pdfjs, qrcode, appUr
   };
   const footer = (pg, n) => {
     const { width } = pg.getSize(), q = 30;
-    pg.drawLine({ start: { x: 24, y: 40 }, end: { x: width - 24, y: 40 }, thickness: 0.6, color: GREEN });
-    pg.drawText(clean(`APPROVED  ·  ${d.ref}  ·  Page ${n} of ${total}`), { x: 24, y: 29, size: 8, font: bold, color: GREEN });
-    pg.drawText(clean(`Approved by ${names} on ${when}. This copy has ${total} pages; every page carries this line.`), { x: 24, y: 19, size: 6.6, font, color: INK, maxWidth: width - 100 });
+    const C = final ? GREEN : AMBER;
+    pg.drawLine({ start: { x: 24, y: 40 }, end: { x: width - 24, y: 40 }, thickness: 0.6, color: C });
+    pg.drawText(clean(final ? `APPROVED  ·  ${d.ref}  ·  Page ${n} of ${total}` : `NOT YET APPROVED  ·  ${d.ref}  ·  Page ${n} of ${total}  ·  progress copy, not valid`), { x: 24, y: 29, size: 8, font: bold, color: C });
+    pg.drawText(clean(final ? `Approved by ${names} on ${when}. This copy has ${total} pages; every page carries this line.` : `Waiting for: ${waitingFor}. Use only the final copy, made when everyone has approved.`), { x: 24, y: 19, size: 6.6, font, color: INK, maxWidth: width - 100 });
     pg.drawText(clean(`To check it, scan the QR code or open ${appUrl.replace(/^https:\/\//, '')}?verify=${d.ref}`), { x: 24, y: 10, size: 6.6, font, color: GREY, maxWidth: width - 100 });
     drawQR(pg, width - 24 - q, 6, q);
   };
   const watermark = (pg) => {
-    const { width, height } = pg.getSize(), t = clean(`APPROVED · ${d.ref}`), s = Math.min(width, height) / 11;
+    const { width, height } = pg.getSize(), t = clean(final ? `APPROVED · ${d.ref}` : `NOT YET APPROVED · ${d.ref}`), s = Math.min(width, height) / 11;
     const tw = bold.widthOfTextAtSize(t, s), ang = Math.atan2(height, width);
     const cx = width / 2 - (tw / 2) * Math.cos(ang) + (s / 3) * Math.sin(ang), cy = height / 2 - (tw / 2) * Math.sin(ang) - (s / 3) * Math.cos(ang);
-    pg.drawText(t, { x: cx, y: cy, size: s, font: bold, color: GREEN, opacity: 0.07, rotate: degrees((ang * 180) / Math.PI) });
+    pg.drawText(t, { x: cx, y: cy, size: s, font: bold, color: final ? GREEN : AMBER, opacity: final ? 0.07 : 0.1, rotate: degrees((ang * 180) / Math.PI) });
   };
   // One stamp. (x, y) = bottom-left corner. Returns the size.
   const stampH = (uid) => (sigImg[uid] ? 56 : 40);
@@ -133,7 +137,7 @@ export async function buildApprovedCopy({ bytes, d, PDFLib, pdfjs, qrcode, appUr
     const { width, height } = sp.getSize(), pg = out.addPage([width, height]);
     const k = lows[i] < 46 ? (height - 48) / height : 1, ox = (width - width * k) / 2, oy = height - height * k;
     pg.drawPage(emb[i], { x: ox, y: oy, xScale: k, yScale: k });
-    if (d.watermark) watermark(pg);
+    if (d.watermark || !final) watermark(pg);
     approvers.forEach((a) => {
       const f = found[a.uid]; if (!f || f.page !== i || (dec[a.uid] || {}).status !== 'approved') return;
       const h = stampH(a.uid), by = oy + (f.y + f.size * 1.2 + 5) * k;
@@ -163,7 +167,7 @@ export async function buildApprovedCopy({ bytes, d, PDFLib, pdfjs, qrcode, appUr
   };
   if (missing.length) {
     if (fitsOnLast) { const pg0 = out.getPages()[lastI]; sigBlock(pg0, 46 + blockH); }
-    else { const sp = out.addPage([lastSize.width, lastSize.height]); if (d.watermark) watermark(sp); sigBlock(sp, lastSize.height - 50); footer(sp, src.getPageCount() + 1); }
+    else { const sp = out.addPage([lastSize.width, lastSize.height]); if (d.watermark || !final) watermark(sp); sigBlock(sp, lastSize.height - 50); footer(sp, src.getPageCount() + 1); }
   }
 
   // Approval record page
@@ -173,20 +177,21 @@ export async function buildApprovedCopy({ bytes, d, PDFLib, pdfjs, qrcode, appUr
     let cur = ''; words.forEach((w) => { const nx = cur ? cur + ' ' + w : w; if (f.widthOfTextAtSize(nx, sz) > 495 && cur) { rows.push(cur); cur = w; } else cur = nx; }); rows.push(cur);
     rows.forEach((r, i) => { pg.drawText(r, { x: 50, y, size: sz, font: f, color: o.color || INK }); y -= i < rows.length - 1 ? sz * 1.3 : (o.gap || 15); });
   };
-  pg.drawRectangle({ x: 0, y: 812, width: 595.28, height: 30, color: GREEN });
-  pg.drawText('ELITE GLOBAL SCHOOL  ·  APPROVAL RECORD', { x: 50, y: 822, size: 11, font: bold, color: WHITE });
+  pg.drawRectangle({ x: 0, y: 812, width: 595.28, height: 30, color: final ? GREEN : AMBER });
+  pg.drawText(final ? 'ELITE GLOBAL SCHOOL  ·  APPROVAL RECORD' : 'ELITE GLOBAL SCHOOL  ·  APPROVAL PROGRESS - NOT YET APPROVED', { x: 50, y: 822, size: 11, font: bold, color: WHITE });
   line(d.title, { size: 15, bold: true, gap: 20 });
-  line(`Reference: ${d.ref}   ·   Status: APPROVED by mutual agreement   ·   Approved on ${istText(d.approvedAt)}`, { size: 9.2, gap: 13 });
+  line(final ? `Reference: ${d.ref}   ·   Status: APPROVED by mutual agreement   ·   Approved on ${istText(d.approvedAt)}` : `Reference: ${d.ref}   ·   Status: WAITING FOR APPROVAL   ·   Still to approve: ${waitingFor}`, { size: 9.2, gap: 13 });
   line(`File: ${d.fileName} (${src.getPageCount()} page${src.getPageCount() > 1 ? 's' : ''} + this record = ${total} pages)`, { size: 9.2, gap: 13 });
   line(`Sent for approval by ${d.createdBy?.name || ''} on ${istText(d.createdAt)}`, { size: 9.2, gap: 26 });
   line('Approvals', { bold: true, size: 11, gap: 8 });
   let col = 0, rowTop = y, rowH = 0;
-  approvers.forEach((a) => { const h = stampH(a.uid); if (col === 3) { col = 0; rowTop -= rowH + 10; rowH = 0; } stamp(pg, a, 50 + col * (STW + 10), rowTop - h); rowH = Math.max(rowH, h); col++; });
+  approvers.filter((a) => (dec[a.uid] || {}).status === 'approved').forEach((a) => { const h = stampH(a.uid); if (col === 3) { col = 0; rowTop -= rowH + 10; rowH = 0; } stamp(pg, a, 50 + col * (STW + 10), rowTop - h); rowH = Math.max(rowH, h); col++; });
   y = rowTop - rowH - 22;
   line('Details', { bold: true, size: 11, gap: 16 });
   approvers.forEach((a) => {
     const x = dec[a.uid] || {};
     line(`${a.name}${a.designation ? ' - ' + a.designation : ''}`, { bold: true, size: 9.5, gap: 12 });
+    if (x.status !== 'approved') { line(x.status === 'rejected' ? `Rejected on ${istText(x.at)}` : 'Not approved yet', { size: 8.6, gap: 16, color: AMBER }); return; }
     line(`Approved on ${istText(x.at)}, after entering a one-time code sent to ${x.email || a.email}${x.sig ? ' · signature on file' : ''}`, { size: 8.6, gap: 16, color: GREY });
   });
   y -= 6;
@@ -208,7 +213,7 @@ export async function buildApprovedCopy({ bytes, d, PDFLib, pdfjs, qrcode, appUr
 
   // Same bytes every time: fixed dates and names
   const at = new Date(d.approvedAt || d.createdAt);
-  out.setTitle(clean(`${d.title} - approved (${d.ref})`)); out.setAuthor('Elite Global School'); out.setSubject(clean(`Approved by ${names}`));
+  out.setTitle(clean(final ? `${d.title} - approved (${d.ref})` : `${d.title} - progress copy, NOT approved (${d.ref})`)); out.setAuthor('Elite Global School'); out.setSubject(clean(`Approved by ${names}`));
   out.setKeywords([d.ref, 'approved']); out.setProducer('Elite Global School app'); out.setCreator('Elite Global School app');
   out.setCreationDate(at); out.setModificationDate(at);
   const pdf = await out.save({ useObjectStreams: false });
