@@ -49,7 +49,8 @@ const ACTIONS = {
     const approvers = uids.map(function (u) {
       const a = list.filter(function (x) { return x.uid === u; })[0];
       if (!a) throw new Error('One of the chosen approvers is not in the approvers list.');
-      return a;
+      const ds = String(((b.designations || {})[u]) || '').trim().slice(0, 80);
+      return ds ? Object.assign({}, a, { designation: ds }) : a;
     });
     const bytes = Utilities.base64Decode(String(b.pdf || ''));
     if (bytes.length < 100 || String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== '%PDF') throw new Error('Please choose a PDF file.');

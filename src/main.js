@@ -32,7 +32,7 @@ const writeBatch = (...a) => { cacheClear(); const b = fsWriteBatch(...a), commi
 import { firebaseConfig } from './config.js';
 import { getMessaging, getToken, isSupported as fcmSupported, onMessage } from 'firebase/messaging';
 import qrcode from 'qrcode-generator';
-import { buildApprovedCopy, istText } from './apprstamp.js';
+import { buildApprovedCopy, findNames, istText } from './apprstamp.js';
 
 const fb = initializeApp(firebaseConfig);
 const auth = getAuth(fb);
@@ -1648,9 +1648,24 @@ function apprNew(list) {
     <label for="ann">Note for the approvers (optional)</label><textarea id="ann" rows="2" maxlength="1500"></textarea>
     <label for="anf">PDF file * (up to 10 MB)</label><input id="anf" type="file" accept="application/pdf">
     <label style="margin-top:10px">Approvers – all chosen people must approve (mutual agreement), in any order</label>
-    ${list.map((a) => `<label class="chk" style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" value="${a.uid}" class="anap"> <span><b>${esc(a.name)}</b> · ${esc(a.designation || '')}</span></label>`).join('')}
+    ${list.map((a) => `<div style="display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap"><label class="chk" style="display:flex;gap:8px;align-items:center;min-width:190px"><input type="checkbox" value="${a.uid}" class="anap"> <b>${esc(a.name)}</b></label><input class="anpd grow" data-uid="${a.uid}" value="${esc(a.designation || '')}" maxlength="80" aria-label="Designation of ${esc(a.name)}" title="Designation printed with the stamp – you can change it for this document" style="min-width:180px"></div>`).join('')}
+    <p class="small muted" style="margin:2px 0 0">You can change a designation for this document only.</p>
+    <div id="anpv" class="small" style="margin-top:8px"></div>
     <label class="chk" style="display:flex;gap:8px;align-items:center;margin:12px 0 0"><input type="checkbox" id="anwm"> <span>Add a light “APPROVED” watermark across every page of the approved copy</span></label>
     <button class="btn block" id="ango" style="margin-top:12px">Send for approval</button></div>`);
+  // Preview: where each stamp will go
+  let pvRun = 0;
+  const preview = async () => {
+    const f = $('#anf', m).files[0], ap = list.filter((a) => $$('.anap', m).some((x) => x.checked && x.value === a.uid)), box = $('#anpv', m), run = ++pvRun;
+    if (!f || !ap.length) { box.innerHTML = ''; return; }
+    box.innerHTML = '<span class="muted">Checking where the stamps will go…</span>';
+    try {
+      const { pdfjs } = await pdfLibs(), { found } = await findNames(new Uint8Array(await f.arrayBuffer()), ap, pdfjs);
+      if (run !== pvRun) return;
+      box.innerHTML = `<div style="background:#F3F7FF;border-radius:8px;padding:8px 10px"><b>Where the stamps will go</b>${ap.map((a) => found[a.uid] ? `<div>✓ ${esc(a.name)} – above the name printed on page ${found[a.uid].page + 1}</div>` : `<div>＋ ${esc(a.name)} – name not printed; added with the stamp at the bottom of the last page</div>`).join('')}</div>`;
+    } catch (e) { if (run === pvRun) box.innerHTML = ''; }
+  };
+  $('#anf', m).onchange = preview; $$('.anap', m).forEach((x) => (x.onchange = preview));
   $('#ango', m).onclick = () => busy($('#ango', m), async () => {
     const title = $('#ant', m).value.trim(), f = $('#anf', m).files[0], ap = $$('.anap', m).filter((x) => x.checked).map((x) => x.value);
     if (!title) return toast('Enter a title.'); if (!f) return toast('Choose the PDF.'); if (!ap.length) return toast('Choose at least one approver.');
@@ -1658,7 +1673,7 @@ function apprNew(list) {
     const names = list.filter((a) => ap.includes(a.uid)).map((a) => a.name).join(', ');
     if (!await askConfirm(`Send "${title}" for approval by ${names}? Once sent, the PDF cannot be changed – to change it, withdraw it and send a new one.`)) return;
     const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(f); });
-    try { const r = await callAppr({ action: 'create', title, note: $('#ann', m).value.trim(), pdf: b64, fileName: f.name, approvers: ap, watermark: $('#anwm', m).checked }); m.remove(); toast(`Sent (${r.ref}). The approvers have been emailed.`); paneApprovals(); }
+    try { const r = await callAppr({ action: 'create', title, note: $('#ann', m).value.trim(), pdf: b64, fileName: f.name, approvers: ap, watermark: $('#anwm', m).checked, designations: Object.fromEntries($$('.anpd', m).map((x) => [x.dataset.uid, x.value.trim()])) }); m.remove(); toast(`Sent (${r.ref}). The approvers have been emailed.`); paneApprovals(); }
     catch (e) { toast(e.message || niceError(e)); }
   });
 }

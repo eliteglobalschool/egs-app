@@ -25,7 +25,7 @@ function nameTries(name) {
 }
 
 // Where is each approver's name printed? Returns { uid: {page, x, y, w, size} } – the last place it appears.
-async function findNames(bytes, approvers, pdfjs) {
+export async function findNames(bytes, approvers, pdfjs) {
   const found = {}, lows = [];
   const task = pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, disableFontFace: true, useSystemFonts: false });
   const doc = await task.promise;
@@ -63,7 +63,7 @@ function qrPath(qrcode, text) {
 export async function buildApprovedCopy({ bytes, d, PDFLib, pdfjs, qrcode, appUrl }) {
   const { PDFDocument, StandardFonts, rgb, degrees } = PDFLib;
   const GREEN = rgb(0.09, 0.45, 0.27), INK = rgb(0.1, 0.12, 0.2), GREY = rgb(0.38, 0.4, 0.48), WHITE = rgb(1, 1, 1);
-  const approvers = d.approvers || [], dec = d.decisions || {};
+  const approvers = d.approvers || [], dec = d.decisions || {}, STW = 158;
   const { found, lows } = await findNames(bytes, approvers, pdfjs);
   const src = await PDFDocument.load(bytes, { updateMetadata: false });
   const out = await PDFDocument.create({ updateMetadata: false });
@@ -73,7 +73,15 @@ export async function buildApprovedCopy({ bytes, d, PDFLib, pdfjs, qrcode, appUr
   let seal = null; if (d.seal && /^data:image\/png;base64,/.test(d.seal)) { try { seal = await out.embedPng(d.seal); } catch (e) { /* skip */ } }
   const verifyUrl = `${appUrl}?verify=${encodeURIComponent(d.ref)}`;
   const qr = qrPath(qrcode, verifyUrl);
-  const total = src.getPageCount() + 1;
+  // Approvers whose names are not printed get a signature block at the bottom of the last page (or on an extra page)
+  const missing = approvers.filter((a) => !found[a.uid] && (dec[a.uid] || {}).status === 'approved');
+  const lastI = src.getPageCount() - 1, lastSize = src.getPage(lastI).getSize();
+  const SLOT = STW + 16, perRow = Math.max(1, Math.floor((lastSize.width - 48) / SLOT)), rowsN = Math.ceil(missing.length / perRow);
+  const blockH = missing.length ? 16 + rowsN * 92 : 0;
+  const lastK = lows[lastI] < 46 ? (lastSize.height - 48) / lastSize.height : 1;
+  const fitsOnLast = missing.length && (lows[lastI] * lastK - 10) - 46 >= blockH;
+  const extraPage = missing.length && !fitsOnLast ? 1 : 0;
+  const total = src.getPageCount() + extraPage + 1;
   const names = approvers.map((a) => a.name).join(', ');
   const when = istText(d.approvedAt, false);
 
@@ -96,7 +104,6 @@ export async function buildApprovedCopy({ bytes, d, PDFLib, pdfjs, qrcode, appUr
     pg.drawText(t, { x: cx, y: cy, size: s, font: bold, color: GREEN, opacity: 0.07, rotate: degrees((ang * 180) / Math.PI) });
   };
   // One stamp. (x, y) = bottom-left corner. Returns the size.
-  const STW = 158;
   const stampH = (uid) => (sigImg[uid] ? 56 : 40);
   const stamp = (pg, a, x, y) => {
     const x2 = dec[a.uid] || {}, h = stampH(a.uid), w = STW, r = 5;
@@ -140,6 +147,24 @@ export async function buildApprovedCopy({ bytes, d, PDFLib, pdfjs, qrcode, appUr
     }
     footer(pg, i + 1);
   });
+
+  // Signature block for approvers whose names are not printed: stamp, line, name, designation
+  const sigBlock = (pg, topY) => {
+    pg.drawText('Approved by', { x: 24, y: topY - 10, size: 8.5, font: bold, color: GREEN });
+    missing.forEach((a, i) => {
+      const r = Math.floor(i / perRow), c = i % perRow, x = 24 + c * SLOT, base = topY - 16 - r * 92;
+      const h = stampH(a.uid); stamp(pg, a, x, base - 4 - h);
+      const ly = base - 62;
+      pg.drawLine({ start: { x, y: ly }, end: { x: x + STW, y: ly }, thickness: 0.7, color: INK });
+      pg.drawText(clean(a.name), { x, y: ly - 10, size: 8, font: bold, color: INK, maxWidth: STW });
+      pg.drawText(clean(a.designation || ''), { x, y: ly - 19, size: 7, font, color: INK, maxWidth: STW });
+      placed[a.uid] = { page: -1 };
+    });
+  };
+  if (missing.length) {
+    if (fitsOnLast) { const pg0 = out.getPages()[lastI]; sigBlock(pg0, 46 + blockH); }
+    else { const sp = out.addPage([lastSize.width, lastSize.height]); if (d.watermark) watermark(sp); sigBlock(sp, lastSize.height - 50); footer(sp, src.getPageCount() + 1); }
+  }
 
   // Approval record page
   const pg = out.addPage([595.28, 841.89]); let y = 790;
