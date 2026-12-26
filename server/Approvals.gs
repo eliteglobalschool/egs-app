@@ -25,8 +25,8 @@ function doPost(e) {
   let out;
   try {
     const b = JSON.parse(e.postData.contents || '{}');
-    const me = who_(b.idToken);
     const fn = ACTIONS[b.action];
+    const me = b.action === 'verify' ? null : who_(b.idToken);
     if (!fn) throw new Error('Unknown request.');
     out = Object.assign({ ok: true }, fn(b, me) || {});
   } catch (err) {
@@ -61,7 +61,7 @@ const ACTIONS = {
     const ref = 'APR-' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyMMdd') + '-' + sha.slice(0, 6).toUpperCase();
     const docObj = {
       ref: ref, title: title, note: note, fileId: file.getId(), fileName: name, size: bytes.length, sha256: sha,
-      status: 'pending', approvers: approvers, decisions: {},
+      status: 'pending', approvers: approvers, decisions: {}, watermark: !!b.watermark,
       readers: uids.concat([me.uid]).filter(function (x, i, a) { return a.indexOf(x) === i; }),
       createdBy: { uid: me.uid, name: me.name, email: me.email }, createdAt: now,
       history: [{ at: now, by: me.name, what: 'Sent for approval to ' + approvers.map(function (a) { return a.name; }).join(', ') }],
@@ -117,11 +117,15 @@ const ACTIONS = {
     const now = new Date().toISOString();
     const data = d.data;
     data.decisions[me.uid] = { status: s.d === 'reject' ? 'rejected' : 'approved', at: now, email: a.email, by: a.name, reason: reason };
+    if (s.d !== 'reject') { const sg = fsGet_('sigs/' + me.uid), png = sg && String(sg.data.png || ''); if (png && /^data:image\/png;base64,/.test(png) && png.length < 300000) data.decisions[me.uid].sig = png; }
     data.history.push({ at: now, by: a.name, what: (s.d === 'reject' ? 'Rejected' : 'Approved') + ' (code sent to ' + mask_(a.email) + ')' + (reason ? ' – ' + reason : '') });
     const all = data.approvers.every(function (x) { return data.decisions[x.uid] && data.decisions[x.uid].status === 'approved'; });
     if (s.d === 'reject') data.status = 'rejected';
-    else if (all) { data.status = 'approved'; data.approvedAt = now; data.history.push({ at: now, by: 'System', what: 'Approved by all: ' + data.approvers.map(function (x) { return x.name; }).join(', ') }); }
-    fsPatch_(COL + '/' + b.id, { decisions: data.decisions, history: data.history, status: data.status, approvedAt: data.approvedAt || null }, d.updateTime);
+    else if (all) {
+      data.status = 'approved'; data.approvedAt = now;
+      const se = fsGet_('settings/apprSeal'), sp = se && String(se.data.png || ''); data.seal = (sp && /^data:image\/png;base64,/.test(sp) && sp.length < 300000) ? sp : null;
+      data.history.push({ at: now, by: 'System', what: 'Approved by all: ' + data.approvers.map(function (x) { return x.name; }).join(', ') }); }
+    fsPatch_(COL + '/' + b.id, { decisions: data.decisions, history: data.history, status: data.status, approvedAt: data.approvedAt || null, seal: data.seal || null }, d.updateTime);
     mail_(a.email, 'You ' + (s.d === 'reject' ? 'rejected' : 'approved') + ': ' + data.title,
       '<p>This confirms that you <b>' + (s.d === 'reject' ? 'rejected' : 'approved') + '</b> <b>' + esc_(data.title) + '</b> (' + data.ref + ') on ' + ist_(now) + '.</p>' +
       '<p>Document fingerprint (SHA-256): <code>' + data.sha256 + '</code></p><p>If this was not you, please tell the Vice Principal at once.</p>');
@@ -131,6 +135,36 @@ const ACTIONS = {
         (data.status === 'approved' ? '<p>Open the app → Approvals to choose who should receive it.</p>' : '<p>Reason: ' + esc_(reason) + '</p>'));
     }
     return { status: data.status };
+  },
+
+  // ---- Fingerprint of the approved copy (the stamped PDF is made in the app; the first one made is recorded) ----
+  copy: function (b, me) {
+    const d = load_(b.id), data = d.data;
+    if (['approved', 'shared'].indexOf(data.status) < 0) throw new Error('This document is not approved.');
+    if (!(me.role === 'admin' || data.approvers.some(function (x) { return x.uid === me.uid; }))) throw new Error('Only Management or the approvers can do this.');
+    const sha = String(b.sha || '').toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(sha)) throw new Error('Bad fingerprint.');
+    if (data.copySha) return { match: data.copySha === sha, copySha: data.copySha };
+    const now = new Date().toISOString();
+    data.history.push({ at: now, by: me.name, what: 'Approved copy made (' + Number(b.pages || 0) + ' pages, fingerprint ' + sha.slice(0, 12) + '…)' });
+    fsPatch_(COL + '/' + b.id, { copySha: sha, copyPages: Number(b.pages) || 0, copyAt: now, history: data.history }, d.updateTime);
+    return { match: true, copySha: sha };
+  },
+
+  // ---- Anyone (no login): check a reference number or a file's fingerprint ----
+  verify: function (b) {
+    const cache = CacheService.getScriptCache(), k = 'v_' + Utilities.formatDate(new Date(), 'UTC', 'yyyyMMddHHmm'), n = Number(cache.get(k) || 0);
+    if (n > 60) throw new Error('Too many checks just now. Please try again in a minute.');
+    cache.put(k, String(n + 1), 120);
+    let x = null, match = null;
+    const ref = String(b.ref || '').toUpperCase().trim(), sha = String(b.sha || '').toLowerCase().trim();
+    if (ref) { if (!/^APR-\d{6}-[0-9A-F]{6}$/.test(ref)) throw new Error('Enter the reference number as printed.'); x = fsFind_('ref', ref); }
+    else if (/^[0-9a-f]{64}$/.test(sha)) { x = fsFind_('copySha', sha); if (x) match = 'copy'; else { x = fsFind_('sha256', sha); if (x) match = 'original'; } }
+    else throw new Error('Enter the reference number.');
+    if (!x) return { found: false };
+    const dec = x.decisions || {};
+    return { found: true, match: match, ref: x.ref, title: x.title, status: x.status, approvedAt: x.approvedAt || null, pages: x.copyPages || null,
+      approvers: (x.approvers || []).map(function (a) { const y = dec[a.uid] || {}; return { name: a.name, designation: a.designation || '', status: y.status || '', at: y.at || null }; }) };
   },
 
   // ---- Management shares an approved document with chosen people ----
@@ -207,6 +241,12 @@ function fsReq_(method, url, body) {
 function fsGet_(path) {
   const j = fsReq_('get', FS + path);
   return j ? { data: fromFields_(j.fields || {}), updateTime: j.updateTime } : null;
+}
+function fsFind_(field, value) {
+  const j = fsReq_('post', FS.slice(0, -1) + ':runQuery', { structuredQuery: { from: [{ collectionId: COL }],
+    where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } }, limit: 1 } });
+  const hit = (j || []).filter(function (r) { return r.document; })[0];
+  return hit ? fromFields_(hit.document.fields || {}) : null;
 }
 function fsCreate_(col, obj) {
   const j = fsReq_('post', FS + col, { fields: toFields_(obj) });

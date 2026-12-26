@@ -1,0 +1,191 @@
+// Approved copy of a PDF (made in the browser, the same bytes every time for the same approval):
+//  • every page: a footer with "APPROVED · reference · Page n of N", the approvers and a QR code to verify it
+//  • a green approval stamp (with the approver's own signature, if uploaded) just above each approver's name
+//  • optional faint watermark, optional school seal
+//  • a last page with the full approval record (stamps, times, emails, fingerprint, how to verify)
+// Inputs: bytes (original PDF), d (the apprDocs record), libs { PDFLib, pdfjs, qrcode }, appUrl.
+
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// Fixed India time format (not Intl, so every browser gives the same text)
+export function istText(iso, withTime = true) {
+  if (!iso) return '';
+  const t = new Date(new Date(iso).getTime() + 330 * 60000);
+  const d = `${String(t.getUTCDate()).padStart(2, '0')} ${MON[t.getUTCMonth()]} ${t.getUTCFullYear()}`;
+  if (!withTime) return d;
+  let h = t.getUTCHours(); const ap = h < 12 ? 'am' : 'pm'; h = h % 12 || 12;
+  return `${d}, ${h}:${String(t.getUTCMinutes()).padStart(2, '0')} ${ap}`;
+}
+const clean = (s) => String(s || '').replace(/₹/g, 'Rs. ').replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[^\x20-\x7E\u00B7]/g, '');
+const norm = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+// "Mohammed Shibin Y" → also try "Mohammed Shibin"; "Rahamathulla K M" → "Rahamathulla K M", then "Rahamathulla"
+function nameTries(name) {
+  const w = norm(name).split(' '); const out = [w.join(' ')];
+  while (w.length > 1 && w[w.length - 1].length <= 2) { w.pop(); out.push(w.join(' ')); }
+  return out;
+}
+
+// Where is each approver's name printed? Returns { uid: {page, x, y, w, size} } – the last place it appears.
+async function findNames(bytes, approvers, pdfjs) {
+  const found = {}, lows = [];
+  const task = pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false, disableFontFace: true, useSystemFonts: false });
+  const doc = await task.promise;
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p), tc = await page.getTextContent();
+    let low = Infinity;
+    tc.items.forEach((it) => {
+      if (!it.str || !it.str.trim()) return;
+      const [a, b, c, dd, e, f] = it.transform, size = Math.hypot(c, dd) || Math.hypot(a, b);
+      if (f < low) low = f;
+      const s = norm(it.str);
+      approvers.forEach((ap) => {
+        const tries = nameTries(ap.name);
+        tries.forEach((t, rank) => {
+          if (!(s === t || (rank === 0 && s.includes(t)))) return;
+          const prev = found[ap.uid];
+          if (!prev || rank < prev.rank || (rank === prev.rank && (p > prev.page || (p === prev.page && f < prev.y))))
+            found[ap.uid] = { page: p - 1, x: e, y: f, w: it.width, size, rank };
+        });
+      });
+    });
+    lows.push(low);
+  }
+  await task.destroy();
+  return { found, lows };
+}
+
+function qrPath(qrcode, text) {
+  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(); let path = '';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) path += `M${c} ${r}h1v1h-1z`;
+  return { n, path };
+}
+
+export async function buildApprovedCopy({ bytes, d, PDFLib, pdfjs, qrcode, appUrl }) {
+  const { PDFDocument, StandardFonts, rgb, degrees } = PDFLib;
+  const GREEN = rgb(0.09, 0.45, 0.27), INK = rgb(0.1, 0.12, 0.2), GREY = rgb(0.38, 0.4, 0.48), WHITE = rgb(1, 1, 1);
+  const approvers = d.approvers || [], dec = d.decisions || {};
+  const { found, lows } = await findNames(bytes, approvers, pdfjs);
+  const src = await PDFDocument.load(bytes, { updateMetadata: false });
+  const out = await PDFDocument.create({ updateMetadata: false });
+  const font = await out.embedFont(StandardFonts.Helvetica), bold = await out.embedFont(StandardFonts.HelveticaBold);
+  const sigImg = {};
+  for (const a of approvers) { const s = (dec[a.uid] || {}).sig; if (s && /^data:image\/png;base64,/.test(s)) { try { sigImg[a.uid] = await out.embedPng(s); } catch (e) { /* skip a bad image */ } } }
+  let seal = null; if (d.seal && /^data:image\/png;base64,/.test(d.seal)) { try { seal = await out.embedPng(d.seal); } catch (e) { /* skip */ } }
+  const verifyUrl = `${appUrl}?verify=${encodeURIComponent(d.ref)}`;
+  const qr = qrPath(qrcode, verifyUrl);
+  const total = src.getPageCount() + 1;
+  const names = approvers.map((a) => a.name).join(', ');
+  const when = istText(d.approvedAt, false);
+
+  const drawQR = (pg, x, y, size) => {
+    pg.drawRectangle({ x: x - 2, y: y - 2, width: size + 4, height: size + 4, color: WHITE });
+    pg.drawSvgPath(qr.path, { x, y: y + size, scale: size / qr.n, color: INK, borderWidth: 0 });
+  };
+  const footer = (pg, n) => {
+    const { width } = pg.getSize(), q = 30;
+    pg.drawLine({ start: { x: 24, y: 40 }, end: { x: width - 24, y: 40 }, thickness: 0.6, color: GREEN });
+    pg.drawText(clean(`APPROVED  ·  ${d.ref}  ·  Page ${n} of ${total}`), { x: 24, y: 29, size: 8, font: bold, color: GREEN });
+    pg.drawText(clean(`Approved by ${names} on ${when}. This copy has ${total} pages; every page carries this line.`), { x: 24, y: 19, size: 6.6, font, color: INK, maxWidth: width - 100 });
+    pg.drawText(clean(`To check it, scan the QR code or open ${appUrl.replace(/^https:\/\//, '')}?verify=${d.ref}`), { x: 24, y: 10, size: 6.6, font, color: GREY, maxWidth: width - 100 });
+    drawQR(pg, width - 24 - q, 6, q);
+  };
+  const watermark = (pg) => {
+    const { width, height } = pg.getSize(), t = clean(`APPROVED · ${d.ref}`), s = Math.min(width, height) / 11;
+    const tw = bold.widthOfTextAtSize(t, s), ang = Math.atan2(height, width);
+    const cx = width / 2 - (tw / 2) * Math.cos(ang) + (s / 3) * Math.sin(ang), cy = height / 2 - (tw / 2) * Math.sin(ang) - (s / 3) * Math.cos(ang);
+    pg.drawText(t, { x: cx, y: cy, size: s, font: bold, color: GREEN, opacity: 0.07, rotate: degrees((ang * 180) / Math.PI) });
+  };
+  // One stamp. (x, y) = bottom-left corner. Returns the size.
+  const STW = 158;
+  const stampH = (uid) => (sigImg[uid] ? 56 : 40);
+  const stamp = (pg, a, x, y) => {
+    const x2 = dec[a.uid] || {}, h = stampH(a.uid), w = STW, r = 5;
+    pg.drawSvgPath(`M${r} 0H${w - r}Q${w} 0 ${w} ${r}V${h - r}Q${w} ${h} ${w - r} ${h}H${r}Q0 ${h} 0 ${h - r}V${r}Q0 0 ${r} 0Z`,
+      { x, y: y + h, color: WHITE, opacity: 0.93, borderColor: GREEN, borderWidth: 1.3 });
+    // tick + APPROVED
+    pg.drawSvgPath('M0 4L3 7L9 0', { x: x + 8, y: y + h - 6, borderColor: GREEN, borderWidth: 1.6 });
+    pg.drawText('APPROVED', { x: x + 21, y: y + h - 13, size: 8.5, font: bold, color: GREEN });
+    pg.drawText(clean(d.ref), { x: x + w - 8 - font.widthOfTextAtSize(clean(d.ref), 5.8), y: y + h - 12.5, size: 5.8, font, color: GREY });
+    let ty = y + h - 17;
+    if (sigImg[a.uid]) {
+      const im = sigImg[a.uid], mh = 17, mw = w - 24, k = Math.min(mw / im.width, mh / im.height);
+      pg.drawImage(im, { x: x + (w - im.width * k) / 2, y: ty - im.height * k, width: im.width * k, height: im.height * k });
+      ty -= 16;
+    }
+    const nm = clean(a.name), ds = clean(a.designation || '');
+    pg.drawText(nm, { x: x + 8, y: ty - 6, size: 7.4, font: bold, color: INK, maxWidth: w - 16 });
+    pg.drawText(ds, { x: x + 8, y: ty - 13.5, size: 6, font, color: INK, maxWidth: w - 16 });
+    pg.drawText(clean(`${istText(x2.at)} · one-time code by email`), { x: x + 8, y: ty - 20.5, size: 5.7, font, color: GREY, maxWidth: w - 16 });
+    return { w, h };
+  };
+
+  // Original pages (shrunk a little only if their text runs into the footer area)
+  const srcPages = src.getPages(), emb = await out.embedPages(srcPages);
+  const placed = {};
+  srcPages.forEach((sp, i) => {
+    const { width, height } = sp.getSize(), pg = out.addPage([width, height]);
+    const k = lows[i] < 46 ? (height - 48) / height : 1, ox = (width - width * k) / 2, oy = height - height * k;
+    pg.drawPage(emb[i], { x: ox, y: oy, xScale: k, yScale: k });
+    if (d.watermark) watermark(pg);
+    approvers.forEach((a) => {
+      const f = found[a.uid]; if (!f || f.page !== i || (dec[a.uid] || {}).status !== 'approved') return;
+      const h = stampH(a.uid), by = oy + (f.y + f.size * 1.2 + 5) * k;
+      const x = Math.max(6, Math.min(width - STW - 6, ox + f.x * k - 4)), y = Math.min(height - h - 6, by);
+      stamp(pg, a, x, y); placed[a.uid] = { page: i, x, y, h };
+    });
+    // seal: just right of the right-most stamp on this page, slightly overlapping it, if there is room
+    if (seal) {
+      const here = Object.values(placed).filter((p) => p.page === i).sort((p, q) => q.x - p.x)[0];
+      if (here) { const s = 52, sx = here.x + STW - 8; if (sx + s < width - 4) pg.drawImage(seal, { x: sx, y: here.y + here.h / 2 - s / 2, width: s, height: s, opacity: 0.85 }); }
+    }
+    footer(pg, i + 1);
+  });
+
+  // Approval record page
+  const pg = out.addPage([595.28, 841.89]); let y = 790;
+  const line = (t, o = {}) => {
+    const sz = o.size || 10, f = o.bold ? bold : font, words = clean(t).split(' '), rows = [];
+    let cur = ''; words.forEach((w) => { const nx = cur ? cur + ' ' + w : w; if (f.widthOfTextAtSize(nx, sz) > 495 && cur) { rows.push(cur); cur = w; } else cur = nx; }); rows.push(cur);
+    rows.forEach((r, i) => { pg.drawText(r, { x: 50, y, size: sz, font: f, color: o.color || INK }); y -= i < rows.length - 1 ? sz * 1.3 : (o.gap || 15); });
+  };
+  pg.drawRectangle({ x: 0, y: 812, width: 595.28, height: 30, color: GREEN });
+  pg.drawText('ELITE GLOBAL SCHOOL  ·  APPROVAL RECORD', { x: 50, y: 822, size: 11, font: bold, color: WHITE });
+  line(d.title, { size: 15, bold: true, gap: 20 });
+  line(`Reference: ${d.ref}   ·   Status: APPROVED by mutual agreement   ·   Approved on ${istText(d.approvedAt)}`, { size: 9.2, gap: 13 });
+  line(`File: ${d.fileName} (${src.getPageCount()} page${src.getPageCount() > 1 ? 's' : ''} + this record = ${total} pages)`, { size: 9.2, gap: 13 });
+  line(`Sent for approval by ${d.createdBy?.name || ''} on ${istText(d.createdAt)}`, { size: 9.2, gap: 26 });
+  line('Approvals', { bold: true, size: 11, gap: 8 });
+  let col = 0, rowTop = y, rowH = 0;
+  approvers.forEach((a) => { const h = stampH(a.uid); if (col === 3) { col = 0; rowTop -= rowH + 10; rowH = 0; } stamp(pg, a, 50 + col * (STW + 10), rowTop - h); rowH = Math.max(rowH, h); col++; });
+  y = rowTop - rowH - 22;
+  line('Details', { bold: true, size: 11, gap: 16 });
+  approvers.forEach((a) => {
+    const x = dec[a.uid] || {};
+    line(`${a.name}${a.designation ? ' - ' + a.designation : ''}`, { bold: true, size: 9.5, gap: 12 });
+    line(`Approved on ${istText(x.at)}, after entering a one-time code sent to ${x.email || a.email}${x.sig ? ' · signature on file' : ''}`, { size: 8.6, gap: 16, color: GREY });
+  });
+  y -= 6;
+  line('Fingerprint (SHA-256) of the original PDF that was approved:', { size: 8.6, gap: 11 });
+  line(d.sha256, { size: 7.8, gap: 24, color: GREY });
+  line('How to check this document', { bold: true, size: 11, gap: 16 });
+  const how = [
+    `1. Every page must carry the green "APPROVED · ${d.ref} · Page n of ${total}" line. A page without it is not part of the approved copy.`,
+    `2. Scan the QR code (or open the address below). It shows the title, who approved it, when, and the number of pages.`,
+    `3. To check a PDF copy, open the same page and choose the file: it says whether it is exactly the approved copy.`,
+    `4. The school keeps the original and the approval record permanently. They cannot be changed in the app.`,
+  ];
+  how.forEach((t) => line(t, { size: 8.8, gap: 13 }));
+  y -= 8; drawQR(pg, 50, y - 74, 74);
+  pg.drawText(clean(verifyUrl.replace(/^https:\/\//, '')), { x: 134, y: y - 30, size: 8.6, font: bold, color: GREEN });
+  pg.drawText('Scan to verify', { x: 134, y: y - 44, size: 8.6, font, color: GREY });
+  if (seal) pg.drawImage(seal, { x: 595.28 - 50 - 80, y: y - 80, width: 80, height: 80, opacity: 0.9 });
+  footer(pg, total);
+
+  // Same bytes every time: fixed dates and names
+  const at = new Date(d.approvedAt || d.createdAt);
+  out.setTitle(clean(`${d.title} - approved (${d.ref})`)); out.setAuthor('Elite Global School'); out.setSubject(clean(`Approved by ${names}`));
+  out.setKeywords([d.ref, 'approved']); out.setProducer('Elite Global School app'); out.setCreator('Elite Global School app');
+  out.setCreationDate(at); out.setModificationDate(at);
+  const pdf = await out.save({ useObjectStreams: false });
+  return { pdf, pages: total, unplaced: approvers.filter((a) => !placed[a.uid]).map((a) => a.name) };
+}

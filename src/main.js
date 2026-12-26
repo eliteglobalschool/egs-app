@@ -32,6 +32,7 @@ const writeBatch = (...a) => { cacheClear(); const b = fsWriteBatch(...a), commi
 import { firebaseConfig } from './config.js';
 import { getMessaging, getToken, isSupported as fcmSupported, onMessage } from 'firebase/messaging';
 import qrcode from 'qrcode-generator';
+import { buildApprovedCopy, istText } from './apprstamp.js';
 
 const fb = initializeApp(firebaseConfig);
 const auth = getAuth(fb);
@@ -336,6 +337,7 @@ onAuthStateChanged(auth, async (user) => {
   if (params.get('form') === 'enquiry') return viewEnquiryForm();
   if (params.get('invite')) return viewInvite(params.get('invite'));
   if (params.get('pinreset')) return viewPinReset(params.get('pinreset'));
+  if (params.has('verify')) return viewVerify(params.get('verify') || '');
   if (params.has('join') && !user) return viewJoin();
   if (params.has('setup')) return viewSetup();
   if (!user) return viewLogin();
@@ -512,6 +514,50 @@ const JOIN_OFFICES = 'Smart Campus, Madhavaram – <a href="tel:+919677792342">9
 function joinKeyFields(p) {
   return `<label for="${p}d">Your child's date of birth</label><input id="${p}d" type="date">
     <p class="small muted" style="margin:4px 0 0">or, if you know it,</p><label for="${p}a">Admission number</label><input id="${p}a" placeholder="e.g. 26517" autocomplete="off">`;
+}
+// ---------- Verify an approved document (public: no login needed; opened from the QR code on every page) ----------
+async function verifyCall(body) {
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 45000);
+  try { const r = await fetch(APPR_URL_DEFAULT, { method: 'POST', body: JSON.stringify({ ...body, action: 'verify' }), signal: ctl.signal }); const o = await r.json(); if (!o.ok) throw new Error(o.error || 'Could not check.'); return o; }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'The check is taking too long. Please try again.' : e.message || 'No internet connection.'); }
+  finally { clearTimeout(tm); }
+}
+function viewVerify(ref0) {
+  render(loginShell('Verify an approved document', 'Elite Global School · Approvals', `
+    <p class="small muted" style="margin:0 0 10px">Every page of an approved copy carries a line like <b>APPROVED · APR-261226-1A2B3C · Page 2 of 3</b> and a QR code. Scanning the QR code opens this page.</p>
+    <label for="vref">Reference number</label>
+    <div class="row" style="gap:8px"><input id="vref" class="grow" placeholder="APR-YYMMDD-XXXXXX" value="${esc(ref0)}" style="text-transform:uppercase"><button class="btn" id="vgo">Check</button></div>
+    <label for="vfile" style="margin-top:14px">Check a PDF copy (optional)</label>
+    <input id="vfile" type="file" accept="application/pdf">
+    <p class="small muted" style="margin:4px 0 0">The file is checked on this device – it is not uploaded.</p>
+    <div id="vout" style="margin-top:14px"></div>`));
+  const out = $('#vout');
+  const show = (r, fileMsg) => {
+    if (!r.found) { out.innerHTML = `<div class="note" style="border-left:4px solid #B42318;background:#FDE8E8">✗ <b>Not found.</b> ${fileMsg ? 'This file does not match any approved document of Elite Global School.' : 'No document has this reference number. Please check the number on the page.'}</div>`; return; }
+    const ok = ['approved', 'shared'].includes(r.status);
+    const st = ok ? '<b style="color:#1f7a4d">✓ APPROVED</b>' : r.status === 'pending' ? '<b style="color:#8A5A00">Waiting for approval – NOT approved yet</b>' : r.status === 'rejected' ? '<b style="color:#B42318">✗ REJECTED – not approved</b>' : '<b style="color:#B42318">✗ WITHDRAWN – not approved</b>';
+    out.innerHTML = `${fileMsg || ''}<div class="kid" style="border:2px solid ${ok ? '#1f7a4d' : '#E9A13B'};border-radius:12px;padding:14px">
+      <div class="small muted">${esc(r.ref)}</div><div style="font-size:17px;font-weight:700;margin:2px 0 6px">${esc(r.title)}</div><div>${st}${ok && r.approvedAt ? ` on ${esc(istText(r.approvedAt))}` : ''}</div>
+      ${r.pages ? `<div class="small" style="margin-top:6px">The approved copy has <b>${r.pages} pages</b>. Every page must show this reference number.</div>` : ''}
+      <div style="margin-top:10px">${(r.approvers || []).map((a) => `<div class="small" style="margin:3px 0">${a.status === 'approved' ? '✓' : a.status === 'rejected' ? '✗' : '…'} <b>${esc(a.name)}</b>${a.designation ? ' · ' + esc(a.designation) : ''}${a.at ? ' · ' + esc(istText(a.at)) : ''}</div>`).join('')}</div>
+      <p class="small muted" style="margin:10px 0 0">Each approval was given with a one-time code sent to the approver's official school email.</p></div>`;
+  };
+  const go = () => busy($('#vgo'), async () => {
+    const ref = $('#vref').value.trim().toUpperCase(); if (!/^APR-\d{6}-[0-9A-F]{6}$/.test(ref)) return (out.innerHTML = '<p class="err">Enter the reference number as printed, e.g. APR-261226-1A2B3C.</p>');
+    try { show(await verifyCall({ ref })); } catch (e) { out.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  });
+  $('#vgo').onclick = go; $('#vref').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  $('#vfile').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return; out.innerHTML = '<p class="muted">Checking…</p>';
+    try {
+      const sha = await shaHex(await f.arrayBuffer()), r = await verifyCall({ sha });
+      if (r.found) $('#vref').value = r.ref;
+      const msg = !r.found ? '' : r.match === 'copy' ? '<div class="note" style="border-left:4px solid #1f7a4d;background:#E6F6EC;margin-bottom:10px">✓ <b>This file is exactly the approved copy.</b> Nothing in it has been changed.</div>'
+        : '<div class="note" style="border-left:4px solid #E9A13B;background:#FFF4DB;margin-bottom:10px">This file is the <b>original sent for approval</b>, without the approval stamps. The approved copy is the one with the stamps and the reference on every page.</div>';
+      show(r, msg || 'nomatch');
+    } catch (er) { out.innerHTML = `<p class="err">${esc(er.message)}</p>`; }
+  };
+  if (ref0) go();
 }
 function viewJoin() {
   render(loginShell('Welcome to the Elite Parent App', 'Assalamu Alaikum WRWB and Warm Greetings.', `
@@ -1449,30 +1495,73 @@ async function apprOpenPdf(d) {
   try { const f = await apprFetchPdf(d); if (!f.ok) toast('Warning: this file does not match the document that was sent.'); const u = URL.createObjectURL(new Blob([f.bytes], { type: 'application/pdf' })); if (w) w.location = u; else location.href = u; return f.ok; }
   catch (e) { if (w) w.close(); toast(e.message || niceError(e)); return false; }
 }
-// Approved copy: the original PDF with a footer on every page and an approval record page at the end (made in the browser)
-async function apprApprovedCopy(d) {
+// Approved copy: every page gets "APPROVED · ref · Page n of N" + QR code; a stamp (with signature) above each approver's
+// name; a last page with the full record. Made in the browser – the same bytes every time, so its fingerprint can be checked.
+const APPR_URL_DEFAULT = 'https://script.google.com/macros/s/AKfycbzOb4kemQae9irCOG7KOmCJTaS-yM-5mkgCmta-luC3CHhFaGQWxjaavMjuN2I19Frs0g/exec';
+const APP_HOME = 'https://eliteglobalschool.github.io/egs-app/';
+let PDF_LIBS = null;
+async function pdfLibs() {
+  if (PDF_LIBS) return PDF_LIBS;
+  const [PDFLib, pdfjs] = await Promise.all([import(/* @vite-ignore */ 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm'), import(/* @vite-ignore */ 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs')]);
+  pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
+  return (PDF_LIBS = { PDFLib, pdfjs });
+}
+async function apprMakeCopy(d) {
   const f = await apprFetchPdf(d);
-  if (!f.ok) return toast('This file does not match the approved document. Please tell the Vice Principal.');
-  const lib = await import(/* @vite-ignore */ 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm');
-  const { PDFDocument, StandardFonts, rgb } = lib;
-  const clean = (s) => String(s || '').replace(/₹/g, 'Rs. ').replace(/[^\x20-\x7E\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u00A0-\u00FF]/g, '');
-  const pdf = await PDFDocument.load(f.bytes), font = await pdf.embedFont(StandardFonts.Helvetica), bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const names = d.approvers.map((a) => a.name).join(', ');
-  const foot = clean(`Approved by ${names} · ${d.ref} · see the approval record on the last page`);
-  pdf.getPages().forEach((pg) => { const { width } = pg.getSize(); pg.drawText(foot, { x: 24, y: 12, size: 7, font, color: rgb(0.1, 0.45, 0.25), maxWidth: width - 48 }); });
-  const pg = pdf.addPage([595.28, 841.89]); let y = 790;
-  const line = (t, o = {}) => { pg.drawText(clean(t), { x: 50, y, size: o.size || 10.5, font: o.bold ? bold : font, color: o.color || rgb(0.1, 0.12, 0.2), maxWidth: 495 }); y -= o.gap || 17; };
-  line('ELITE GLOBAL SCHOOL – APPROVAL RECORD', { size: 15, bold: true, gap: 26 });
-  line('Document: ' + d.title, { bold: true }); line('Reference: ' + d.ref); line('File: ' + d.fileName);
-  line('Sent by: ' + d.createdBy.name + ' on ' + dmyTime(d.createdAt), { gap: 24 });
-  line('Approved by mutual agreement of:', { bold: true, gap: 20 });
-  d.approvers.forEach((a) => { const x = (d.decisions || {})[a.uid] || {}; line(`• ${a.name}${a.designation ? ' – ' + a.designation : ''}`, { bold: true, gap: 14 }); line(`   Approved on ${dmyTime(x.at)} · one-time code sent to ${x.email || a.email}`, { size: 9.5, gap: 18 }); });
-  y -= 6; line('Document fingerprint (SHA-256) of the approved PDF:', { size: 9.5, gap: 13 }); line(d.sha256, { size: 8.5, gap: 22 });
-  line('Each approval above was given in the Elite Global School app after the approver entered a one-time code sent to their', { size: 9, gap: 12 });
-  line('official school email. The record is kept by the school and cannot be edited. Pages before this one are unchanged.', { size: 9, gap: 12 });
-  const out = await pdf.save();
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out], { type: 'application/pdf' }));
+  if (!f.ok) throw new Error('This file does not match the approved document. Please tell the Vice Principal.');
+  const { PDFLib, pdfjs } = await pdfLibs();
+  const r = await buildApprovedCopy({ bytes: f.bytes, d, PDFLib, pdfjs, qrcode, appUrl: APP_HOME });
+  const sha = await shaHex(r.pdf);
+  const canSeal = myRole() === 'admin' || (d.approvers || []).some((a) => a.uid === S.profile.id);
+  let same = d.copySha ? d.copySha === sha : null;
+  if (!d.copySha && canSeal) { const x = await callAppr({ action: 'copy', id: d.id, sha, pages: r.pages }); same = x.match; d.copySha = x.copySha; }
+  return { ...r, sha, same };
+}
+async function apprApprovedCopy(d) {
+  const r = await apprMakeCopy(d);
+  if (r.same === false) toast('Note: this copy does not match the first approved copy. Please tell the Vice Principal.');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.pdf], { type: 'application/pdf' }));
   a.download = (d.title.replace(/[^\w –-]/g, '').trim() || 'document') + ' – approved.pdf'; document.body.appendChild(a); a.click(); a.remove();
+  if (r.unplaced.length) toast(`Stamps for ${r.unplaced.join(', ')} are on the record page (their names are not printed in the PDF).`);
+}
+// Signature / seal image: white paper becomes transparent, cropped and made small
+function inkImage(src, { maxW, maxH, ink }) {
+  return new Promise((ok, no) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'), sc = Math.min(1, 1400 / Math.max(img.width, img.height));
+      c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+      const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height);
+      const im = x.getImageData(0, 0, c.width, c.height), p = im.data; let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+      for (let i = 0; i < p.length; i += 4) {
+        const lum = 0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2], al = Math.max(0, Math.min(255, ((215 - lum) / 120) * 255)) * (p[i + 3] / 255);
+        if (ink) { p[i] = ink[0]; p[i + 1] = ink[1]; p[i + 2] = ink[2]; }
+        p[i + 3] = al;
+        if (al > 40) { const k = i / 4, px = k % c.width, py = (k / c.width) | 0; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; }
+      }
+      if (x1 < 0) return no(new Error('No signature found in the picture. Please use a clear photo on white paper.'));
+      x.putImageData(im, 0, 0);
+      const w = x1 - x0 + 1, h = y1 - y0 + 1, k = Math.min(1, maxW / w, maxH / h), o = document.createElement('canvas');
+      o.width = Math.max(1, Math.round(w * k)); o.height = Math.max(1, Math.round(h * k));
+      o.getContext('2d').drawImage(c, x0, y0, w, h, 0, 0, o.width, o.height);
+      ok(o.toDataURL('image/png'));
+    };
+    img.onerror = () => no(new Error('Could not open the picture.'));
+    img.src = src;
+  });
+}
+const fileToUrl = (f) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
+function sigDrawPad(done) {
+  const m = modalBox('Draw your signature', `<p class="small muted" style="margin-top:8px">Sign with your finger or mouse inside the box.</p>
+    <canvas id="sgc" width="600" height="220" style="width:100%;max-width:600px;border:1.5px dashed #9AA3B8;border-radius:10px;touch-action:none;background:#fff"></canvas>
+    <div class="row" style="gap:8px;margin-top:10px"><button class="btn ghost" id="sgclr">Clear</button><button class="btn grow" id="sgok">Use this signature</button></div>`);
+  const c = $('#sgc', m), x = c.getContext('2d'); x.lineWidth = 3.2; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#1a2a6c';
+  let on = false, drew = false; const pt = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * (c.width / r.width), (e.clientY - r.top) * (c.height / r.height)]; };
+  c.onpointerdown = (e) => { on = true; c.setPointerCapture(e.pointerId); const [a, b] = pt(e); x.beginPath(); x.moveTo(a, b); };
+  c.onpointermove = (e) => { if (!on) return; const [a, b] = pt(e); x.lineTo(a, b); x.stroke(); drew = true; };
+  c.onpointerup = () => (on = false);
+  $('#sgclr', m).onclick = () => { x.clearRect(0, 0, c.width, c.height); drew = false; };
+  $('#sgok', m).onclick = () => { if (!drew) return toast('Please sign in the box first.'); const w = document.createElement('canvas'); w.width = c.width; w.height = c.height; const wx = w.getContext('2d'); wx.fillStyle = '#fff'; wx.fillRect(0, 0, w.width, w.height); wx.drawImage(c, 0, 0); m.remove(); done(w.toDataURL('image/png')); };
 }
 let APPR_USERS = null;
 async function apprUsers() {
@@ -1490,6 +1579,9 @@ async function paneApprovals() {
     if (admin) list = ((await getDoc(doc(db, 'settings', 'approvers'))).data() || {}).list || [];
   } catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
   const mine = docs.filter((d) => d.status === 'pending' && (d.approvers || []).some((a) => a.uid === me) && !(d.decisions || {})[me]);
+  const iApprove = list.some((a) => a.uid === me);
+  let mySig = null, seal = null;
+  try { if (iApprove) mySig = ((await getDoc(doc(db, 'sigs', me))).data() || {}).png || null; if (admin) seal = ((await getDoc(doc(db, 'settings', 'apprSeal'))).data() || {}).png || null; } catch (e) { /* not set up yet */ }
   const visible = admin ? docs : docs.filter((d) => ['approved', 'shared'].includes(d.status) || (d.approvers || []).some((a) => a.uid === me));
   const chips = (d) => (d.approvers || []).map((a) => { const x = (d.decisions || {})[a.uid]; return `<span class="small" style="display:inline-block;margin:2px 6px 2px 0;padding:2px 8px;border-radius:99px;background:${x ? (x.status === 'approved' ? '#E6F6EC' : '#FDE8E8') : '#F3F5FA'}">${x ? (x.status === 'approved' ? '✓' : '✗') : '…'} ${esc(a.name)}</span>`; }).join('');
   const row = (d) => `<div class="kid" style="margin:10px 0"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><b class="grow">${esc(d.title)}</b>${apprPill(d.status)}</div>
@@ -1503,14 +1595,23 @@ async function paneApprovals() {
   pane.innerHTML = `
     ${admin && !S.app.apprUrl ? `<div class="card"><h2>Switch on approvals</h2><p class="small muted">Paste the Web app address of the "EGS Approvals" Apps Script.</p><div class="row"><input id="apu" class="grow" placeholder="https://script.google.com/macros/s/…/exec"><button class="btn" id="apus">Save</button></div></div>` : ''}
     ${mine.length ? `<div class="card" style="border:2px solid #E9A13B"><h2>Waiting for your approval (${mine.length})</h2>${mine.map((d) => `<div class="kid" style="margin:10px 0"><b>${esc(d.title)}</b><div class="small muted">${esc(d.ref)} · from ${esc(d.createdBy?.name || '')} · ${esc(dmy(d.createdAt))}</div>${d.note ? `<div class="small">${esc(d.note)}</div>` : ''}<button class="btn small" data-ago="${d.id}" style="margin-top:8px">Open and decide</button></div>`).join('')}</div>` : ''}
-    ${admin ? `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Approvals</h2><button class="btn" id="apnew" ${S.app.apprUrl ? '' : 'disabled'}>Send a document for approval</button></div>
+    ${admin ? `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Approvals</h2><button class="btn ghost" id="apver">Verify a document</button><button class="btn" id="apnew" ${S.app.apprUrl ? '' : 'disabled'}>Send a document for approval</button></div>
       <p class="small muted" style="margin:8px 0 0">Choose the approvers for each document. They can approve in any order; it is approved only when every chosen person agrees. Each one confirms with a one-time code sent to their official school email.</p></div>` : ''}
+    ${iApprove ? `<div class="card"><h2>My signature <span class="small muted" style="font-weight:400">– for approval stamps</span></h2>
+      <p class="small muted" style="margin:6px 0">When you approve a document, a green APPROVED stamp goes above your name in the PDF. If you add your signature here, it appears inside the stamp. Only you can add or change it. Add it before you approve – a document already approved keeps the stamp it got.</p>
+      <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap">${mySig ? `<img src="${mySig}" alt="My signature" style="max-height:60px;max-width:240px;background:#fff;border:1px solid #E3E7F0;border-radius:8px;padding:6px">` : '<span class="muted small">No signature added yet.</span>'}
+      <label class="btn ghost small" style="cursor:pointer">Upload a photo<input type="file" id="sgf" accept="image/*" hidden></label><button class="btn ghost small" id="sgd">Draw it</button>${mySig ? '<button class="linkbtn small" id="sgx">Remove</button>' : ''}</div>
+      <p class="small muted" style="margin:6px 0 0">Photo tip: sign with a dark pen on plain white paper, take the photo in good light, close up.</p></div>` : ''}
     <div class="card"><h2>${admin ? 'All documents' : 'Documents'}</h2>${visible.length ? visible.map(row).join('') : '<p class="muted">No documents yet.</p>'}</div>
     ${admin ? `<details class="card"><summary><b>Approvers list</b> <span class="small muted">(${list.length})</span></summary>
       <p class="small muted">Only people in this list can be chosen as approvers. Each one needs an app login and an official @eliteglobalschools.com email – the one-time code goes there.</p>
       <div id="aplist">${list.map((a, i) => `<div class="row" style="gap:8px;align-items:center;margin:6px 0"><span class="grow"><b>${esc(a.name)}</b> · ${esc(a.designation || '')} · ${esc(a.email)}</span><button class="linkbtn small" data-apdel="${i}">Remove</button></div>`).join('') || '<p class="muted">No approvers yet.</p>'}</div>
       <div class="grid2" style="margin-top:10px"><div><label for="apuser">App login</label><select id="apuser"><option value="">Loading…</option></select></div>${fld('apdes', 'Designation', '')}${fld('apmail', 'Official email', '', 'type="email" placeholder="name@eliteglobalschools.com"')}</div>
-      <button class="btn small" id="apadd" style="margin-top:8px">Add approver</button></details>` : ''}`;
+      <button class="btn small" id="apadd" style="margin-top:8px">Add approver</button>
+      <h3 style="margin:18px 0 6px">School seal <span class="small muted" style="font-weight:400">(optional)</span></h3>
+      <p class="small muted" style="margin:0 0 6px">If added, the seal is printed beside the stamps and on the approval record page of documents approved from now on.</p>
+      <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap">${seal ? `<img src="${seal}" alt="School seal" style="height:70px;background:#fff;border:1px solid #E3E7F0;border-radius:8px;padding:4px">` : '<span class="muted small">No seal added.</span>'}
+      <label class="btn ghost small" style="cursor:pointer">Upload a photo of the seal<input type="file" id="slf" accept="image/*" hidden></label>${seal ? '<button class="linkbtn small" id="slx">Remove</button>' : ''}</div></details>` : ''}`;
   const byId = (id) => docs.find((d) => d.id === id);
   if ($('#apus')) $('#apus').onclick = () => busy($('#apus'), async () => { const u = $('#apu').value.trim(); if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) return toast('Paste the full Web app address ending in /exec.'); await setDoc(doc(db, 'settings', 'app'), { apprUrl: u }, { merge: true }); S.app.apprUrl = u; toast('Saved.'); paneApprovals(); });
   $$('[data-av]').forEach((b) => (b.onclick = () => apprOpenPdf(byId(b.dataset.av))));
@@ -1520,6 +1621,13 @@ async function paneApprovals() {
   $$('[data-ago]').forEach((b) => (b.onclick = () => apprDecide(byId(b.dataset.ago))));
   $$('[data-as]').forEach((b) => (b.onclick = () => apprShare(byId(b.dataset.as))));
   if ($('#apnew')) $('#apnew').onclick = () => apprNew(list);
+  if ($('#apver')) $('#apver').onclick = () => window.open(appLink('verify='), '_blank');
+  const saveSig = async (png) => { if (png.length > 250000) return toast('The picture is too large. Please crop it closer to the signature.'); await setDoc(doc(db, 'sigs', me), { png, name: S.profile.name || '', at: serverTimestamp() }); toast('Signature saved.'); paneApprovals(); };
+  if ($('#sgf')) $('#sgf').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { await saveSig(await inkImage(await fileToUrl(f), { maxW: 420, maxH: 150, ink: [26, 42, 108] })); } catch (er) { toast(er.message || niceError(er)); } };
+  if ($('#sgd')) $('#sgd').onclick = () => sigDrawPad(async (u) => { try { await saveSig(await inkImage(u, { maxW: 420, maxH: 150, ink: [26, 42, 108] })); } catch (er) { toast(er.message || niceError(er)); } });
+  if ($('#sgx')) $('#sgx').onclick = async () => { if (!await askConfirm('Remove your signature? Stamps on documents you approve from now on will show your name only.')) return; await setDoc(doc(db, 'sigs', me), { png: '', at: serverTimestamp() }); toast('Removed.'); paneApprovals(); };
+  if ($('#slf')) $('#slf').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const png = await inkImage(await fileToUrl(f), { maxW: 300, maxH: 300 }); if (png.length > 250000) return toast('The picture is too large.'); await setDoc(doc(db, 'settings', 'apprSeal'), { png, by: S.profile.name || '', at: serverTimestamp() }); toast('Seal saved.'); paneApprovals(); } catch (er) { toast(er.message || niceError(er)); } };
+  if ($('#slx')) $('#slx').onclick = async () => { if (!await askConfirm('Remove the school seal from future approved copies?')) return; await setDoc(doc(db, 'settings', 'apprSeal'), { png: '', at: serverTimestamp() }); toast('Removed.'); paneApprovals(); };
   if (admin) {
     apprUsers().then((us) => { const sel = $('#apuser'); if (sel) sel.innerHTML = '<option value="">Choose…</option>' + us.filter((u) => u.role === 'admin').sort((a, b) => String(a.name).localeCompare(b.name)).map((u) => `<option value="${u.uid}">${esc(u.name || u.mobile)} · ${esc(u.staffRole || ROLE_SHORT[u.role] || '')}</option>`).join(''); const o = $('#apuser'); if (o) o.onchange = () => { const u = us.find((x) => x.uid === o.value); if (u && !$('#apdes').value) $('#apdes').value = u.staffRole || ''; }; }).catch(() => {});
     const saveList = async (nl) => { await setDoc(doc(db, 'settings', 'approvers'), { list: nl, updated: serverTimestamp(), by: S.profile.name || '' }); toast('Saved.'); paneApprovals(); };
@@ -1541,6 +1649,7 @@ function apprNew(list) {
     <label for="anf">PDF file * (up to 10 MB)</label><input id="anf" type="file" accept="application/pdf">
     <label style="margin-top:10px">Approvers – all chosen people must approve (mutual agreement), in any order</label>
     ${list.map((a) => `<label class="chk" style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" value="${a.uid}" class="anap"> <span><b>${esc(a.name)}</b> · ${esc(a.designation || '')}</span></label>`).join('')}
+    <label class="chk" style="display:flex;gap:8px;align-items:center;margin:12px 0 0"><input type="checkbox" id="anwm"> <span>Add a light “APPROVED” watermark across every page of the approved copy</span></label>
     <button class="btn block" id="ango" style="margin-top:12px">Send for approval</button></div>`);
   $('#ango', m).onclick = () => busy($('#ango', m), async () => {
     const title = $('#ant', m).value.trim(), f = $('#anf', m).files[0], ap = $$('.anap', m).filter((x) => x.checked).map((x) => x.value);
@@ -1549,7 +1658,7 @@ function apprNew(list) {
     const names = list.filter((a) => ap.includes(a.uid)).map((a) => a.name).join(', ');
     if (!await askConfirm(`Send "${title}" for approval by ${names}? Once sent, the PDF cannot be changed – to change it, withdraw it and send a new one.`)) return;
     const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(f); });
-    try { const r = await callAppr({ action: 'create', title, note: $('#ann', m).value.trim(), pdf: b64, fileName: f.name, approvers: ap }); m.remove(); toast(`Sent (${r.ref}). The approvers have been emailed.`); paneApprovals(); }
+    try { const r = await callAppr({ action: 'create', title, note: $('#ann', m).value.trim(), pdf: b64, fileName: f.name, approvers: ap, watermark: $('#anwm', m).checked }); m.remove(); toast(`Sent (${r.ref}). The approvers have been emailed.`); paneApprovals(); }
     catch (e) { toast(e.message || niceError(e)); }
   });
 }
@@ -1557,6 +1666,7 @@ function apprDecide(d) {
   let opened = false;
   const m = modalBox('Approve or reject', `<p style="margin-top:10px"><b>${esc(d.title)}</b><br><span class="small muted">${esc(d.ref)} · from ${esc(d.createdBy?.name || '')} · ${esc(dmy(d.createdAt))}</span></p>${d.note ? `<p class="small">${esc(d.note)}</p>` : ''}
     <p class="small muted">Other approvers: ${(d.approvers || []).filter((a) => a.uid !== S.profile.id).map((a) => esc(a.name) + ((d.decisions || {})[a.uid] ? ' ✓' : '')).join(', ') || 'none'}</p>
+    <p class="small" style="background:#F3F7FF;border-radius:8px;padding:8px 10px">When everyone approves, a green <b>APPROVED</b> stamp goes above each approver's name, and every page gets the reference number and a QR code to verify it.</p>
     <button class="btn ghost block" id="adv">1. Read the PDF</button>
     <div class="row" style="gap:8px;margin-top:10px"><button class="btn grow" id="adok">2. Approve</button><button class="btn ghost grow" id="adno">Reject</button></div><div id="adstep"></div>`);
   $('#adv', m).onclick = async () => { opened = (await apprOpenPdf(d)) || opened; if (opened) $('#adv', m).textContent = '✓ PDF opened – read it again'; };
@@ -1570,7 +1680,8 @@ function apprDecide(d) {
         $('#adcode', m).innerHTML = `<p class="small" style="margin:10px 0 4px">We have sent a 6-digit code to <b>${esc(r.to)}</b>. It works for 10 minutes.</p><div class="row" style="gap:8px"><input id="adc" inputmode="numeric" maxlength="6" placeholder="6-digit code" class="grow"><button class="btn" id="adconf">${decision === 'reject' ? 'Confirm rejection' : 'Confirm approval'}</button></div>`;
         $('#adconf', m).onclick = () => busy($('#adconf', m), async () => {
           const code = $('#adc', m).value.trim(); if (!/^\d{6}$/.test(code)) return toast('Enter the 6-digit code.');
-          try { const x = await callAppr({ action: 'decide', id: d.id, code, reason: decision === 'reject' ? $('#adr', m).value.trim() : '' }); m.remove(); toast(decision === 'reject' ? 'Rejected. Management has been told.' : x.status === 'approved' ? 'Approved – everyone has now agreed.' : 'Approved. Waiting for the others.'); paneApprovals(); }
+          try { const x = await callAppr({ action: 'decide', id: d.id, code, reason: decision === 'reject' ? $('#adr', m).value.trim() : '' }); m.remove(); toast(decision === 'reject' ? 'Rejected. Management has been told.' : x.status === 'approved' ? 'Approved – everyone has now agreed.' : 'Approved. Waiting for the others.'); paneApprovals();
+            if (x.status === 'approved') { try { const fresh = await getDoc(doc(db, 'apprDocs', d.id)); await apprMakeCopy({ id: d.id, ...fresh.data() }); } catch (er) { /* made later, when someone downloads it */ } } }
           catch (e) { toast(e.message); }
         });
       } catch (e) { toast(e.message); }
