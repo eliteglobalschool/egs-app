@@ -1700,7 +1700,7 @@ function apprDecide(d) {
         $('#adcode', m).innerHTML = `<p class="small" style="margin:10px 0 4px">We have sent a 6-digit code to <b>${esc(r.to)}</b>. It works for 10 minutes.</p><div class="row" style="gap:8px"><input id="adc" inputmode="numeric" maxlength="6" placeholder="6-digit code" class="grow"><button class="btn" id="adconf">${decision === 'reject' ? 'Confirm rejection' : 'Confirm approval'}</button></div>`;
         $('#adconf', m).onclick = () => busy($('#adconf', m), async () => {
           const code = $('#adc', m).value.trim(); if (!/^\d{6}$/.test(code)) return toast('Enter the 6-digit code.');
-          try { const x = await callAppr({ action: 'decide', id: d.id, code, reason: decision === 'reject' ? $('#adr', m).value.trim() : '' }); m.remove(); toast(decision === 'reject' ? 'Rejected. Management has been told.' : x.status === 'approved' ? 'Approved – everyone has now agreed.' : 'Approved. Waiting for the others.'); paneApprovals();
+          try { const x = await callAppr({ action: 'decide', id: d.id, code, reason: decision === 'reject' ? $('#adr', m).value.trim() : '' }); m.remove(); toast(decision === 'reject' ? 'Rejected. Management has been told.' : x.status === 'approved' ? 'Approved – everyone has now agreed.' : 'Approved. The stamped copy is made when the others approve too – meanwhile, “See progress so far” shows your stamp.'); paneApprovals();
             if (x.status === 'approved') { try { const fresh = await getDoc(doc(db, 'apprDocs', d.id)); await apprMakeCopy({ id: d.id, ...fresh.data() }); } catch (er) { /* made later, when someone downloads it */ } } }
           catch (e) { toast(e.message); }
         });
