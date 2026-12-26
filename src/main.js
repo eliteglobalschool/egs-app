@@ -1174,7 +1174,7 @@ const PARENT_FAQ = () => [
     ['What is the Elite family benefit?', 'A reduction on the 2027–28 term fee for every returning student – from ₹1,500 to ₹10,000 depending on the class. Your child\'s own amount is on the card.'],
     ['When are the 2027–28 fees due?', () => `Term 1 (inclusive of the learning kit and accessories) by <b>${esc(ordDate(TERM1_DUE()))}</b>, and Term 2 by <b>${esc(ordDate(TERM2_DUE()))}</b>. Paying the full year in one payment saves a further ₹2,000.`],
     ['My child is in Grade 5 at Star Campus.', 'Grade 6 onwards is at Smart Campus, Madhavaram. Your child gets an extra ₹2,000 campus-transfer benefit.'],
-    ['What is Big Savings?', 'Pay the term fees for 3, 5 or 7 years at today\'s rate and save 7%, 10% or 15%. Choose "Tell me about Big Savings" in the form and Accounts will call you.'],
+    ['What is Big Savings?', 'Pay the tuition fees for 3 years (Silver, 7% off), 5 years (Gold, 10% off) or 7 years (Platinum, 15% off) in advance, at the 2027–28 rate. In the form, tap <b>See the figures</b> under "How would you like to pay?" to see your child\'s amounts, then choose "Tell me about Big Savings" and Accounts will call you.'],
     ['What is not included in the fee?', 'School transport (by route and stop); evening classes, after-school sports, extra-curricular and enrichment programmes (optional, details shared before each begins); and optional costs such as field trips, competition and Olympiad fees, event costumes, extra uniform sets and replacing lost books or ID cards.'],
     ['What if I cannot pay by the due date?', 'Fees must be paid on or before the due dates. If you have any difficulty, please speak to the campus office before the due date.'],
     ['I confirmed, but now my child will not continue.', 'Please inform the campus office in writing. Fees already paid are not refunded; a term that is not yet due is not charged.'],
@@ -4401,6 +4401,18 @@ function contPlan(k) {
   return { next, campus, star5, term0, benefit, term, kit, newYear, youPay, t1: Math.round(term * 0.6) + kit, t2: term - Math.round(term * 0.6), full: youPay - 2000, newFirst, saving: newFirst - youPay };
 }
 const isContKid = (k) => !!k.existing && !!contPlan(k);
+// Big Savings 2027–28 (frozen 26 Dec 2026): Silver 3 years 7%, Gold 5 years 10%, Platinum 7 years 15% off the tuition fee,
+// at the 2027–28 rate, paid in advance. The learning kit and accessories are paid every year (amount not shown to parents).
+const BIG_SAVINGS = [['Silver', 3, 7], ['Gold', 5, 10], ['Platinum', 7, 15]];
+function bigSavingsBox(k) {
+  const p = contPlan(k); if (!p) return;
+  const t = p.term;
+  const rows = BIG_SAVINGS.map(([n, y, pc]) => { const usual = t * y, pay = Math.round(usual * (100 - pc) / 100); return `<tr><td><b>${n}</b><div class="small muted">${y} years · ${pc}% off</div></td><td>${rupees(usual)}</td><td><b>${rupees(pay)}</b></td><td style="color:#0B7A1F"><b>${rupees(usual - pay)}</b></td></tr>`; }).join('');
+  modalBox('Big Savings plans', `<p style="margin-top:10px">Pay ${esc(k.name)}'s tuition fees for several years in advance, at the 2027–28 rate (${esc(p.next)}: <b>${rupees(t)}</b> a year${p.benefit ? ', after the Elite family benefit' : ''}), and save.</p>
+    <div class="scroll"><table><tr><th>Plan</th><th>Usual tuition</th><th>You pay in advance</th><th>You save</th></tr>${rows}</table></div>
+    <p class="small muted">The learning kit and accessories, transport and optional programmes are paid every year as usual. These figures are a guide – Accounts will call you to explain and confirm the exact amount before you pay.</p>
+    <p class="small">Interested? Choose <b>Tell me about Big Savings</b> under "How would you like to pay?" and submit the form.</p>`);
+}
 function contCardHtml(k) {
   if (!isContKid(k)) return '';
   const c = k.cont2728, p = contPlan(k), cls = `${p.next}${p.star5 ? ' at Smart Campus, Madhavaram' : ''}`;
@@ -4453,7 +4465,7 @@ async function viewContinue(k) {
 
   <div class="card"><div class="kicker" style="margin:0 0 6px"><span class="stepn">3</span> A few details</div><h3 class="cf-q" style="margin:0 0 8px"><i>💳</i>How would you like to pay? <span class="cf-qn">(select now, pay later)</span></h3>
     ${seg('cp_plan', ['Term 1 + Term 2', 'Full year (₹2,000 off)', 'Tell me about Big Savings'], c.plan || 'Term 1 + Term 2')}
-    <div class="small muted" style="margin-top:6px">Big Savings: pay the term fees for 3, 5 or 7 years at today's rate and save 7%, 10% or 15%. Accounts will call you.</div>
+    <div class="small muted" style="margin-top:6px">Big Savings: pay the tuition fees for 3, 5 or 7 years at the 2027–28 rate and save 7%, 10% or 15%. <button type="button" class="linkbtn small" id="cp_bsv">See the figures for ${esc(k.name)}</button></div>
     <h3 class="cf-q" style="margin:18px 0 8px"><i>🚌</i>School transport in 2027–28</h3>
     ${seg('cp_bus', [T_YES, T_NO], busUse(c))}
     <div id="cp_stopw" style="margin-top:8px;${busUse(c) === T_YES ? '' : 'display:none'}"><label for="cp_stop">Pick-up area / landmark</label><input id="cp_stop" value="${esc((c.bus || {}).stop || '')}" placeholder="e.g. Kolathur, near the post office">
@@ -4477,6 +4489,8 @@ async function viewContinue(k) {
   <button class="linkbtn" id="cp_back">← Back to 2027–28 at Elite</button></div></div>`);
   bindOut(); bottomNav();
   $$('input[name=cp_bus]').forEach((r) => r.addEventListener('change', () => { $('#cp_stopw').style.display = radio('cp_bus') === T_YES ? '' : 'none'; }));
+  const bsv = () => bigSavingsBox(k); if ($('#cp_bsv')) $('#cp_bsv').onclick = bsv;
+  $$('input[name=cp_plan]').forEach((r) => r.addEventListener('change', () => { if (radio('cp_plan') === 'Tell me about Big Savings') bsv(); }));
   if ($('#cp_loc')) $('#cp_loc').onclick = () => {
     if (!navigator.geolocation) return toast('This phone cannot share its location here. Please paste a Google Maps link instead.');
     const b = $('#cp_loc'), t = b.textContent; b.textContent = 'Finding your location…'; b.disabled = true;
@@ -4535,20 +4549,30 @@ async function paneContinue() {
   const st = (s) => (s.cont2728 ? s.cont2728.choice : 'none');
   const cnt = (f) => studs.filter(f).length;
   const msg = (s) => { const p = contPlan(s); return `Assalamu Alaikum WRWB and Warm Greetings, ${s.parentName || ''},\n\n${s.name}'s place in ${p.next}${p.star5 ? ' (Smart Campus, Madhavaram)' : ''} for 2027–28 is ready.\nAs part of the Elite family, ${s.name} gets a benefit of ₹${p.benefit.toLocaleString('en-IN')} on the 2027–28 fee – a saving of ₹${p.saving.toLocaleString('en-IN')} compared with a new admission.\n\nPlease open the Elite Global School app and confirm by ${niceDay(CONT_DEADLINE())}:\n${appLink('').replace(/\?$/, '')}\n\n— ${s.campus === 'STAR' ? 'Star Campus, Villivakkam' : 'Smart Campus, Madhavaram'}`; };
-  const byClass = {}; studs.forEach((s) => { const k = `${campusShort(s.campus)} · ${s.grade}`; const b = (byClass[k] = byClass[k] || { c: 0, d: 0, n: 0 }); b[st(s) === 'continue' ? 'c' : st(s) === 'discontinue' ? 'd' : 'n']++; });
+  const byClass = {}; studs.forEach((s) => { const k = `${campusShort(s.campus)} · ${s.grade}|${s.campus}|${s.grade}`; const b = (byClass[k] = byClass[k] || { c: 0, d: 0, n: 0 }); b[st(s) === 'continue' ? 'c' : st(s) === 'discontinue' ? 'd' : 'n']++; });
   pane.innerHTML = `<div class="card"><h2 style="margin:0">Continue 2027–28</h2><p class="muted small" style="margin:4px 0 10px">Existing students only (added with "Add existing student"). Parents answer in the app until ${esc(niceDay(CONT_DEADLINE()))}.</p>
     <div class="rkpis"><div><span>Students</span><b>${studs.length}</b></div><div><span>Staying</span><b style="color:#0B7A1F">${cnt((s) => st(s) === 'continue')}</b></div><div><span>Wants a call</span><b style="color:#9A6A00">${cnt((s) => st(s) === 'talk')}</b></div><div><span>Moving on</span><b style="color:#B3261E">${cnt((s) => st(s) === 'discontinue')}</b></div><div><span>No answer yet</span><b>${cnt((s) => st(s) === 'none')}</b></div><div><span>Parent has no app login</span><b>${cnt((s) => !hasLogin.has(s.familyId))}</b></div></div></div>
-  <div class="card" data-fold><h2>By class</h2><div class="scroll"><table><tr><th>Class now</th><th>Staying</th><th>Moving on</th><th>No answer / call</th></tr>${Object.entries(byClass).sort().map(([k, b]) => `<tr><td>${esc(k)}</td><td>${b.c}</td><td>${b.d}</td><td>${b.n}</td></tr>`).join('')}</table></div></div>
+  <div class="card" data-fold><h2>By class</h2><div class="scroll"><table><tr><th>Class now (tap to see names)</th><th>Staying</th><th>Moving on</th><th>No answer / call</th></tr>${Object.entries(byClass).sort((a, b) => GRADES.indexOf(a[0].split('|')[2]) - GRADES.indexOf(b[0].split('|')[2]) || a[0].localeCompare(b[0])).map(([k, b]) => `<tr data-bc="${esc(k.split('|').slice(1).join('|'))}" style="cursor:pointer" title="Show these children"><td><span class="linkbtn">${esc(k.split('|')[0])}</span></td><td>${b.c}</td><td>${b.d}</td><td>${b.n}</td></tr>`).join('')}</table></div></div>
   <div class="card"><div class="row" style="gap:8px"><input id="cq" class="grow" placeholder="Search child, parent, mobile, Adm. No."><select id="cf" style="width:auto"><option value="">Everyone</option><option value="none">No answer yet</option><option value="continue">Staying</option><option value="talk">Wants a call</option><option value="discontinue">Moving on</option><option value="nologin">No app login</option></select><button class="btn ghost small" id="ccsv">Excel (CSV)</button></div>
+    <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">${camp === 'BOTH' ? `<select id="ccamp" style="width:auto"><option value="">Both campuses</option><option value="STAR">Star Campus</option><option value="SMART">Smart Campus</option></select>` : ''}<select id="cgr" style="width:auto"><option value="">All classes</option>${GRADES.filter((g) => studs.some((x) => x.grade === g)).map((g) => `<option>${esc(g)}</option>`).join('')}</select><select id="csec" style="width:auto"><option value="">All sections</option></select><button class="btn ghost small" id="ccopy">Copy names</button></div>
+    <div class="small muted" id="ccnt" style="margin-top:8px"></div>
   <div class="list" id="cl" style="margin-top:10px"></div></div>`;
   foldCards(pane);
-  const shown = () => { const q = $('#cq').value.trim().toLowerCase(), f = $('#cf').value; return studs.filter((s) => (!f || (f === 'nologin' ? !hasLogin.has(s.familyId) : st(s) === f)) && (!q || [s.name, s.parentName, s.parentMobile, s.admissionNo].join(' ').toLowerCase().includes(q))); };
-  const draw = () => { const L = shown(); $('#cl').innerHTML = L.length ? L.map((s) => { const c = s.cont2728 || {}, p = contPlan(s); return `<div class="item"><div class="grow"><b>${esc(s.name)}</b> · ${esc(s.grade)} → ${esc(p.next)} · ${esc(campusShort(s.campus))}${s.admissionNo ? ' · ' + esc(s.admissionNo) : ''}
+  const fv = (id) => ($('#' + id) ? $('#' + id).value : '');
+  const shown = () => { const q = $('#cq').value.trim().toLowerCase(), f = $('#cf').value, fc = fv('ccamp'), fg = fv('cgr'), fs = fv('csec'); return studs.filter((s) => (!f || (f === 'nologin' ? !hasLogin.has(s.familyId) : st(s) === f)) && (!fc || s.campus === fc) && (!fg || s.grade === fg) && (!fs || (s.section || '–') === fs) && (!q || [s.name, s.parentName, s.parentMobile, s.admissionNo].join(' ').toLowerCase().includes(q))); };
+  const ST_L = { none: 'Not answered yet', continue: 'Staying', talk: 'Wants a call', discontinue: 'Moving on' };
+  const fillSec = () => { const fc = fv('ccamp'), fg = fv('cgr'), cur = fv('csec'); const secs = [...new Set(studs.filter((s) => (!fc || s.campus === fc) && (!fg || s.grade === fg)).map((s) => s.section || '–'))].sort(); $('#csec').innerHTML = '<option value="">All sections</option>' + secs.map((x) => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join(''); };
+  const draw = () => { const L = shown(); const by = (k) => L.filter((s) => st(s) === k).length; $('#ccnt').innerHTML = `Showing <b>${L.length}</b> · Staying ${by('continue')} · Wants a call ${by('talk')} · Moving on ${by('discontinue')} · Not answered ${by('none')}`; $('#cl').innerHTML = L.length ? L.map((s) => { const c = s.cont2728 || {}, p = contPlan(s); return `<div class="item"><div class="grow"><b>${esc(s.name)}</b> · ${esc(s.grade)} → ${esc(p.next)} · ${esc(campusShort(s.campus))}${s.admissionNo ? ' · ' + esc(s.admissionNo) : ''}
       <div class="small muted">${esc(s.parentName || '')} · ${esc(s.parentMobile || '')}${hasLogin.has(s.familyId) ? '' : ' · <span style="color:#B3261E">no app login</span>'} · ${st(s) === 'continue'  ? `<span class="ok">Staying</span> · ${esc(c.plan || '')}${busUse(c) ? ' · ' + esc(busUse(c)) + (c.bus.stop ? ' (' + esc(c.bus.stop) + ')' : '') + (c.bus.map && /^https:\/\//.test(c.bus.map) ? ` · <a href="${esc(c.bus.map)}" target="_blank" rel="noopener">📍 Map</a>` : '') : ''}` : st(s) === 'discontinue' ? `<span style="color:#B3261E">Moving on</span> · ${esc(c.reason || '')}${c.tc ? ' · TC' : ''}${c.note ? ' · ' + esc(c.note) : ''}` : st(s) === 'talk' ? '<span style="color:#9A6A00;font-weight:600">📞 Wants a call before deciding</span>' : 'No answer yet'}</div></div>
       <div class="row" style="gap:6px"><a class="btn ghost small" href="tel:+91${esc(mobile10(s.parentMobile))}">Call</a>${hasLogin.has(s.familyId) ? `<a class="btn small" target="_blank" rel="noopener" href="https://wa.me/91${esc(mobile10(s.parentMobile))}?text=${encodeURIComponent(msg(s))}">WhatsApp</a>` : `<button class="btn small" data-clog="${esc(s.id)}">Give app login</button>`}</div></div>`; }).join('') : '<p class="muted">Nobody here.</p>';
     $$('[data-clog]').forEach((b) => (b.onclick = () => busy(b, async () => { const s = studs.find((x) => x.id === b.dataset.clog), out = document.createElement('div'); b.closest('.item').appendChild(out);
       await makeInvite({ role: 'parent', name: s.parentName || '', mobile: s.parentMobile, familyId: s.familyId }, out, s.name); hasLogin.add(s.familyId); }))); };
-  $('#cq').oninput = draw; $('#cf').onchange = draw; draw();
+  $('#cq').oninput = draw; $('#cf').onchange = draw; $('#csec').onchange = draw;
+  if ($('#ccamp')) $('#ccamp').onchange = () => { fillSec(); draw(); }; $('#cgr').onchange = () => { fillSec(); draw(); }; fillSec(); draw();
+  $$('[data-bc]').forEach((r) => (r.onclick = () => { const [c, g] = r.dataset.bc.split('|'); if ($('#ccamp')) $('#ccamp').value = c; $('#cgr').value = g; fillSec(); draw(); $('#cl').scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+  $('#ccopy').onclick = () => { const L = shown(); if (!L.length) return toast('Nobody in this list.'); const head = [fv('ccamp') ? campusShort(fv('ccamp')) : '', fv('cgr'), fv('csec') ? 'Section ' + fv('csec') : ''].filter(Boolean).join(' · ') || 'All classes';
+    const txt = `Journey with Elite 2027–28 – ${head}\n` + ['none', 'talk', 'discontinue', 'continue'].map((k) => { const g = L.filter((s) => st(s) === k); return g.length ? `\n${ST_L[k]} (${g.length}):\n` + g.map((s, i) => `${i + 1}. ${s.name}${fv('csec') ? '' : s.section ? ' (' + s.section + ')' : ''}`).join('\n') : ''; }).join('');
+    navigator.clipboard.writeText(txt).then(() => toast('Names copied – paste them in WhatsApp.')).catch(() => modalBox('Names', `<textarea rows="14" style="width:100%">${esc(txt)}</textarea>`)); };
   $('#ccsv').onclick = () => downloadCsv('continue-2027-28.csv', [['Adm. No.', 'Child', 'Class now', 'Campus', 'Next class', 'Parent', 'Mobile', 'Answer', 'Payment', 'Transport', 'Pick-up area', 'Map link', 'Reason', 'TC', 'Note', 'Answered on', 'App login'],
     ...shown().map((s) => { const c = s.cont2728 || {}, p = contPlan(s); return [s.admissionNo || '', s.name, s.grade, campusShort(s.campus), p.next, s.parentName || '', s.parentMobile || '', st(s) === 'none' ? 'No answer' : st(s), c.plan || '', busUse(c), (c.bus || {}).stop || '', (c.bus || {}).map || '', c.reason || '', c.tc ? 'Yes' : '', c.note || '', c.at ? fmtDate(c.at) : '', hasLogin.has(s.familyId) ? 'Yes' : 'No']; })]);
 }
