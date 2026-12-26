@@ -69,10 +69,12 @@ const ACTIONS = {
     };
     const id = fsCreate_(COL, docObj);
     approvers.forEach(function (a) {
-      mail_(a.email, 'Approval needed: ' + title,
-        '<p>Assalamu Alaikum ' + esc_(a.name) + ',</p><p><b>' + esc_(me.name) + '</b> has sent <b>' + esc_(title) + '</b> (' + ref + ') for your approval.</p>' +
-        (note ? '<p>' + esc_(note) + '</p>' : '') +
-        '<p><a href="' + APP_URL + '?appr=' + id + '">Open it in the Elite Global School app</a> → read the PDF → Approve or Reject. A one-time code will be sent to this email to confirm.</p>');
+      mail_(a.email, 'Approval needed: ' + title, card_({
+        tone: 'amber', badge: 'APPROVAL NEEDED', hello: a.name,
+        lead: '<b>' + esc_(me.name) + '</b> has sent a document for your approval.',
+        rows: [['Document', title], ['Reference', ref], ['Sent on', ist_(now)], ['Approvers', approvers.map(function (x) { return x.name; }).join(', ')]],
+        note: note, button: ['Open and approve', APP_URL + '?appr=' + id],
+        after: 'In the app: read the PDF → Approve (or Reject). A one-time code will be sent to this email to confirm.' }));
     });
     return { id: id, ref: ref };
   },
@@ -95,9 +97,12 @@ const ACTIONS = {
     cache.put(nKey, String(n + 1), 3600);
     const code = String(100000 + Math.floor(Math.random() * 900000));
     cache.put('otp_' + b.id + '_' + me.uid, JSON.stringify({ h: hash_(code + me.uid), t: 0, d: b.decision === 'reject' ? 'reject' : 'approve' }), 600);
-    mail_(a.email, 'Your code: ' + code + ' – ' + d.data.title,
-      '<p>Your one-time code to <b>' + (b.decision === 'reject' ? 'reject' : 'approve') + '</b> <b>' + esc_(d.data.title) + '</b> (' + d.data.ref + ') is:</p>' +
-      '<p style="font-size:28px;font-weight:bold;letter-spacing:4px">' + code + '</p><p>It works once, for 10 minutes. Do not share it with anyone. If you did not ask for it, please tell the Vice Principal.</p>');
+    mail_(a.email, code + ' is your code – ' + d.data.title, card_({
+      tone: 'navy', badge: 'ONE-TIME CODE',
+      lead: 'Your code to <b>' + (b.decision === 'reject' ? 'reject' : 'approve') + '</b> this document:',
+      code: code,
+      rows: [['Document', d.data.title], ['Reference', d.data.ref]],
+      after: 'The code works once, for 10 minutes. Do not share it with anyone. If you did not ask for it, please tell the Vice Principal.' }));
     return { to: mask_(a.email) };
   },
 
@@ -127,13 +132,22 @@ const ACTIONS = {
       const se = fsGet_('settings/apprSeal'), sp = se && String(se.data.png || ''); data.seal = (sp && /^data:image\/png;base64,/.test(sp) && sp.length < 300000) ? sp : null;
       data.history.push({ at: now, by: 'System', what: 'Approved by all: ' + data.approvers.map(function (x) { return x.name; }).join(', ') }); }
     fsPatch_(COL + '/' + b.id, { decisions: data.decisions, history: data.history, status: data.status, approvedAt: data.approvedAt || null, seal: data.seal || null }, d.updateTime);
-    mail_(a.email, 'You ' + (s.d === 'reject' ? 'rejected' : 'approved') + ': ' + data.title,
-      '<p>This confirms that you <b>' + (s.d === 'reject' ? 'rejected' : 'approved') + '</b> <b>' + esc_(data.title) + '</b> (' + data.ref + ') on ' + ist_(now) + '.</p>' +
-      '<p>Document fingerprint (SHA-256): <code>' + data.sha256 + '</code></p><p>If this was not you, please tell the Vice Principal at once.</p>');
+    mail_(a.email, 'You ' + (s.d === 'reject' ? 'rejected' : 'approved') + ': ' + data.title, card_({
+      tone: s.d === 'reject' ? 'red' : 'green', badge: s.d === 'reject' ? 'YOU REJECTED' : 'YOU APPROVED',
+      lead: 'This confirms your decision.',
+      rows: [['Document', data.title], ['Reference', data.ref], ['Your decision', s.d === 'reject' ? 'Rejected' : 'Approved'], ['On', ist_(now)]].concat(reason ? [['Reason', reason]] : [])
+        .concat([['Status', data.status === 'approved' ? 'Approved by everyone' : data.status === 'rejected' ? 'Rejected' : 'Waiting for: ' + data.approvers.filter(function (x) { return !data.decisions[x.uid]; }).map(function (x) { return x.name; }).join(', ')]]),
+      button: ['Open in the app', APP_URL], fp: data.sha256,
+      after: 'If this was not you, please tell the Vice Principal at once.' }));
     if (data.status !== 'pending') {
-      mail_(data.createdBy.email, (data.status === 'approved' ? 'Approved by all: ' : 'Rejected: ') + data.title,
-        '<p><b>' + esc_(data.title) + '</b> (' + data.ref + ') is now <b>' + data.status.toUpperCase() + '</b>.</p>' +
-        (data.status === 'approved' ? '<p>Open the app → Approvals to choose who should receive it.</p>' : '<p>Reason: ' + esc_(reason) + '</p>'));
+      const ok = data.status === 'approved';
+      mail_(data.createdBy.email, (ok ? 'Approved by all: ' : 'Rejected: ') + data.title, card_({
+        tone: ok ? 'green' : 'red', badge: ok ? 'APPROVED BY EVERYONE' : 'REJECTED',
+        lead: ok ? 'Everyone has approved this document.' : 'This document was rejected.',
+        rows: [['Document', data.title], ['Reference', data.ref]].concat(data.approvers.map(function (x) { const y = data.decisions[x.uid] || {}; return [x.name, (y.status === 'approved' ? '✓ Approved' : y.status === 'rejected' ? '✗ Rejected' : '–') + (y.at ? ' · ' + ist_(y.at) : '')]; }))
+          .concat(ok ? [] : [['Reason', reason]]),
+        button: [ok ? 'Download the approved copy and share it' : 'Open in the app', APP_URL],
+        after: ok ? 'Open Approvals & documents → Download approved copy, then "Choose who receives it".' : '' }));
     }
     return { status: data.status };
   },
@@ -298,9 +312,39 @@ function folder_() {
   P.setProperty('FOLDER_ID', f.getId());
   return f;
 }
-function mail_(to, subject, html) {
+function mail_(to, subject, m) {
   if (!to) return;
-  MailApp.sendEmail({ to: to, subject: subject, name: 'Elite Global School – Approvals', htmlBody: html + '<p style="color:#888;font-size:12px">Elite Global School app · automatic message</p>' });
+  MailApp.sendEmail({ to: to, subject: subject, name: 'Elite Global School – Approvals', htmlBody: m.html, body: m.text });
+}
+// One school email design for every approval email: logo, coloured badge, details table, big copyable code, button
+function card_(o) {
+  const T = { green: ['#1f7a4d', '#E6F6EC'], amber: ['#B86E00', '#FFF4DB'], red: ['#B42318', '#FDE8E8'], navy: ['#1B2A5E', '#EEF2FB'] }[o.tone] || ['#1B2A5E', '#EEF2FB'];
+  const F = 'font-family:Arial,Helvetica,sans-serif;';
+  const rows = (o.rows || []).map(function (r) {
+    return '<tr><td style="' + F + 'padding:8px 12px;color:#5E6782;font-size:13px;white-space:nowrap;vertical-align:top;border-bottom:1px solid #EEF0F6">' + esc_(r[0]) + '</td>' +
+      '<td style="' + F + 'padding:8px 12px;color:#1A1F36;font-size:14px;font-weight:bold;border-bottom:1px solid #EEF0F6">' + esc_(r[1]) + '</td></tr>';
+  }).join('');
+  const html = '<div style="background:#F3F5FA;padding:24px 12px">' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #E3E7F0">' +
+    '<tr><td style="background:#1B2A5E;padding:16px 22px"><img src="' + APP_URL + 'logo-full.png" alt="Elite Global School" height="40" style="height:40px;background:#fff;border-radius:8px;padding:4px 8px;vertical-align:middle">' +
+    '<span style="' + F + 'color:#fff;font-size:15px;font-weight:bold;margin-left:12px;vertical-align:middle">Approvals</span></td></tr>' +
+    '<tr><td style="padding:22px 24px 8px">' +
+    '<span style="' + F + 'display:inline-block;background:' + T[1] + ';color:' + T[0] + ';font-size:12px;font-weight:bold;letter-spacing:1px;padding:5px 12px;border-radius:99px">' + esc_(o.badge) + '</span>' +
+    '<p style="' + F + 'font-size:15px;color:#1A1F36;margin:16px 0 4px">' + (o.hello ? 'Dear ' + esc_(o.hello) + ',<br>' : '') + 'Assalamu Alaikum WRWB and Warm Greetings.</p>' +
+    '<p style="' + F + 'font-size:15px;color:#1A1F36;margin:0 0 14px;line-height:1.5">' + o.lead + '</p>' +
+    (o.code ? '<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 16px"><tr><td style="background:' + T[1] + ';border:2px dashed ' + T[0] + ';border-radius:12px;padding:14px 26px">' +
+      '<span style="font-family:Consolas,Menlo,monospace;font-size:34px;font-weight:bold;letter-spacing:6px;color:' + T[0] + '">' + o.code + '</span></td></tr></table>' +
+      '<p style="' + F + 'font-size:12px;color:#5E6782;margin:-8px 0 14px">Tap and hold (or double-click) the code to copy it.</p>' : '') +
+    (rows ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #EEF0F6;border-radius:10px;border-collapse:separate;margin:0 0 14px">' + rows + '</table>' : '') +
+    (o.note ? '<p style="' + F + 'font-size:14px;color:#1A1F36;background:#F8F9FC;border-left:4px solid ' + T[0] + ';padding:10px 12px;margin:0 0 14px">' + esc_(o.note) + '</p>' : '') +
+    (o.button ? '<p style="margin:6px 0 16px"><a href="' + o.button[1] + '" style="' + F + 'display:inline-block;background:' + T[0] + ';color:#ffffff;text-decoration:none;font-size:15px;font-weight:bold;padding:12px 22px;border-radius:10px">' + esc_(o.button[0]) + ' →</a></p>' : '') +
+    (o.after ? '<p style="' + F + 'font-size:13px;color:#5E6782;line-height:1.5;margin:0 0 12px">' + esc_(o.after) + '</p>' : '') +
+    (o.fp ? '<p style="' + F + 'font-size:11px;color:#8A90A6;margin:0 0 12px;word-break:break-all">Document fingerprint (SHA-256): ' + o.fp + '</p>' : '') +
+    '</td></tr><tr><td style="' + F + 'background:#F8F9FC;padding:12px 24px;font-size:11px;color:#8A90A6;border-top:1px solid #EEF0F6">Elite Global School · Approvals in the school app · automatic message, please do not reply</td></tr></table></div>';
+  const strip = function (h) { return String(h || '').replace(/<[^>]+>/g, ''); };
+  const text = (o.hello ? 'Dear ' + o.hello + ',\n' : '') + 'Assalamu Alaikum WRWB and Warm Greetings.\n\n' + strip(o.lead) + '\n' + (o.code ? '\nCODE: ' + o.code + '\n' : '') +
+    (o.rows || []).map(function (r) { return '\n' + r[0] + ': ' + r[1]; }).join('') + (o.note ? '\n\n' + o.note : '') + (o.button ? '\n\n' + o.button[0] + ': ' + o.button[1] : '') + (o.after ? '\n\n' + o.after : '') + '\n\nElite Global School · automatic message';
+  return { html: html, text: text };
 }
 function hex_(bytes) { return bytes.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join(''); }
 function hash_(s) { return hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s + PropertiesService.getScriptProperties().getProperty('SALT'))); }
