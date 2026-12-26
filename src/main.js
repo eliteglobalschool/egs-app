@@ -1600,7 +1600,7 @@ async function paneApprovals() {
     ${iApprove ? `<div class="card"><h2>My signature <span class="small muted" style="font-weight:400">– for approval stamps</span></h2>
       <p class="small muted" style="margin:6px 0">When you approve a document, a green APPROVED stamp goes above your name in the PDF. If you add your signature here, it appears inside the stamp. Only you can add or change it. Add it before you approve – a document already approved keeps the stamp it got.</p>
       <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap">${mySig ? `<img src="${mySig}" alt="My signature" style="max-height:60px;max-width:240px;background:#fff;border:1px solid #E3E7F0;border-radius:8px;padding:6px">` : '<span class="muted small">No signature added yet.</span>'}
-      <label class="btn ghost small" style="cursor:pointer">Upload a photo<input type="file" id="sgf" accept="image/*" hidden></label><button class="btn ghost small" id="sgd">Draw it</button>${mySig ? '<button class="linkbtn small" id="sgx">Remove</button>' : ''}</div>
+      <label class="btn ghost small" style="cursor:pointer">Upload a photo<input type="file" id="sgf" accept="image/*" style="display:none"></label><button class="btn ghost small" id="sgd">Draw it</button>${mySig ? '<button class="linkbtn small" id="sgx">Remove</button>' : ''}</div>
       <p class="small muted" style="margin:6px 0 0">Photo tip: sign with a dark pen on plain white paper, take the photo in good light, close up.</p></div>` : ''}
     <div class="card"><h2>${admin ? 'All documents' : 'Documents'}</h2>${visible.length ? visible.map(row).join('') : '<p class="muted">No documents yet.</p>'}</div>
     ${admin ? `<details class="card"><summary><b>Approvers list</b> <span class="small muted">(${list.length})</span></summary>
@@ -1611,7 +1611,7 @@ async function paneApprovals() {
       <h3 style="margin:18px 0 6px">School seal <span class="small muted" style="font-weight:400">(optional)</span></h3>
       <p class="small muted" style="margin:0 0 6px">If added, the seal is printed beside the stamps and on the approval record page of documents approved from now on.</p>
       <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap">${seal ? `<img src="${seal}" alt="School seal" style="height:70px;background:#fff;border:1px solid #E3E7F0;border-radius:8px;padding:4px">` : '<span class="muted small">No seal added.</span>'}
-      <label class="btn ghost small" style="cursor:pointer">Upload a photo of the seal<input type="file" id="slf" accept="image/*" hidden></label>${seal ? '<button class="linkbtn small" id="slx">Remove</button>' : ''}</div></details>` : ''}`;
+      <label class="btn ghost small" style="cursor:pointer">Upload a photo of the seal<input type="file" id="slf" accept="image/*" style="display:none"></label>${seal ? '<button class="linkbtn small" id="slx">Remove</button>' : ''}</div></details>` : ''}`;
   const byId = (id) => docs.find((d) => d.id === id);
   if ($('#apus')) $('#apus').onclick = () => busy($('#apus'), async () => { const u = $('#apu').value.trim(); if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) return toast('Paste the full Web app address ending in /exec.'); await setDoc(doc(db, 'settings', 'app'), { apprUrl: u }, { merge: true }); S.app.apprUrl = u; toast('Saved.'); paneApprovals(); });
   $$('[data-av]').forEach((b) => (b.onclick = () => apprOpenPdf(byId(b.dataset.av))));
