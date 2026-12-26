@@ -1268,7 +1268,7 @@ const STAFF_FAQ = () => [
     ['Fees are paid but the child is not "Enrolment Confirmed".', 'Confirm the enrolment and set the class section (<b>Save class &amp; section</b>). The Follow-up page lists who is waiting.'],
   ]],
   ['Concessions', ['office', 'accounts'], [
-    ['Who can give a concession?', 'Only the Correspondent, Vice Principal or Accountant approve. Other staff send a request in <b>Concessions &amp; approvals</b>. Every concession is recorded with who, when and why.'],
+    ['Who can give a concession?', 'Only Management approves concessions – the Correspondent, the Principal or the Vice Principal. Other staff send a request in <b>Concessions &amp; approvals</b>. Every concession is recorded with who, when and why.'],
   ]],
   ['Existing students and Continue 2027–28', ['office'], [
     ['Adding a current student.', '<b>Add existing student</b> with the current admission number (e.g. MVM260002 or 26602). The app refuses a number that already exists.'],
