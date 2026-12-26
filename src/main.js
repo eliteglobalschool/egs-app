@@ -1325,19 +1325,25 @@ async function viewFamily() {
     const f = await getDoc(doc(db, 'families', fid)).then((d) => (d.exists() ? d.data() : {})).catch(() => ({}));
     const a = (kids.find((k) => k.application) || {}).application || {};
     const rel = f.otherRelation || '';
+    const isOther = !!f.otherMobile && mobile10(S.profile.mobile || '') === mobile10(f.otherMobile);
+    let oInv = null; if (f.otherInvite && !isOther) oInv = await getDoc(doc(db, 'invites', f.otherInvite)).then((d) => (d.exists() ? d.data() : null)).catch(() => null);
+    const oName = esc(f.otherName || 'the other parent'), oDone = oInv && oInv.used;
     $('#pfam').innerHTML = `
       <div class="card"><h2 style="margin:0 0 4px">Login</h2><p class="small muted" style="margin:0 0 10px">Your mobile number is your login. To change it, please call the campus office.</p>
-        <div class="grid2"><div><label>Name</label><input value="${esc(f.parentName || S.profile.name || '')}" disabled></div><div><label>Mobile (login)</label><input value="${esc(S.profile.mobile || fid)}" disabled></div></div></div>
+        <div class="grid2"><div><label>Name</label><input value="${esc(isOther ? (f.otherName || S.profile.name || '') : (f.parentName || S.profile.name || ''))}" disabled></div><div><label>Mobile (login)</label><input value="${esc(S.profile.mobile || fid)}" disabled></div></div></div>
       <div class="card"><h2 style="margin:0 0 10px">Contact details</h2>
         <div class="grid2"><div><label for="fm_mail">Email</label><input id="fm_mail" type="email" value="${esc(f.email || a.email || '')}" placeholder="name@example.com"><div id="fm_vchk" class="small" style="margin-top:4px"></div></div>
         <div><label for="fm_area">Area</label><input id="fm_area" value="${esc(f.area || '')}" placeholder="e.g. Madhavaram"></div></div>
         <label for="fm_addr">Home address</label><textarea id="fm_addr" rows="3" placeholder="Door no., street, area, city, PIN code">${esc(f.address || a.address || '')}</textarea>
+        ${isOther ? `<h3 style="margin:16px 0 6px">The other parent</h3><p class="small" style="margin:0"><b>${esc(f.parentName || '')}</b> · ${esc(fid)} – they also have a login and see the same children.</p><div style="display:none">` : ''}
         <h3 style="margin:16px 0 6px">The other parent / guardian</h3>
         <div class="grid2"><div><label for="fm_oname">Name</label><input id="fm_oname" value="${esc(f.otherName || '')}"></div>
         <div><label for="fm_omob">Mobile</label><input id="fm_omob" inputmode="numeric" maxlength="10" value="${esc(f.otherMobile || '')}" placeholder="10-digit mobile"></div></div>
         <label>Relation</label>${seg('fm_orel', ['Father', 'Mother', 'Guardian'], rel)}
         <p class="small muted" style="margin:8px 0 0">The school uses this number to reach the other parent. After saving, you can give them their own app login – they will see the same children.</p>
-        ${f.otherMobile ? `<button class="btn ghost block" id="fm_olog" style="margin-top:10px">Give ${esc(f.otherName || 'the other parent')} an app login</button>` : ''}
+        ${isOther ? '' : oDone ? `<div class="note" style="margin-top:10px;background:#E6F6EC;color:#1f7a4d">✓ <b>${oName}</b> has their own app login${oInv.usedAt ? ` (set up on ${esc(fmtDate(oInv.usedAt))})` : ''}. Both parents now see the same children.</div>`
+          : f.otherMobile ? `${oInv ? `<div class="small muted" style="margin-top:10px">A login link was made for ${oName}${f.otherInviteAt ? ` on ${esc(fmtDate(f.otherInviteAt))}` : ''} – waiting for them to open it and set their PIN.</div>` : ''}<button class="btn ghost block" id="fm_olog" style="margin-top:10px">${oInv ? 'Send the login link again' : `Give ${oName} an app login`}</button>` : ''}
+        ${isOther ? '</div>' : ''}
         <button class="btn block" id="fm_save" style="margin-top:14px">Save changes</button><div id="fm_msg" class="small" style="margin-top:8px"></div>
         ${f.parentUpdated ? `<div class="small muted" style="margin-top:6px">Last updated by you on ${esc(fmtDate(f.parentUpdated))}.</div>` : ''}</div>
       <div class="card"><h2 style="margin:0 0 8px">Children</h2>${kids.map((k) => `<div class="prow"><span><span class="av ${k.campus === 'STAR' ? 'star' : ''}">${esc(initials(k.name))}</span> <b>${esc(k.name)}</b> · ${esc(k.grade || '')} · ${esc(CAMPUSES[k.campus] || '')}${k.admissionNo ? ` · Adm. No. ${esc(k.admissionNo)}` : ''}</span></div>`).join('') || '<p class="muted">No children linked yet.</p>'}
@@ -1361,7 +1367,7 @@ async function viewFamily() {
       if (om.length !== 10) return toast('Save a 10-digit mobile number for the other parent first.');
       if (om === mobile10(S.profile.mobile || '')) return toast('This is your own number.');
       const tok = randomToken();
-      try { await setDoc(doc(db, 'invites', tok), { role: 'parent', familyId: fid, mobile: om, name: nm, used: false, created: serverTimestamp(), by: S.profile.id, byParent: true }); }
+      try { await setDoc(doc(db, 'invites', tok), { role: 'parent', familyId: fid, mobile: om, name: nm, used: false, created: serverTimestamp(), by: S.profile.id, byParent: true }); await updateDoc(doc(db, 'families', fid), { otherInvite: tok, otherInviteAt: serverTimestamp() }).catch(() => {}); }
       catch (e) { return toast(niceError(e)); }
       const link = appLink(`invite=${tok}`);
       const msg = `Assalamu Alaikum ${nm}. Please open this link to set up your own login for the Elite Global School app, with your mobile number ${om}. You will see our children there: ${link}`;

@@ -113,7 +113,7 @@ service cloud.firestore {
       allow write: if isOfficeAny();
       // a parent may update only their own contact details (My family page)
       allow update: if signedIn() && myFamily() == fid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email', 'area', 'address', 'otherName', 'otherMobile', 'otherRelation', 'parentUpdated']);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email', 'area', 'address', 'otherName', 'otherMobile', 'otherRelation', 'parentUpdated', 'otherInvite', 'otherInviteAt']);
       // referral 2027–28: the family counts the codes it has used (one more per code, at most 3), together with the code itself
       allow update: if signedIn() && myFamily() == fid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['refUsed2728', 'refLast'])
