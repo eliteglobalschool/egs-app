@@ -62,7 +62,7 @@ const ACTIONS = {
     const ref = 'APR-' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyMMdd') + '-' + sha.slice(0, 6).toUpperCase();
     const docObj = {
       ref: ref, title: title, note: note, fileId: file.getId(), fileName: name, size: bytes.length, sha256: sha,
-      status: 'pending', approvers: approvers, decisions: {}, watermark: !!b.watermark,
+      status: 'pending', approvers: approvers, decisions: {}, watermark: !!b.watermark, campusSeal: ['STAR', 'SMART', 'BOTH'].indexOf(b.campusSeal) >= 0 ? b.campusSeal : 'NONE',
       readers: uids.concat([me.uid]).filter(function (x, i, a) { return a.indexOf(x) === i; }),
       createdBy: { uid: me.uid, name: me.name, email: me.email }, createdAt: now,
       history: [{ at: now, by: me.name, what: 'Sent for approval to ' + approvers.map(function (a) { return a.name; }).join(', ') }],
@@ -123,15 +123,17 @@ const ACTIONS = {
     const now = new Date().toISOString();
     const data = d.data;
     data.decisions[me.uid] = { status: s.d === 'reject' ? 'rejected' : 'approved', at: now, email: a.email, by: a.name, reason: reason };
-    if (s.d !== 'reject') { const sg = fsGet_('sigs/' + me.uid), png = sg && String(sg.data.png || ''); if (png && /^data:image\/png;base64,/.test(png) && png.length < 300000) data.decisions[me.uid].sig = png; }
+    if (s.d !== 'reject') { const sg = fsGet_('sigs/' + me.uid), png = sg && String(sg.data.png || ''); if (png && /^data:image\/png;base64,/.test(png) && png.length < 300000) data.decisions[me.uid].sig = png;
+      const ds = img_('settings/apprSeal_D_' + me.uid); if (ds) data.decisions[me.uid].dseal = ds; }
     data.history.push({ at: now, by: a.name, what: (s.d === 'reject' ? 'Rejected' : 'Approved') + ' (code sent to ' + mask_(a.email) + ')' + (reason ? ' – ' + reason : '') });
     const all = data.approvers.every(function (x) { return data.decisions[x.uid] && data.decisions[x.uid].status === 'approved'; });
     if (s.d === 'reject') data.status = 'rejected';
     else if (all) {
       data.status = 'approved'; data.approvedAt = now;
-      const se = fsGet_('settings/apprSeal'), sp = se && String(se.data.png || ''); data.seal = (sp && /^data:image\/png;base64,/.test(sp) && sp.length < 300000) ? sp : null;
+      const cs = data.campusSeal || 'NONE';
+      data.seals = (cs === 'BOTH' ? ['STAR', 'SMART'] : cs === 'NONE' ? [] : [cs]).map(function (k) { return img_('settings/apprSeal_' + k); }).filter(Boolean);
       data.history.push({ at: now, by: 'System', what: 'Approved by all: ' + data.approvers.map(function (x) { return x.name; }).join(', ') }); }
-    fsPatch_(COL + '/' + b.id, { decisions: data.decisions, history: data.history, status: data.status, approvedAt: data.approvedAt || null, seal: data.seal || null }, d.updateTime);
+    fsPatch_(COL + '/' + b.id, { decisions: data.decisions, history: data.history, status: data.status, approvedAt: data.approvedAt || null, seals: data.seals || [] }, d.updateTime);
     mail_(a.email, 'You ' + (s.d === 'reject' ? 'rejected' : 'approved') + ': ' + data.title, card_({
       tone: s.d === 'reject' ? 'red' : 'green', badge: s.d === 'reject' ? 'YOU REJECTED' : 'YOU APPROVED',
       lead: 'This confirms your decision.',
@@ -267,6 +269,7 @@ function fsGet_(path) {
   const j = fsReq_('get', FS + path);
   return j ? { data: fromFields_(j.fields || {}), updateTime: j.updateTime } : null;
 }
+function img_(path) { const x = fsGet_(path), p = x && String(x.data.png || ''); return p && /^data:image\/png;base64,/.test(p) && p.length < 300000 ? p : null; }
 function fsFind_(field, value) {
   const j = fsReq_('post', FS.slice(0, -1) + ':runQuery', { structuredQuery: { from: [{ collectionId: COL }],
     where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } }, limit: 1 } });

@@ -1584,8 +1584,15 @@ async function paneApprovals() {
   } catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
   const mine = docs.filter((d) => d.status === 'pending' && (d.approvers || []).some((a) => a.uid === me) && !(d.decisions || {})[me]);
   const iApprove = list.some((a) => a.uid === me);
-  let mySig = null, seal = null;
-  try { if (iApprove) mySig = ((await getDoc(doc(db, 'sigs', me))).data() || {}).png || null; if (admin) seal = ((await getDoc(doc(db, 'settings', 'apprSeal'))).data() || {}).png || null; } catch (e) { /* not set up yet */ }
+  let mySig = null; const seals = {};
+  const SEAL_KEYS = [['STAR', 'Star Campus seal'], ['SMART', 'Smart Campus seal'], ...list.map((a) => ['D_' + a.uid, `${a.name} – designation seal`, a])];
+  try {
+    if (iApprove) mySig = ((await getDoc(doc(db, 'sigs', me))).data() || {}).png || null;
+    if (admin) await Promise.all(SEAL_KEYS.map(async ([k]) => { seals[k] = ((await getDoc(doc(db, 'settings', 'apprSeal_' + k))).data() || {}).png || null; }));
+  } catch (e) { /* not set up yet */ }
+  const sealRow = ([k, label, a]) => `<div class="row" style="gap:12px;align-items:center;flex-wrap:wrap;margin:8px 0"><span style="min-width:230px"><b>${esc(label)}</b>${a ? `<br><span class="small muted">${esc(a.designation || '')}</span>` : ''}</span>
+      ${seals[k] ? `<img src="${seals[k]}" alt="${esc(label)}" style="height:60px;background:#fff;border:1px solid #E3E7F0;border-radius:8px;padding:4px">` : '<span class="muted small">Not added</span>'}
+      <label class="btn ghost small" style="cursor:pointer">${seals[k] ? 'Change' : 'Upload a photo'}<input type="file" class="slf" data-k="${k}" accept="image/*" style="display:none"></label>${seals[k] ? `<button class="linkbtn small slx" data-k="${k}">Remove</button>` : ''}</div>`;
   const visible = admin ? docs : docs.filter((d) => ['approved', 'shared'].includes(d.status) || (d.approvers || []).some((a) => a.uid === me));
   const chips = (d) => (d.approvers || []).map((a) => { const x = (d.decisions || {})[a.uid]; return `<span class="small" style="display:inline-block;margin:2px 6px 2px 0;padding:2px 8px;border-radius:99px;background:${x ? (x.status === 'approved' ? '#E6F6EC' : '#FDE8E8') : '#F3F5FA'}">${x ? (x.status === 'approved' ? '✓' : '✗') : '…'} ${esc(a.name)}</span>`; }).join('');
   const row = (d) => `<div class="kid" style="margin:10px 0"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><b class="grow">${esc(d.title)}</b>${apprPill(d.status)}</div>
@@ -1613,10 +1620,9 @@ async function paneApprovals() {
       <div id="aplist">${list.map((a, i) => `<div class="row" style="gap:8px;align-items:center;margin:6px 0"><span class="grow"><b>${esc(a.name)}</b> · ${esc(a.designation || '')} · ${esc(a.email)}</span><button class="linkbtn small" data-apdel="${i}">Remove</button></div>`).join('') || '<p class="muted">No approvers yet.</p>'}</div>
       <div class="grid2" style="margin-top:10px"><div><label for="apuser">App login</label><select id="apuser"><option value="">Loading…</option></select></div>${fld('apdes', 'Designation', '')}${fld('apmail', 'Official email', '', 'type="email" placeholder="name@eliteglobalschools.com"')}</div>
       <button class="btn small" id="apadd" style="margin-top:8px">Add approver</button>
-      <h3 style="margin:18px 0 6px">School seal <span class="small muted" style="font-weight:400">(optional)</span></h3>
-      <p class="small muted" style="margin:0 0 6px">If added, the seal is printed beside the stamps and on the approval record page of documents approved from now on.</p>
-      <div class="row" style="gap:12px;align-items:center;flex-wrap:wrap">${seal ? `<img src="${seal}" alt="School seal" style="height:70px;background:#fff;border:1px solid #E3E7F0;border-radius:8px;padding:4px">` : '<span class="muted small">No seal added.</span>'}
-      <label class="btn ghost small" style="cursor:pointer">Upload a photo of the seal<input type="file" id="slf" accept="image/*" style="display:none"></label>${seal ? '<button class="linkbtn small" id="slx">Remove</button>' : ''}</div></details>` : ''}`;
+      <h3 style="margin:18px 0 4px">Seals <span class="small muted" style="font-weight:400">(optional)</span></h3>
+      <p class="small muted" style="margin:0 0 6px">Photograph each seal stamped on plain white paper. <b>Campus seals:</b> when you send a document you choose Star, Smart, both or none – it is printed beside the stamps and on the record page once everyone approves. <b>Designation seals:</b> printed on that person's APPROVED stamp when they approve.</p>
+      ${SEAL_KEYS.map(sealRow).join('')}</div></details>` : ''}`;
   const byId = (id) => docs.find((d) => d.id === id);
   if ($('#apus')) $('#apus').onclick = () => busy($('#apus'), async () => { const u = $('#apu').value.trim(); if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) return toast('Paste the full Web app address ending in /exec.'); await setDoc(doc(db, 'settings', 'app'), { apprUrl: u }, { merge: true }); S.app.apprUrl = u; toast('Saved.'); paneApprovals(); });
   $$('[data-av]').forEach((b) => (b.onclick = () => apprOpenPdf(byId(b.dataset.av))));
@@ -1631,8 +1637,8 @@ async function paneApprovals() {
   if ($('#sgf')) $('#sgf').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { await saveSig(await inkImage(await fileToUrl(f), { maxW: 420, maxH: 150, ink: [26, 42, 108] })); } catch (er) { toast(er.message || niceError(er)); } };
   if ($('#sgd')) $('#sgd').onclick = () => sigDrawPad(async (u) => { try { await saveSig(await inkImage(u, { maxW: 420, maxH: 150, ink: [26, 42, 108] })); } catch (er) { toast(er.message || niceError(er)); } });
   if ($('#sgx')) $('#sgx').onclick = async () => { if (!await askConfirm('Remove your signature? Stamps on documents you approve from now on will show your name only.')) return; await setDoc(doc(db, 'sigs', me), { png: '', at: serverTimestamp() }); toast('Removed.'); paneApprovals(); };
-  if ($('#slf')) $('#slf').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const png = await inkImage(await fileToUrl(f), { maxW: 300, maxH: 300 }); if (png.length > 250000) return toast('The picture is too large.'); await setDoc(doc(db, 'settings', 'apprSeal'), { png, by: S.profile.name || '', at: serverTimestamp() }); toast('Seal saved.'); paneApprovals(); } catch (er) { toast(er.message || niceError(er)); } };
-  if ($('#slx')) $('#slx').onclick = async () => { if (!await askConfirm('Remove the school seal from future approved copies?')) return; await setDoc(doc(db, 'settings', 'apprSeal'), { png: '', at: serverTimestamp() }); toast('Removed.'); paneApprovals(); };
+  $$('.slf').forEach((inp) => (inp.onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const png = await inkImage(await fileToUrl(f), { maxW: 260, maxH: 260 }); if (png.length > 200000) return toast('The picture is too large. Please crop it closer to the seal.'); await setDoc(doc(db, 'settings', 'apprSeal_' + inp.dataset.k), { png, by: S.profile.name || '', at: serverTimestamp() }); toast('Seal saved.'); paneApprovals(); } catch (er) { toast(er.message || niceError(er)); } }));
+  $$('.slx').forEach((b) => (b.onclick = async () => { if (!await askConfirm('Remove this seal? Documents approved from now on will not show it.')) return; await setDoc(doc(db, 'settings', 'apprSeal_' + b.dataset.k), { png: '', at: serverTimestamp() }); toast('Removed.'); paneApprovals(); }));
   if (admin) {
     apprUsers().then((us) => { const sel = $('#apuser'); if (sel) sel.innerHTML = '<option value="">Choose…</option>' + us.filter((u) => u.role === 'admin').sort((a, b) => String(a.name).localeCompare(b.name)).map((u) => `<option value="${u.uid}">${esc(u.name || u.mobile)} · ${esc(u.staffRole || ROLE_SHORT[u.role] || '')}</option>`).join(''); const o = $('#apuser'); if (o) o.onchange = () => { const u = us.find((x) => x.uid === o.value); if (u && !$('#apdes').value) $('#apdes').value = u.staffRole || ''; }; }).catch(() => {});
     const saveList = async (nl) => { await setDoc(doc(db, 'settings', 'approvers'), { list: nl, updated: serverTimestamp(), by: S.profile.name || '' }); toast('Saved.'); paneApprovals(); };
@@ -1656,6 +1662,7 @@ function apprNew(list) {
     ${list.map((a) => `<div style="display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap"><label class="chk" style="display:flex;gap:8px;align-items:center;min-width:190px"><input type="checkbox" value="${a.uid}" class="anap"> <b>${esc(a.name)}</b></label><input class="anpd grow" data-uid="${a.uid}" value="${esc(a.designation || '')}" maxlength="80" aria-label="Designation of ${esc(a.name)}" title="Designation printed with the stamp – you can change it for this document" style="min-width:180px"></div>`).join('')}
     <p class="small muted" style="margin:2px 0 0">You can change a designation for this document only.</p>
     <div id="anpv" class="small" style="margin-top:8px"></div>
+    <label for="ansl" style="margin-top:12px">School seal on the approved copy</label><select id="ansl"><option value="NONE">No seal</option><option value="STAR">Star Campus seal</option><option value="SMART">Smart Campus seal</option><option value="BOTH">Both campus seals</option></select>
     <label class="chk" style="display:flex;gap:8px;align-items:center;margin:12px 0 0"><input type="checkbox" id="anwm"> <span>Add a light “APPROVED” watermark across every page of the approved copy</span></label>
     <button class="btn block" id="ango" style="margin-top:12px">Send for approval</button></div>`);
   // Preview: where each stamp will go
@@ -1678,7 +1685,7 @@ function apprNew(list) {
     const names = list.filter((a) => ap.includes(a.uid)).map((a) => a.name).join(', ');
     if (!await askConfirm(`Send "${title}" for approval by ${names}? Once sent, the PDF cannot be changed – to change it, withdraw it and send a new one.`)) return;
     const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(f); });
-    try { const r = await callAppr({ action: 'create', title, note: $('#ann', m).value.trim(), pdf: b64, fileName: f.name, approvers: ap, watermark: $('#anwm', m).checked, designations: Object.fromEntries($$('.anpd', m).map((x) => [x.dataset.uid, x.value.trim()])) }); m.remove(); toast(`Sent (${r.ref}). The approvers have been emailed.`); paneApprovals(); }
+    try { const r = await callAppr({ action: 'create', title, note: $('#ann', m).value.trim(), pdf: b64, fileName: f.name, approvers: ap, watermark: $('#anwm', m).checked, campusSeal: $('#ansl', m).value, designations: Object.fromEntries($$('.anpd', m).map((x) => [x.dataset.uid, x.value.trim()])) }); m.remove(); toast(`Sent (${r.ref}). The approvers have been emailed.`); paneApprovals(); }
     catch (e) { toast(e.message || niceError(e)); }
   });
 }

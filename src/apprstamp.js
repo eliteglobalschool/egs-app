@@ -73,7 +73,11 @@ export async function buildApprovedCopy({ bytes, d, PDFLib, pdfjs, qrcode, appUr
   const font = await out.embedFont(StandardFonts.Helvetica), bold = await out.embedFont(StandardFonts.HelveticaBold);
   const sigImg = {};
   for (const a of approvers) { const s = (dec[a.uid] || {}).sig; if (s && /^data:image\/png;base64,/.test(s)) { try { sigImg[a.uid] = await out.embedPng(s); } catch (e) { /* skip a bad image */ } } }
-  let seal = null; if (final && d.seal && /^data:image\/png;base64,/.test(d.seal)) { try { seal = await out.embedPng(d.seal); } catch (e) { /* skip */ } }
+  const isPng = (x) => typeof x === 'string' && /^data:image\/png;base64,/.test(x);
+  const seals = [];
+  if (final) for (const x of (d.seals || (d.seal ? [d.seal] : []))) { if (isPng(x)) { try { seals.push(await out.embedPng(x)); } catch (e) { /* skip */ } } }
+  const dseal = {};
+  for (const a of approvers) { const x = (dec[a.uid] || {}).dseal; if (isPng(x)) { try { dseal[a.uid] = await out.embedPng(x); } catch (e) { /* skip */ } } }
   const verifyUrl = `${appUrl}?verify=${encodeURIComponent(d.ref)}`;
   const qr = qrPath(qrcode, verifyUrl);
   // Approvers whose names are not printed get a signature block at the bottom of the last page (or on an extra page)
@@ -109,6 +113,8 @@ export async function buildApprovedCopy({ bytes, d, PDFLib, pdfjs, qrcode, appUr
   };
   // One stamp. (x, y) = bottom-left corner. Returns the size.
   const stampH = (uid) => (sigImg[uid] ? 56 : 40);
+  // fit text on one line: shrink a little, then shorten with "..."
+  const fit = (t, f, size, w, min) => { t = clean(t); let z = size; while (z > min && f.widthOfTextAtSize(t, z) > w) z -= 0.2; if (f.widthOfTextAtSize(t, z) <= w) return [t, z]; while (t.length > 3 && f.widthOfTextAtSize(t + '...', z) > w) t = t.slice(0, -1); return [t + '...', z]; };
   const stamp = (pg, a, x, y) => {
     const x2 = dec[a.uid] || {}, h = stampH(a.uid), w = STW, r = 5;
     pg.drawSvgPath(`M${r} 0H${w - r}Q${w} 0 ${w} ${r}V${h - r}Q${w} ${h} ${w - r} ${h}H${r}Q0 ${h} 0 ${h - r}V${r}Q0 0 ${r} 0Z`,
@@ -116,17 +122,21 @@ export async function buildApprovedCopy({ bytes, d, PDFLib, pdfjs, qrcode, appUr
     // tick + APPROVED
     pg.drawSvgPath('M0 4L3 7L9 0', { x: x + 8, y: y + h - 6, borderColor: GREEN, borderWidth: 1.6 });
     pg.drawText('APPROVED', { x: x + 21, y: y + h - 13, size: 8.5, font: bold, color: GREEN });
-    pg.drawText(clean(d.ref), { x: x + w - 8 - font.widthOfTextAtSize(clean(d.ref), 5.8), y: y + h - 12.5, size: 5.8, font, color: GREY });
+    if (dseal[a.uid]) pg.drawText(clean(d.ref), { x: x + 24 + bold.widthOfTextAtSize('APPROVED', 8.5) + 5, y: y + h - 12.5, size: 5.2, font, color: GREY });
+    else pg.drawText(clean(d.ref), { x: x + w - 8 - font.widthOfTextAtSize(clean(d.ref), 5.8), y: y + h - 12.5, size: 5.8, font, color: GREY });
     let ty = y + h - 17;
     if (sigImg[a.uid]) {
       const im = sigImg[a.uid], mh = 17, mw = w - 24, k = Math.min(mw / im.width, mh / im.height);
       pg.drawImage(im, { x: x + (w - im.width * k) / 2, y: ty - im.height * k, width: im.width * k, height: im.height * k });
       ty -= 16;
     }
+    const dz = dseal[a.uid], tw = w - 16 - (dz ? 36 : 0);
+    if (dz) { const s = 28, k = s / Math.max(dz.width, dz.height); pg.drawImage(dz, { x: x + w - 5 - dz.width * k, y: y + 4, width: dz.width * k, height: dz.height * k, opacity: 0.88 }); }
     const nm = clean(a.name), ds = clean(a.designation || '');
-    pg.drawText(nm, { x: x + 8, y: ty - 6, size: 7.4, font: bold, color: INK, maxWidth: w - 16 });
-    pg.drawText(ds, { x: x + 8, y: ty - 13.5, size: 6, font, color: INK, maxWidth: w - 16 });
-    pg.drawText(clean(`${istText(x2.at)} · one-time code by email`), { x: x + 8, y: ty - 20.5, size: 5.7, font, color: GREY, maxWidth: w - 16 });
+    const [n1, z1] = fit(nm, bold, 7.4, tw, 6), [d1, z2] = fit(ds, font, 6, tw, 5), [t1, z3] = fit(`${istText(x2.at)} · one-time code by email`, font, 5.7, tw, 4.6);
+    pg.drawText(n1, { x: x + 8, y: ty - 6, size: z1, font: bold, color: INK });
+    pg.drawText(d1, { x: x + 8, y: ty - 13.5, size: z2, font, color: INK });
+    pg.drawText(t1, { x: x + 8, y: ty - 20.5, size: z3, font, color: GREY });
     return { w, h };
   };
 
@@ -145,9 +155,9 @@ export async function buildApprovedCopy({ bytes, d, PDFLib, pdfjs, qrcode, appUr
       stamp(pg, a, x, y); placed[a.uid] = { page: i, x, y, h };
     });
     // seal: just right of the right-most stamp on this page, slightly overlapping it, if there is room
-    if (seal) {
+    if (seals.length) {
       const here = Object.values(placed).filter((p) => p.page === i).sort((p, q) => q.x - p.x)[0];
-      if (here) { const s = 52, sx = here.x + STW - 8; if (sx + s < width - 4) pg.drawImage(seal, { x: sx, y: here.y + here.h / 2 - s / 2, width: s, height: s, opacity: 0.85 }); }
+      if (here) seals.forEach((im, j) => { const s = 52, sx = here.x + STW - 6 + j * (s + 6), k = s / Math.max(im.width, im.height); if (sx + s < width - 4) pg.drawImage(im, { x: sx, y: here.y + here.h / 2 - (im.height * k) / 2, width: im.width * k, height: im.height * k, opacity: 0.88 }); });
     }
     footer(pg, i + 1);
   });
@@ -208,7 +218,8 @@ export async function buildApprovedCopy({ bytes, d, PDFLib, pdfjs, qrcode, appUr
   y -= 8; drawQR(pg, 50, y - 74, 74);
   pg.drawText(clean(verifyUrl.replace(/^https:\/\//, '')), { x: 134, y: y - 30, size: 8.6, font: bold, color: GREEN });
   pg.drawText('Scan to verify', { x: 134, y: y - 44, size: 8.6, font, color: GREY });
-  if (seal) pg.drawImage(seal, { x: 595.28 - 50 - 80, y: y - 80, width: 80, height: 80, opacity: 0.9 });
+  if (seals.length) { pg.drawText(seals.length > 1 ? 'School seals' : 'School seal', { x: 50, y: y - 96, size: 9, font: bold, color: INK });
+    seals.forEach((im, j) => { const s = 78, k = s / Math.max(im.width, im.height); pg.drawImage(im, { x: 50 + j * (s + 14), y: y - 182, width: im.width * k, height: im.height * k, opacity: 0.9 }); }); }
   footer(pg, total);
 
   // Same bytes every time: fixed dates and names
