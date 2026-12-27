@@ -207,6 +207,15 @@ const ACTIONS = {
   },
 
   // ---- Management removes a test document completely (record + file) ----
+  // ---- Class timetables for the app (from the "EGS Timetable System" sheet). Subjects and times only – never teacher names. ----
+  ttsync: function (b, me) {
+    const cur = fsGet_('timetable/Smart');
+    const age = cur && cur.data.syncedAt ? Date.now() - Date.parse(cur.data.syncedAt) : 1e12;
+    if (age < 6 * 3600 * 1000 && !(b.force && me.role === 'admin')) return { skipped: true };
+    const out = ttBuild_();
+    Object.keys(out).forEach(function (c) { fsPatch_('timetable/' + c, out[c]); });
+    return { campuses: Object.keys(out), classes: Object.keys(out).map(function (c) { return Object.keys(out[c].classes).length; }) };
+  },
   remove: function (b, me) {
     mustAdmin_(me);
     const d = load_(b.id);
@@ -260,6 +269,41 @@ function load_(id) {
   if (!d) throw new Error('Unknown document.');
   d.data.decisions = d.data.decisions || {}; d.data.history = d.data.history || []; d.data.readers = d.data.readers || [];
   return d;
+}
+
+// ---------- Timetable ----------
+const TT_SHEET = '1ofxn6cYRcrytLYkI1rlNxdYm5UvbHQdIYpyRDK-w8y8';
+const TT_CAMPUSES = ['Smart', 'Star'];          // the CBSE inspection timetable is never copied
+const TT_SUBJECT = { 'Q': 'Quran', 'K.B': 'Kids Bayan', 'I.S': 'Islamic Studies', 'IS': 'Islamic Studies', 'I.S / VE': 'Islamic Studies / Value Education',
+  'Q / VE': 'Quran / Value Education', 'CS': 'Computer Science', 'Computer': 'Computer Science', 'PT': 'Physical Education', 'GK': 'General Knowledge',
+  'EVS': 'Environmental Studies', 'Math': 'Maths', 'Social': 'Social Science' };
+function ttRows_(tab) {
+  const r = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + TT_SHEET + '/gviz/tq?tqx=out:csv&headers=1&sheet=' + encodeURIComponent(tab),
+    { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) throw new Error('Could not read the timetable sheet (' + r.getResponseCode() + ').');
+  const rows = Utilities.parseCsv(r.getContentText());
+  const h = rows.shift().map(function (x) { return String(x).trim(); });
+  return rows.map(function (v) { const o = {}; h.forEach(function (k, i) { o[k] = String(v[i] == null ? '' : v[i]).trim(); }); return o; });
+}
+function ttTime_(t) { const m = /(\d{1,2}):(\d{2})/.exec(String(t)); return m ? Number(m[1]) + ':' + m[2] : String(t); }
+function ttBuild_() {
+  const periods = ttRows_('Periods'), classes = ttRows_('Classes'), tt = ttRows_('Timetable'), out = {};
+  TT_CAMPUSES.forEach(function (c) {
+    const o = { campus: c, syncedAt: new Date().toISOString(), days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+      periods: periods.filter(function (p) { return p.Campus === c; }).map(function (p) { return { slot: p.Slot, label: p.Label, start: ttTime_(p.Start), end: ttTime_(p.End), type: p.Type }; }),
+      classes: {} };
+    classes.filter(function (k) { return k.Campus === c && k.Class; }).forEach(function (k) { o.classes[k.Class] = {}; });
+    tt.forEach(function (r) {
+      if (r.Campus !== c || !o.classes[r.Class] || !r.Day || !r.Period || !r.Subject) return;
+      const d = o.classes[r.Class][r.Day] = o.classes[r.Class][r.Day] || {};
+      const sub = TT_SUBJECT[r.Subject] || r.Subject;
+      const have = d[r.Period] ? d[r.Period].split(' / ') : [];
+      sub.split(' / ').forEach(function (x) { if (have.indexOf(x) < 0) have.push(x); });
+      d[r.Period] = have.join(' / ');
+    });
+    out[c] = o;
+  });
+  return out;
 }
 
 // ---------- Firestore (REST, as the script owner) ----------

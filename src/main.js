@@ -893,6 +893,7 @@ async function viewParent(pv) {
       <div class="kdtiles">
         ${tile('hq_pay', '💳', 'Fees &amp; receipts', d && d.bal ? `Next: ${rupees(d.fullChosen ? d.full : d.t1 || d.t2)}` : 'Pay and download')}
         ${k.existing && isContKid(k) ? tile('hq_plan', '🎒', '2027–28 plans', cc.choice === 'continue' ? 'Confirmed ✓' : cc.choice ? 'Answered' : 'Tell us by ' + esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, '')), `data-cont="${k.id}"`) : ''}
+        ${ttFor(k, !!pv) ? tile('hq_tt', '🗓️', 'Class timetable', 'Periods and subjects') : ''}
         ${tile('hq_fam', '👪', 'My family', 'Contact details')}
         ${tile('hq_help', '❓', 'Help &amp; FAQs', 'Answers in one tap')}
         <a class="kdt" href="tel:+${tel}"><i>📞</i><b>Call the campus</b><small>${campusShort(camp)} office</small></a>
@@ -910,6 +911,7 @@ async function viewParent(pv) {
     $$('[data-goto]').forEach((b) => (b.onclick = () => { if (b.dataset.goto !== k.id) return showKid(b.dataset.goto); const el = $('#kid-' + k.id); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1400); } }));
     if ($('#hq_pay')) $('#hq_pay').onclick = () => (pv ? toast('Preview only.') : parentTab('pay'));
     if ($('#hq_fam')) $('#hq_fam').onclick = () => (pv ? toast('Preview only.') : parentTab('fam'));
+    if ($('#hq_tt')) $('#hq_tt').onclick = () => ttShow(k);
     if ($('#hq_help')) $('#hq_help').onclick = () => (pv ? toast('Preview only.') : parentTab('help'));
     $$('[data-app]').forEach((b) => (b.onclick = () => { const k = kids.find((x) => x.id === b.dataset.app); return k.appSubmitted && !k.appUnlocked && !k.reuploadNote && b.dataset.form !== '1' ? viewAppPreview(k, k.application || {}) : k.appSubmitted ? viewApplication(k) : payFirst(k) ? (appFeeIn(k) ? viewApplication(k) : viewPayFirst(k)) : viewAppIntro(k); }));
     $$('[data-adv]').forEach((b) => (b.onclick = () => payAdvance(kids.find((x) => x.id === b.dataset.adv))));
@@ -6361,6 +6363,56 @@ async function paneRecruit() {
   $$('[data-ev]').forEach((b) => (b.onclick = () => vacancyForm(vac.find((v) => v.id === b.dataset.ev), () => paneRecruit())));
   $('#rdl').onclick = () => downloadCsv(`EGS candidates ${todayIso()}.csv`, [['No.', 'Applied', 'Name', 'Phone', 'Email', 'Position', 'Campus', 'Qualification', 'Experience', 'Current salary', 'Expected salary', 'Notice', 'Source', 'Stage', 'Status', 'R1 %', 'R2 %', 'R3 %', 'Decision', 'Offered salary', 'Joining date', 'Employee ID'],
     ...rows.map((x) => [x.no, x.applied, x.name, x.phone, x.email, x.position, campusName(x.campus), x.qualification, x.experience, x.currentSalary, x.expectedSalary, x.notice, x.source, x.stage, x.status, x.r1Pct, x.r2Pct, x.r3Pct, x.decision, x.offeredSalary, x.joiningDate, x.employeeId])]);
+  draw();
+}
+// ---------- Class timetable (from the EGS Timetable System; subjects and times only – never teacher names) ----------
+const TT_LIVE = { SMART: Date.UTC(2027, 0, 9, 18, 30) }; // Smart Campus: parents from 10 Jan 2027 (IST). Star Campus: not yet.
+const ttFor = (k, staff) => !!k && !!k.existing && k.campus in TT_LIVE && (staff || Date.now() >= TT_LIVE[k.campus]);
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+function ttClass(tt, k) {
+  const g = String(k.grade || ''), n = /(\d+)/.exec(g);
+  const base = /pre/i.test(g) ? 'Pre KG' : /lkg/i.test(g) ? 'LKG' : /ukg/i.test(g) ? 'UKG' : n ? ROMAN[Number(n[1])] : '';
+  const all = Object.keys((tt && tt.classes) || {});
+  const cand = all.filter((c) => c === base || new RegExp('^' + base.replace(' ', '\\s*') + '[\\s-]+[A-Z]$', 'i').test(c));
+  const sec = String(k.section || '').trim().toUpperCase();
+  const hit = cand.find((c) => sec && c.toUpperCase().replace(/^.*[\s-]/, '') === sec && c !== base) || (cand.length === 1 ? cand[0] : '');
+  return { hit, cand };
+}
+async function ttLoad(campus) {
+  const id = campus === 'STAR' ? 'Star' : 'Smart';
+  let x = null; try { const d = await getDoc(doc(db, 'timetable', id)); x = d.exists() ? d.data() : null; } catch (e) { x = null; }
+  const old = !x || !x.syncedAt || Date.now() - Date.parse(x.syncedAt) > 6 * 3600e3;
+  if (old) { const p = callAppr({ action: 'ttsync' }).catch(() => null); if (!x) { await p; try { const d = await getDoc(doc(db, 'timetable', id)); x = d.exists() ? d.data() : null; } catch (e) { x = null; } } }
+  return x;
+}
+async function ttShow(k) {
+  const m = modalBox(`Class timetable · ${esc(k.name)}`, '<div class="muted" id="ttb">Loading…</div>');
+  const tt = await ttLoad(k.campus);
+  const box = $('#ttb', m); if (!box) return;
+  if (!tt) { box.textContent = 'The timetable is not available yet. Please try again later.'; return; }
+  const { hit, cand } = ttClass(tt, k);
+  let cls = hit || cand[0];
+  if (!cls) { box.textContent = 'The timetable for this class is not available yet.'; return; }
+  const days = tt.days || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+  const wd = new Date().toLocaleDateString('en-US', { weekday: 'long', timeZone: 'Asia/Kolkata' });
+  let day = days.includes(wd) ? wd : days[0];
+  const draw = () => {
+    const rows = (tt.classes[cls] || {})[day] || {};
+    const used = Object.keys(rows).map(Number), last = used.length ? Math.max(...used) : 0;
+    const list = (tt.periods || []).filter((p) => p.type !== 'Period' || Number(String(p.slot).replace(/\D/g, '')) <= last)
+      .filter((p, i, a) => p.type === 'Period' || p.type === 'Assembly' || a.slice(i + 1).some((q) => q.type === 'Period'));
+    box.innerHTML = `${!hit && cand.length > 1 ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0">${cand.map((c) => `<button class="btn sm ${c === cls ? '' : 'ghost'}" data-tc="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
+      <div class="muted" style="margin:4px 0 8px">${esc(k.grade || '')}${k.section ? ' – ' + esc(k.section) : ''} · ${esc(CAMPUSES[k.campus] || '')}</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${days.map((d) => `<button class="btn sm ${d === day ? '' : 'ghost'}" data-td="${d}">${d.slice(0, 3)}</button>`).join('')}</div>
+      <table class="tttab" style="width:100%;border-collapse:collapse">${list.map((p) => {
+        const n = String(p.slot).replace(/\D/g, ''), sub = p.type === 'Period' ? rows[n] || '–' : p.label;
+        const dim = p.type !== 'Period';
+        return `<tr style="border-top:1px solid var(--line,#e5e7eb);${dim ? 'background:#f6f7fb;color:#64748b' : ''}"><td style="padding:8px 6px;white-space:nowrap;width:1%">${esc(p.start)}–${esc(p.end)}</td><td style="padding:8px 6px">${dim ? esc(sub) : `<small class="muted">${esc(p.label)}</small><br><b>${esc(sub)}</b>`}</td></tr>`;
+      }).join('')}</table>
+      <p class="muted" style="font-size:12px;margin:10px 0 0">Saturday plans and special days are shared separately by the school.</p>`;
+    $$('[data-td]', box).forEach((b) => (b.onclick = () => { day = b.dataset.td; draw(); }));
+    $$('[data-tc]', box).forEach((b) => (b.onclick = () => { cls = b.dataset.tc; draw(); }));
+  };
   draw();
 }
 function modalBox(title, inner, wide) {

@@ -78,6 +78,11 @@ service cloud.firestore {
     match /noteReads/{uid} { allow read, write: if signedIn() && request.auth.uid == uid; }
     match /sigs/{uid} { allow read: if signedIn() && request.auth.uid == uid; allow write: if signedIn() && request.auth.uid == uid && request.resource.data.png is string && request.resource.data.png.size() < 260000; }
     match /apprDocs/{id} { allow read: if isAdmin() || (signedIn() && request.auth.uid in resource.data.readers); allow write: if false; }
+    // Class timetables (written only by the EGS Approvals server). Parents: Smart Campus from 10 Jan 2027 (IST); Star Campus not yet.
+    match /timetable/{c} {
+      allow read: if isStaff() || (signedIn() && c == 'Smart' && request.time >= timestamp.value(1799519400000));
+      allow write: if false;
+    }
     match /settings/{id} { allow read: if signedIn() || id in ['age', 'public']; allow write: if isAdmin()
       || (id == 'staffSync' && isBackup())
       || (id in ['names', 'admission'] && !exists(/databases/$(db)/documents/config/setup)
