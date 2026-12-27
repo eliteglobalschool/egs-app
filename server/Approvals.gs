@@ -216,6 +216,19 @@ const ACTIONS = {
     Object.keys(out).forEach(function (c) { fsPatch_('timetable/' + c, out[c]); });
     return { campuses: Object.keys(out), classes: Object.keys(out).map(function (c) { return Object.keys(out[c].classes).length; }) };
   },
+  // ---- Staff letters from the EGS Letters system (Management only; no letter text, just the record and its PDF) ----
+  letters: function (b, me) {
+    mustAdmin_(me);
+    const r = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + LETTERS_SHEET + '/export?format=csv&gid=' + LETTERS_GID,
+      { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) throw new Error('Could not read the letters (' + r.getResponseCode() + ').');
+    const rows = Utilities.parseCsv(r.getContentText('UTF-8')), h = rows.shift().map(function (x) { return String(x).trim(); });
+    const col = function (n) { return h.indexOf(n); }, keep = ['ID', 'Category', 'Ref No', 'Letter Date', 'Recipient', 'Subject', 'Status', 'PDF URL', 'Doc Type', 'Campus', 'Issued On', 'Verify Code'];
+    const list = rows.filter(function (v) { return v[col('Category')] === 'Staff' || b.all; }).map(function (v) {
+      const o = {}; keep.forEach(function (k) { o[k] = col(k) >= 0 ? String(v[col(k)] || '') : ''; }); return o;
+    });
+    return { letters: list };
+  },
   remove: function (b, me) {
     mustAdmin_(me);
     const d = load_(b.id);
@@ -278,6 +291,7 @@ const TT_CAMPUSES = ['Smart', 'Star'];          // the CBSE inspection timetable
 const TT_SUBJECT = { 'Q': 'Quran', 'K.B': 'Kids Bayan', 'I.S': 'Islamic Studies', 'IS': 'Islamic Studies', 'I.S / VE': 'Islamic Studies / Value Education',
   'Q / VE': 'Quran / Value Education', 'CS': 'Computer Science', 'Computer': 'Computer Science', 'PT': 'Physical Education', 'GK': 'General Knowledge',
   'EVS': 'Environmental Studies', 'Math': 'Maths', 'Social': 'Social Science' };
+const LETTERS_SHEET = '1lW32GJEqw5o6dEqCh4vskrBNBPmCOYkPtsLAi6S4Jqs', LETTERS_GID = 1009225884; // EGS Letters – Data → Letters tab
 const TT_GID = { Periods: 26473042, Classes: 820079382, Timetable: 1981657778 }; // tab IDs in the sheet (if a tab is re-created, update here)
 function ttRows_(tab) {
   const r = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + TT_SHEET + '/export?format=csv&gid=' + TT_GID[tab],
