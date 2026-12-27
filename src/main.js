@@ -1048,10 +1048,15 @@ async function loadContNotes(force) {
   if (!isStaffRole() || !['admin', 'office'].includes(myRole())) return (CONTN.list = []);
   if (!force && Date.now() - CONTN.at < 60000) return CONTN.list;
   try {
-    await loadContRead();
-    const since = new Date(Date.now() - 21 * 864e5).toISOString(), mc = myCampus(), rd = new Set(contReadGet());
-    const q = await getDocs(query(collection(db, 'students'), where('cont2728.at', '>=', since), limit(300)));
-    CONTN.list = q.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => !x.demo && (mc === 'BOTH' || x.campus === mc)).map((x) => {
+    // read-state from the account: at most every 5 minutes (or when asked)
+    if (force !== 'tick' || Date.now() - CONT_READ.at > 5 * 60000) await loadContRead();
+    // only answers newer than the last one we have – the first time, the last 21 days
+    const since = CONTN.maxAt || new Date(Date.now() - 21 * 864e5).toISOString(), mc = myCampus(), rd = new Set(contReadGet());
+    const q = await getDocs(query(collection(db, 'students'), where('cont2728.at', CONTN.maxAt ? '>' : '>=', since), limit(300)));
+    const fresh = q.docs.map((d) => ({ id: d.id, ...d.data() }));
+    fresh.forEach((x) => { const t = (x.cont2728 || {}).at; if (t && (!CONTN.maxAt || t > CONTN.maxAt)) CONTN.maxAt = t; });
+    const keep = new Map((CONTN.raw || []).map((x) => [x.id, x])); fresh.forEach((x) => keep.set(x.id, x)); CONTN.raw = [...keep.values()];
+    CONTN.list = CONTN.raw.filter((x) => !x.demo && (mc === 'BOTH' || x.campus === mc)).map((x) => {
       const c = x.cont2728 || {}, yes = c.choice === 'continue', id = `cont_${x.id}_${c.at}`;
       return { id, cont: true, sid: x.id, tag: 'cont', link: '?tab=cont', at: c.at, read: rd.has(id),
         title: yes ? 'Continue form – Continuing in 2027–28' : 'Continue form – Not continuing',
@@ -1085,7 +1090,7 @@ function bindBell() {
   paintBell(); pullTray().then(() => Promise.all([loadNotes(), loadContNotes()])).then(() => { paintBell(); popNew(); });
   bell.onclick = () => openNotes();
 }
-setInterval(() => { if (document.visibilityState === 'visible' && auth.currentUser) Promise.all([loadNotes(true), loadContNotes(true)]).then(() => { paintBell(); popNew(); }); }, 60000);
+setInterval(() => { if (document.visibilityState === 'visible' && auth.currentUser) Promise.all([loadNotes(true), loadContNotes('tick')]).then(() => { paintBell(); popNew(); }); }, 60000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && auth.currentUser) pullTray().then(() => Promise.all([loadNotes(true), loadContNotes(true)])).then(paintBell); });
 const noteIcon = (t) => (/^cont|continu/i.test(t) ? '🎓' : /conc/.test(t) ? '🏷️' : /slot/.test(t) ? '📅' : /pay|paid|receipt/.test(t) ? '💳' : /offer/.test(t) ? '🎉' : /enq|lead/.test(t) ? '📝' : '🔔');
 // mark one shown note (and every copy of it) as read
