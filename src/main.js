@@ -1086,7 +1086,7 @@ function bindBell() {
   bell.onclick = () => openNotes();
 }
 setInterval(() => { if (document.visibilityState === 'visible' && auth.currentUser) Promise.all([loadNotes(true), loadContNotes(true)]).then(() => { paintBell(); popNew(); }); }, 60000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && auth.currentUser) pullTray().then(() => loadNotes(true)).then(paintBell); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && auth.currentUser) pullTray().then(() => Promise.all([loadNotes(true), loadContNotes(true)])).then(paintBell); });
 const noteIcon = (t) => (/^cont|continu/i.test(t) ? '🎓' : /conc/.test(t) ? '🏷️' : /slot/.test(t) ? '📅' : /pay|paid|receipt/.test(t) ? '💳' : /offer/.test(t) ? '🎉' : /enq|lead/.test(t) ? '📝' : '🔔');
 // mark one shown note (and every copy of it) as read
 async function readNote(x) {
