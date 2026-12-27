@@ -1764,10 +1764,10 @@ async function apprShare(d) {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['home', 'Overview'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['appr', 'Approvals'], ['help', 'Help & FAQs']];
+const ALL_TABS = [['home', 'Overview'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['tt', 'Timetable'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['appr', 'Approvals'], ['help', 'Help & FAQs']];
 const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['home', 'dash', 'leads', 'enq', 'slots', 'rounds', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'appr', 'help'], accounts: ['home', 'fees', 'pay', 'conc', 'reports', 'students', 'classes', 'appr', 'help'], calldesk: ['home', 'dash', 'leads', 'enq', 'students', 'appr', 'help'], hr: ['rec', 'qp', 'staff', 'appr', 'help'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Overview', ['home']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['rec', 'staff']], ['More', ['appr', 'reports', 'settings', 'viewas']]];
+const NAV_GROUPS = [['Overview', ['home']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes', 'tt']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['rec', 'staff']], ['More', ['appr', 'reports', 'settings', 'viewas']]];
 // View as sits inside Settings for Management; the office and call desk see it in the menu
 const navKeep = (k, tabs) => !(k === 'viewas' && tabs.some((t) => t[0] === 'settings'));
 // pages that live inside another menu item (shown as small tabs at the top of that page)
@@ -1819,7 +1819,7 @@ function viewAdmin() {
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button[data-t]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
   $$('.side .sgh').forEach((h) => (h.onclick = () => { const g = h.closest('.sg'), shut = g.classList.toggle('shut'); h.setAttribute('aria-expanded', String(!shut)); const list = navShut().filter((x) => x !== h.dataset.g); if (shut) list.push(h.dataset.g); try { localStorage.setItem('egs_navshut', JSON.stringify(list)); } catch (e) { /* ignore */ } }));
-  ({ appr: paneApprovals, reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, fees: paneFees, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, rounds: paneRounds, home: paneHome, students: paneStudents, help: paneHelp, cont: paneContinue, classes: paneClasses, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ appr: paneApprovals, reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, fees: paneFees, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, rounds: paneRounds, home: paneHome, students: paneStudents, help: paneHelp, cont: paneContinue, classes: paneClasses, tt: paneTimetable, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 const navShut = () => { try { return JSON.parse(localStorage.getItem('egs_navshut') || '[]'); } catch (e) { return []; } };
@@ -6393,6 +6393,9 @@ async function ttShow(k) {
   const { hit, cand } = ttClass(tt, k);
   let cls = hit || cand[0];
   if (!cls) { box.textContent = 'The timetable for this class is not available yet.'; return; }
+  ttRender(box, tt, cls, !hit && cand.length > 1 ? cand : [], `${esc(k.grade || '')}${k.section ? ' – ' + esc(k.section) : ''} · ${esc(CAMPUSES[k.campus] || '')}`);
+}
+function ttRender(box, tt, cls, choices, sub) {
   const days = tt.days || ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
   const wd = new Date().toLocaleDateString('en-US', { weekday: 'long', timeZone: 'Asia/Kolkata' });
   let day = days.includes(wd) ? wd : days[0];
@@ -6401,19 +6404,44 @@ async function ttShow(k) {
     const used = Object.keys(rows).map(Number), last = used.length ? Math.max(...used) : 0;
     const list = (tt.periods || []).filter((p) => p.type !== 'Period' || Number(String(p.slot).replace(/\D/g, '')) <= last)
       .filter((p, i, a) => p.type === 'Period' || p.type === 'Assembly' || a.slice(i + 1).some((q) => q.type === 'Period'));
-    box.innerHTML = `${!hit && cand.length > 1 ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0">${cand.map((c) => `<button class="btn sm ${c === cls ? '' : 'ghost'}" data-tc="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
-      <div class="muted" style="margin:4px 0 8px">${esc(k.grade || '')}${k.section ? ' – ' + esc(k.section) : ''} · ${esc(CAMPUSES[k.campus] || '')}</div>
+    box.innerHTML = `${choices.length ? `<div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0">${choices.map((c) => `<button class="btn sm ${c === cls ? '' : 'ghost'}" data-tc="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
+      ${sub ? `<div class="muted" style="margin:4px 0 8px">${sub}</div>` : ''}
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:10px">${days.map((d) => `<button class="btn sm ${d === day ? '' : 'ghost'}" data-td="${d}">${d.slice(0, 3)}</button>`).join('')}</div>
       <table class="tttab" style="width:100%;border-collapse:collapse">${list.map((p) => {
-        const n = String(p.slot).replace(/\D/g, ''), sub = p.type === 'Period' ? rows[n] || '–' : p.label;
-        const dim = p.type !== 'Period';
-        return `<tr style="border-top:1px solid var(--line,#e5e7eb);${dim ? 'background:#f6f7fb;color:#64748b' : ''}"><td style="padding:8px 6px;white-space:nowrap;width:1%">${esc(p.start)}–${esc(p.end)}</td><td style="padding:8px 6px">${dim ? esc(sub) : `<small class="muted">${esc(p.label)}</small><br><b>${esc(sub)}</b>`}</td></tr>`;
+        const n = String(p.slot).replace(/\D/g, ''), dim = p.type !== 'Period', s2 = dim ? p.label : rows[n] || '–';
+        return `<tr style="border-top:1px solid var(--line,#e5e7eb);${dim ? 'background:#f6f7fb;color:#64748b' : ''}"><td style="padding:8px 6px;white-space:nowrap;width:1%">${esc(p.start)}–${esc(p.end)}</td><td style="padding:8px 6px">${dim ? esc(s2) : `<small class="muted">${esc(p.label)}</small><br><b>${esc(s2)}</b>`}</td></tr>`;
       }).join('')}</table>
       <p class="muted" style="font-size:12px;margin:10px 0 0">Saturday plans and special days are shared separately by the school.</p>`;
     $$('[data-td]', box).forEach((b) => (b.onclick = () => { day = b.dataset.td; draw(); }));
     $$('[data-tc]', box).forEach((b) => (b.onclick = () => { cls = b.dataset.tc; draw(); }));
   };
   draw();
+}
+const TT_ORDER = ['Pre KG', 'LKG', 'UKG', ...ROMAN.slice(1)];
+const ttSort = (a, b) => { const k = (c) => { const m = /^(Pre KG|LKG|UKG|[IVX]+)[\s-]*([A-Z]?)$/.exec(c) || [, c, '']; return [TT_ORDER.indexOf(m[1]), m[2]]; }; const x = k(a), y = k(b); return x[0] - y[0] || x[1].localeCompare(y[1]); };
+// Management: see the class timetables exactly as parents will (subjects only)
+async function paneTimetable() {
+  const pane = $('#pane');
+  pane.innerHTML = `<div class="card"><h2 style="margin-top:0">Class timetables</h2>
+    <p class="muted" style="margin:0 0 10px">Exactly what parents see – subjects and times only, no teacher names. Copied from the <b>EGS Timetable System</b> sheet; changes there appear here within a few hours.</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:6px"><span class="pill">Smart Campus: parents see it from <b>10 Jan 2027</b></span><span class="pill">Star Campus: <b>hidden from parents</b></span></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:end"><div><label for="ttc">Campus</label><select id="ttc"><option value="SMART">Smart Campus</option><option value="STAR">Star Campus</option></select></div>
+      <div><label for="ttk">Class</label><select id="ttk"></select></div><button class="btn ghost" id="ttr">Copy from sheet now</button><span class="muted" id="ttw"></span></div>
+    <div id="ttb" style="margin-top:12px" class="muted">Loading…</div></div>`;
+  let tt = null;
+  const load = async () => {
+    $('#ttb').textContent = 'Loading…';
+    tt = await ttLoad($('#ttc').value);
+    if (!tt) { $('#ttb').textContent = 'Not copied yet – press “Copy from sheet now”.'; $('#ttk').innerHTML = ''; return; }
+    const ks = Object.keys(tt.classes || {}).sort(ttSort);
+    $('#ttk').innerHTML = ks.map((c) => `<option>${esc(c)}</option>`).join('');
+    $('#ttw').textContent = tt.syncedAt ? 'Last copied ' + new Date(tt.syncedAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '';
+    show();
+  };
+  const show = () => { const c = $('#ttk').value; if (c) ttRender($('#ttb'), tt, c, [], ''); };
+  $('#ttc').onchange = load; $('#ttk').onchange = show;
+  $('#ttr').onclick = () => busy($('#ttr'), async () => { try { await callAppr({ action: 'ttsync', force: true }); toast('Copied from the timetable sheet.'); await load(); } catch (e) { toast(niceError(e)); } });
+  load();
 }
 function modalBox(title, inner, wide) {
   const m = document.createElement('div'); m.className = 'modal';
