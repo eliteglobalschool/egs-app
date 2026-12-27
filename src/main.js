@@ -1236,7 +1236,7 @@ const PARENT_FAQ = () => [
     ['Is the ₹500 refundable?', 'No. The Application &amp; Registration Fee is not refundable and not transferable.'],
     ['What is the ₹10,000 Advance Enrolment Fee?', 'After you submit the application form, you have a Reservation Period of 5 working days (Sundays not counted). Pay ₹10,000 within it and the Enrolment Fee becomes <b>₹20,000 instead of ₹25,000</b>. The countdown is on your child\'s card.'],
     ['Is there an Enrolment Fee Waiver at Smart Campus?', 'Yes. For Smart Campus applications made (₹500 paid) on or before <b>31 Jan 2027</b>, the Enrolment Fee is ₹0.'],
-    ['When are the balance fees due?', 'By <b>5 Mar 2027</b>, or within 3 working days of the admission offer, whichever is later.'],
+    ['When are the balance fees due?', 'Term 1 on or before <b>10 calendar days</b> from the day the school confirms the admission (<b>5 calendar days</b> for admissions confirmed from 06 Feb 2027). Term 2 on or before <b>10 Aug 2027</b>.'],
     ['Is the ₹10,000 refunded if admission is not offered, or if I withdraw?', 'Yes – in full, within 7 working days, if admission could not be offered, or if you withdraw in writing before paying the balance fees.'],
     ['What does the fee include?', 'The Term 1 fee is inclusive of the learning kit and accessories – books, notebooks, uniform material, school bag and stationery. They are not sold separately.'],
     ['Is there an Enrolment Fee for Pre-KG?', 'No. Pre-KG has no Enrolment Fee. The Pre-KG fee is ₹48,700 for the year: Term 1 ₹34,000 (inclusive of the learning kit) and Term 2 ₹14,700.'],
@@ -1247,7 +1247,7 @@ const PARENT_FAQ = () => [
     ['What is the Journey with Elite form, and by when?', () => `On the Home screen, tap <b>Review the 2027–28 plans</b>, then <b>Start</b> with your child\'s name and choose <b>Staying with Elite</b> or <b>Moving on from Elite</b>, on or before <b>${esc(niceDay(CONT_DEADLINE()))}</b>. You can change your answer until then.`],
     ['What is the Elite family benefit?', 'A reduction on the 2027–28 term fee for every returning student – from ₹1,500 to ₹10,000 depending on the class. Your child\'s own amount is on the card.'],
     ['When are the 2027–28 fees due?', () => `Term 1 (inclusive of the learning kit and accessories) by <b>${esc(ordDate(TERM1_DUE()))}</b>, and Term 2 by <b>${esc(ordDate(TERM2_DUE()))}</b>. Paying the full year in one payment saves a further ₹2,000.`],
-    ['My child is in Grade 5 at Star Campus.', 'Grade 6 onwards is at Smart Campus, Madhavaram. Your child gets an extra ₹2,000 campus-transfer benefit.'],
+    ['My child is in Grade 5 at Star Campus.', 'Grade 6 onwards is at Smart Campus, Madhavaram. A Star Campus Grade 5 student moving to Smart Campus Grade 6 gets a ₹2,000 campus transfer concession on the tuition, on top of the ₹7,000 Elite family benefit – ₹9,000 in all.'],
     ['What is Big Savings?', 'Pay the tuition fees for 3 years (Silver, 7% off), 5 years (Gold, 10% off) or 7 years (Platinum, 15% off) in advance, at the 2027–28 rate. In the form, tap <b>See the figures</b> under "How would you like to pay?" to see your child\'s amounts, then choose "Tell me about Big Savings" and Accounts will call you.'],
     ['Are after-school sports included?', '<b>Smart Campus, Madhavaram:</b> yes – one martial art and one sport are included in the fee. <b>Star Campus, Villivakkam:</b> not included – optional, ₹2,800 a term for one sport.'],
     ['What is not included in the fee?', 'School transport (by route and stop); after-school sports at Star Campus (included at Smart Campus); evening classes, extra-curricular and enrichment programmes (optional, details shared before each begins); and optional costs such as field trips, competition and Olympiad fees, event costumes, extra uniform sets and replacing lost books or ID cards.'],
@@ -3624,7 +3624,7 @@ async function paneEnquiries() {
   const g6 = live.filter((s) => feeInfo(s).showAdvance).map((s) => { const f = feeInfo(s); return { s, l: leadBy[s.parentMobile], since: paidOn(s), note: `${esc(N('advanceFee'))} ₹10,000 not paid – ${esc(N('reservation'))} ends <b>${esc(dmy(f.resEnd))}</b>` }; });
   const g7 = live.filter((s) => s.status === 'Slot booked' && s.slot?.date && s.slot.date <= plus(td, 2)).map((s) => ({ s, l: leadBy[s.parentMobile], since: s.slot.date < td ? s.slot.date : paidOn(s),
     note: s.slot.date < td ? `<span class="err" style="margin:0">Missed the ${esc(N('slot'))} on ${esc(dmy(s.slot.date))}</span> – call to rebook` : `${esc(N('slot'))} <b>${s.slot.date === td ? 'today' : esc(dmy(s.slot.date))}</b>, ${esc(s.slot.time || '')} – remind to bring the original documents` }));
-  const g8 = live.filter((s) => s.status === 'Admission Offered' && feeInfo(s).balance > 0).map((s) => { const f = feeInfo(s); return { s, l: leadBy[s.parentMobile], since: tsIso(s.offeredAt) || paidOn(s), note: `Admission offered – balance <b>${rupees(f.balance)}</b> due ${esc(dmy(f.due))}${f.due < td ? ' <span class="err" style="margin:0">(overdue)</span>' : ''}` }; });
+  const g8 = live.filter((s) => s.status === 'Admission Offered' && feeInfo(s).balance > 0).map((s) => { const f = feeInfo(s); return { s, l: leadBy[s.parentMobile], since: tsIso(s.offeredAt) || paidOn(s), note: `Admission offered – balance <b>${rupees(f.balance)}</b> due on or before ${esc(dmy(f.due))}${f.due < td ? ' <span class="err" style="margin:0">(overdue)</span>' : ''}` }; });
   const g9 = live.filter((s) => ['Documents verified', 'Interaction done', 'Parents Meeting done'].includes(s.status) || (s.status === 'Admission Offered' && feeInfo(s).balance <= 0)).map((s) => ({ s, l: leadBy[s.parentMobile], since: paidOn(s), note: `With the office: <b>${esc(s.status === 'Admission Offered' ? 'fees paid – confirm enrolment' : s.status)}</b>` }));
   const g10 = live.filter((s) => s.status === 'Enrolment Confirmed' && !s.section).map((s) => ({ s, l: leadBy[s.parentMobile], since: paidOn(s), note: `Enrolment confirmed – <b>class section not given yet</b> (${esc(s.grade || '')})` }));
   const old = (r) => (r.since ? Date.parse(r.since) : 0);
@@ -3940,7 +3940,7 @@ function viewPayFirst(k) {
         <li><b>${esc(N('assessment'))}</b> – about 2 hours with your child.</li>
         <li><b>${esc(N('parentsMeeting'))}</b> – with the Principal and Vice Principal, the same day or the next working day.</li>
         <li><b>${esc(N('offered'))}</b> – decided on age, documents and seats; the admission number is sent on WhatsApp.</li>
-        <li><b>Balance fees</b> – by 5 March 2027, or within 3 working days of the offer.</li>
+        <li><b>Term 1 fee</b> – on or before 10 calendar days from the day the admission is confirmed (5 calendar days from 06 Feb 2027).</li>
         <li><b>${esc(N('confirmed'))}</b> – books and kits by 5 April 2027; school reopens on 7 April 2027.</li>
       </ol></details>
     <div class="pfhelp">🤝 <b>Need help at any step?</b> We're happy to guide you. Smart Campus <a href="tel:+919677792342">96777 92342</a> · Star Campus <a href="tel:+919498070404">94980 70404</a></div>
@@ -3973,7 +3973,7 @@ function viewAppIntro(k) {
     `<b>${N('assessment')}</b> – about 2 hours with your child. It is not an entrance test.`,
     `<b>${N('parentsMeeting')}</b> – with the Principal and Vice Principal, the same day or the next working day.`,
     `<b>${N('offered')}</b> – decided on age, documents and seats; admission number sent on WhatsApp.`,
-    `<b>Balance fees</b> – by 5 March 2027, or within 3 working days of the offer.`,
+    `<b>Term 1 fee</b> – on or before 10 calendar days from the day the admission is confirmed (5 calendar days from 06 Feb 2027).`,
     `<b>${N('confirmed')}</b> – books and kits by 5 April 2027; school reopens 7 April 2027.`
   ];
   const docLine = (d) => `<li>${esc(d.l)}${d.req ? ' <b class="rq">*</b>' : ''}${d.n ? ` <span class="muted">– ${esc(d.n)}</span>` : ''}</li>`;
@@ -4421,7 +4421,7 @@ const FEE = {
   app: 500, enrol: 25000, advance: 10000, concession: 5000,
   waiverSmartTill: '2027-01-31',                                       // Smart: Enrolment Fee ₹0 if ₹500 paid by this date
   concessionFrom: { SMART: '2027-02-01', STAR: '2000-01-01' }, concessionTill: '2027-02-28',
-  balanceBy: '2027-03-05'
+  tenDaysTill: '2027-02-05'
 };
 const isoDay = (d) => { const x = d?.toDate ? d.toDate() : new Date(d); return isNaN(x) ? '' : new Date(x.getTime() + 330 * 60000).toISOString().slice(0, 10); };
 // Day 0 = day the ₹500 is paid; then 5 working days, Sundays not counted. Ends 11:59 pm.
@@ -4777,7 +4777,8 @@ function feeInfo(s) {
   const paidAfter = (s.payments || []).reduce((t, p) => t + (Number(p.amount) || 0), 0);
   const balance = Math.max(0, enrol - advPaid - paidAfter);
   const offerDay = s.offeredAt ? isoDay(s.offeredAt) : '';
-  const due = offerDay ? [FEE.balanceBy, addWorkingDays(offerDay, 3)].sort().pop() : FEE.balanceBy;
+  // Term 1: on or before 10 calendar days from the day the school confirms the admission (5 calendar days for admissions confirmed from 06 Feb 2027)
+  const due = offerDay ? isoDay(new Date(new Date(offerDay + 'T12:00:00+05:30').getTime() + (offerDay <= FEE.tenDaysTill ? 10 : 5) * 864e5)) : '';
   return { day0, resEnd, today, waiver, canConcession, inReservation: !!resEnd && today <= resEnd, advOnTime, advPaid, enrol, balance, due,
     showAdvance: !!canConcession && !s.advanceFee && !!resEnd && today <= resEnd && STATUS.indexOf(s.status || 'Enquiry') < STATUS.indexOf('Admission Offered') };
 }
@@ -4883,7 +4884,7 @@ function parentNext(k) {
   if (['Slot booked', 'Documents verified', 'Interaction done'].includes(st) && k.slot) out += box(`<b>${esc(N('slot'))}:</b> ${esc(niceDay(k.slot.date))}, ${esc(k.slot.time)} at ${esc(campusShort(k.campus))}. Please bring the original documents with one photocopy each.${st === 'Slot booked' && !(k.slotChanges > 0) ? `<div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost small" data-slot="${k.id}">Change the slot (once)</button>${slotCancelOpen(k) ? `<button class="btn ghost small" data-slotx="${k.id}" style="color:#B3261E;border-color:#E3B6B2">Cancel this slot</button>` : ''}</div>` : ''}${st === 'Slot booked' && !slotCancelOpen(k) ? `<div class="small muted" style="margin-top:8px">To cancel ${k.slotChanges > 0 ? 'or change ' : ''}now, please call the campus office: ${k.campus === 'STAR' ? '94980 70404' : '96777 92342'}.</div>` : ''}`);
   if (st === 'Parents Meeting done') out += box('Thank you for meeting us. The school will send you the admission decision on WhatsApp.');
   if (st === 'Admission Offered') {
-    out += box(`<b>${esc(N('offered'))}.</b> Admission No. <b>${esc(k.admissionNo || '')}</b>.<br>${esc(N('enrolFee'))}: ₹${f.enrol.toLocaleString('en-IN')}${f.advPaid ? ` · paid ₹${f.advPaid.toLocaleString('en-IN')}` : ''} · <b>balance ₹${f.balance.toLocaleString('en-IN')}</b>, due by <b>${esc(niceDay(f.due))}</b>. Term 1 Fee (inclusive of the learning kit), Term 2 Fee and transport charges as per the fee schedule.
+    out += box(`<b>${esc(N('offered'))}.</b> Admission No. <b>${esc(k.admissionNo || '')}</b>.<br>${esc(N('enrolFee'))}: ₹${f.enrol.toLocaleString('en-IN')}${f.advPaid ? ` · paid ₹${f.advPaid.toLocaleString('en-IN')}` : ''} · <b>balance ₹${f.balance.toLocaleString('en-IN')}</b>, due on or before <b>${esc(niceDay(f.due))}</b>. Term 1 Fee (inclusive of the learning kit), Term 2 Fee and transport charges as per the fee schedule.
       ${pp.balance && !(k.payments || []).some((p) => p.ref === pp.balance.utr) ? `<div class="small" style="margin-top:6px">Your payment (ref. ${esc(pp.balance.utr)}) is being checked.</div>` : f.balance && payOn(k.campus) ? `<button class="btn block" data-bal="${k.id}" style="margin-top:10px">Pay balance ₹${f.balance.toLocaleString('en-IN')}</button>` : ''}`, 'carried');
   }
   if (k.appUnlocked) out += box('<b>The office has opened your application form for corrections.</b> Please correct it and submit again.', 'note adv');
@@ -4914,7 +4915,7 @@ const SILAMBAM_SVG = '<svg viewBox="0 0 32 32" width="26" height="26" aria-hidde
 const STAR_SPORTS = ['Silambam', 'Karate', 'Football'];
 const SPORT_ICON = { Karate: '🥋', Silambam: SILAMBAM_SVG, Basketball: '🏀', Cricket: '🏏', Football: '⚽', 'Table tennis': '🏓', Throwball: '🤾', Volleyball: '🏐', 'Basic fitness': '💪' };
 // One family banner on Home (instead of a card under every child)
-// ---------- Elite Family Referral 2027–28 (one code per new student, locked to the referring family) ----------
+// ---------- Elite Family Referral 2027–28 (one code per new FAMILY, locked to the referring family) ----------
 const REF_AMOUNT = 5000, REF_CAP = 3, REF_YEAR = '2027-28';
 const REF_RULES = [
   'This referral benefit is for the <b>2027–28 academic year</b> only.',
@@ -4923,10 +4924,10 @@ const REF_RULES = [
   'The new family must give <b>your name and your registered mobile number</b> (the number you use with the school) at the admissions office <b>at the time the admission is confirmed</b>. It cannot be added later.',
   'After the new child\'s <b>Term 1 fee is paid</b>, the school sends the new family a <b>referral code</b> on WhatsApp, and they pass it on to you. No code is issued if the family joins on their own without naming a referring parent.',
   'Enter the code on the <b>Payments</b> page of the app and choose your child. <b>₹5,000 comes off that child\'s tuition fee.</b> You can redeem it against the Term 1 or Term 2 fee.',
-  'One code is made for each new child who joins. A family can use up to <b>3 codes (₹15,000)</b> in 2027–28, all on one child or spread across your children, as you wish.',
+  'One code is made for each <b>new family</b> who joins – a new family with two or more children still gives one code. A family can use up to <b>3 codes (₹15,000)</b> in 2027–28, all on one child or spread across your children, as you wish.',
   'Each code works only for the family it was made for, and only once. It is not paid in cash and cannot be transferred to a bank account or to a student outside your family. It can be carried over to the next year only if the full year\'s fee has already been paid.',
-  'If the new child leaves and their fee is refunded, the referral benefit is cancelled. If your own child does not continue, the unused benefit lapses.',
-  'Each new child can be referred by one family only. The school checks every referral, and its decision is final. A false referral cancels the benefit.'];
+  'If the new family\'s child leaves and the fee is refunded, the referral benefit is cancelled. If your own child does not continue, the unused benefit lapses.',
+  'Each new family can be referred by one family only. The school checks every referral, and its decision is final. A false referral cancels the benefit.'];
 const REF_ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newRefCode = () => { const a = new Uint32Array(8); crypto.getRandomValues(a); return 'ELITE-R-' + [...a].map((x) => REF_ALPHA[x % REF_ALPHA.length]).join(''); };
 const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^ELITER/, '');
@@ -5082,6 +5083,8 @@ async function bindRefStaff(s, reload) {
     out.innerHTML = `<button class="btn gold small" id="rf_make">Make the referral code and send it on WhatsApp</button>`;
     $('#rf_make').onclick = () => busy($('#rf_make'), async () => {
       const iss = await refBlockers(s, r.familyId);
+      // one code per new family: a brother or sister already gave a code
+      try { const sib = (await getDocs(query(collection(db, 'refcodes'), where('newFamilyId', '==', s.familyId)))).docs.map((d) => d.data()).filter((x) => x.status !== 'cancelled' && x.newStudentId !== s.id); if (sib.length) iss.push(`A referral code was already made for this family (for ${sib[0].newStudentName || 'a brother or sister'}). The benefit is one code per new family.`); } catch (e) { /* checked again by the office */ }
       if (iss.length) { out.innerHTML = `<div class="note agebad"><b>No code – this referral cannot be accepted:</b><ul style="margin:6px 0 0 18px;padding:0">${iss.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`; return; }
       const code = newRefCode();
       try {
@@ -5860,7 +5863,7 @@ function officeSteps(s, inRounds) {
   if (!inRounds && st === 'Parents Meeting done' && !s.prinSigned) P.other += `<div class="note" style="margin:0 0 8px">Waiting for the Principal to sign off the Parents Meeting (Admission rounds card above).</div>`;
   if (!inRounds && st === 'Parents Meeting done') P.other += `<div class="row"><button class="btn small" data-a="offer" ${s.prinSigned ? '' : 'disabled title="Waiting for the Principal\'s sign-off"'}>${esc(N('offered'))} + give number</button><button class="btn ghost small" data-a="notoffered">${esc(N('notOffered'))}</button></div><p class="small muted">Admission is decided only on age, documents and seat availability.</p>`;
   if (st === 'Admission Offered') {
-    P.fees += `<p style="margin:0 0 6px">${esc(N('enrolFee'))} ₹${f.enrol.toLocaleString('en-IN')} · paid ₹${(f.enrol - f.balance).toLocaleString('en-IN')} · <b>balance ₹${f.balance.toLocaleString('en-IN')}</b> due ${esc(niceDay(f.due))}</p>`;
+    P.fees += `<p style="margin:0 0 6px">${esc(N('enrolFee'))} ₹${f.enrol.toLocaleString('en-IN')} · paid ₹${(f.enrol - f.balance).toLocaleString('en-IN')} · <b>balance ₹${f.balance.toLocaleString('en-IN')}</b> due on or before ${esc(niceDay(f.due))}</p>`;
     if (f.balance) P.fees += rec('bal', 'Balance', f.balance, pp.balance);
     P.confirm += `<button class="btn small" data-a="confirm" ${f.balance ? 'disabled title="Balance not paid yet"' : ''}>${esc(N('confirmed'))}</button>`;
   }
@@ -6919,8 +6922,8 @@ const KIT_FEE_2728 = 9800;
 // Pre-KG (both campuses): tuition 42,700 + kit 6,000 = 48,700; Term 1 is one payment of 34,000, Term 2 the balance; no Enrolment Fee
 const PREKG_2728 = { term: 42700, kit: 6000, t1: 34000 };
 const CONC_TYPES = [
-  ['staff', 'Staff child', 'pct', 25], ['vp', "Vice Principal's child", 'pct', 50], ['tiger', 'Tiger / Sensorisch', 'pct', 20],
-  ['referral', "Referral (for the referring parent's child)", 'amt', 5000], ['transfer', 'Star Grade 5 → Smart Grade 6 transfer', 'amt', 2000],
+  ['staff', "EGS Staff's child", 'pct', 25], ['vp', "Principal's / Vice Principal's / EGS Coordinator's child", 'pct', 50], ['tiger', "Tiger Staff's / Sensorisch Staff's child", 'pct', 20],
+  ['referral', "Referral (for the referring parent's child)", 'amt', 5000], ['transfer', 'Campus transfer: Star Grade 5 → Smart Grade 6', 'amt', 2000],
   ['sibling', 'Sibling', 'pct', 0], ['returning', 'Returning student benefit', 'amt', 0], ['special', 'Special concession', 'amt', 0],
 ];
 const CONC_HEADS = [['term', 'Term (tuition) fee'], ['enrol', 'Enrolment Fee'], ['kit', 'Kit fee'], ['all', 'Term fee + kit']];
