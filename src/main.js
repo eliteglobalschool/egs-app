@@ -6484,7 +6484,7 @@ const LV_CSS = `<style id="lvcss">
 .lvh .m{color:#64748b;font-size:14px;margin-top:2px}
 .lvpill{border-radius:99px;padding:4px 12px;font-size:13px;font-weight:700;white-space:nowrap}
 .lvq{background:#FFF4DB;border-radius:12px;padding:10px 12px;margin-top:8px;font-size:14px}
-.lvcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+.lvcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,430px),1fr));gap:16px}
 .lvc{background:#fff;border:1px solid #E7EAF1;border-radius:20px;padding:20px 22px;display:flex;flex-direction:column;gap:12px}
 .lvc .hd{display:flex;gap:12px;align-items:center}.lvav{width:52px;height:52px;border-radius:50%;background:#EEF2FB;color:#24408E;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:18px;flex:none}
 .lvc .hd b{font-size:18px;color:#14213d;text-decoration:underline dotted #c7cfe0;text-underline-offset:4px}.lvc .hd small{display:block;color:#64748b;font-size:14px}
