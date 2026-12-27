@@ -219,7 +219,8 @@ const ACTIONS = {
   remove: function (b, me) {
     mustAdmin_(me);
     const d = load_(b.id);
-    if (!/^TEST\b/i.test(d.data.title)) throw new Error('Only documents whose title starts with TEST can be removed.');
+    // Only test documents, or documents that were withdrawn or rejected – never an approved one
+    if (!/^TEST\b/i.test(d.data.title) && ['withdrawn', 'rejected'].indexOf(d.data.status) < 0) throw new Error('Only a withdrawn or rejected document can be deleted.');
     try { DriveApp.getFileById(d.data.fileId).setTrashed(true); } catch (e) { /* already gone */ }
     fsReq_('delete', FS + COL + '/' + b.id);
     return {};
