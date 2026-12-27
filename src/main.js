@@ -6554,7 +6554,7 @@ async function paneLeave() {
     const clean = (r) => { Object.keys(r).forEach((k) => { if (typeof r[k] === 'string' && /^\s*[-–]?\s*$/.test(r[k])) r[k] = ''; }); return r; };
     const rq = (o.requests || []).map(clean), rv = (o.revokes || []).map(clean);
     const row = (r) => `<div style="border-top:1px solid var(--line,#e5e7eb);padding:12px 0">
-      <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><b class="grow">${esc(r.name)} <span class="small muted">· ${esc(r.campus || '')}${r.department ? ' · ' + esc(r.department) : ''}</span></b><span class="small muted">sent ${esc(/T00:00|^\d{4}-\d{2}-\d{2}$/.test(String(r.submittedAt)) ? dmy(r.submittedAt) : dmyTime(r.submittedAt))}</span></div>
+      <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><b class="grow">${esc(r.name)} <span class="small muted">· ${esc(r.campus || '')}${r.department ? ' · ' + esc(r.department) : ''}</span></b><span class="small muted">sent ${esc((() => { const d = new Date(r.submittedAt); return isNaN(d) || (d.getUTCHours() * 60 + d.getUTCMinutes() + 330) % 1440 === 0; })() ? dmy(r.submittedAt) : dmyTime(r.submittedAt))}</span></div>
       <div><b>${esc(r.leaveType)}</b> · ${lvWhen(r)} <span class="small muted">(${lvLen(r)}${r.duration && r.duration !== 'Full Day' && r.duration !== 'Hourly Permission' ? ', ' + esc(r.duration) : ''})</span>${r.reapplied ? ' <span class="pill">re-applied</span>' : ''}</div>
       ${r.reason ? `<div class="small">${esc(r.reason)}</div>` : ''}${r.notes ? `<div class="small muted">${esc(r.notes)}</div>` : ''}
       ${r.complianceFlag ? `<div class="small" style="background:#FFF4F2;color:#B42318;border-radius:8px;padding:6px 8px;margin-top:6px">⚠ ${esc(r.complianceFlag)}</div>` : ''}
