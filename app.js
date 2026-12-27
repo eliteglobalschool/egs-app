@@ -1282,8 +1282,8 @@ You can pay at the campus office. If already paid, please ignore this message.
 .lvbox{background:#fff;border:1px solid #E7EAF1;border-radius:20px;padding:20px 22px}
 .lvbox h3{margin:0 0 6px;font-size:20px;color:#14213d}
 .lvh{border-top:1px solid #EEF0F5;padding:14px 0}.lvh:first-of-type{border-top:0}
-.lvh .n{display:flex;justify-content:space-between;gap:8px;align-items:center}.lvh .n b{font-size:16px;color:#14213d}
-.lvh .m{color:#64748b;font-size:14px;margin-top:2px}
+.lvh .lvn{display:flex;justify-content:space-between;gap:8px;align-items:center}.lvh .lvn b{font-size:16px;color:#14213d}
+.lvh .lvm{color:#64748b;font-size:14px;margin-top:2px}
 .lvpill{border-radius:99px;padding:4px 12px;font-size:13px;font-weight:700;white-space:nowrap}
 .lvq{background:#FFF4DB;border-radius:12px;padding:10px 12px;margin-top:8px;font-size:14px}
 .lvcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,430px),1fr));gap:16px}
@@ -1309,9 +1309,9 @@ You can pay at the campus office. If already paid, please ignore this message.
       <div style="display:flex;flex-direction:column;gap:18px">
         <button class="lvgo" id="lvnew">\u270F\uFE0F Apply for Leave / Permission</button>
         <div class="lvbox"><h3>My Request History</h3>
-          ${f.length?f.map(B=>`<div class="lvh"><div class="n"><b>${h(B.leaveType)}</b>${i1(B.revokeStatus?"Revoke "+B.revokeStatus.toLowerCase():B.status)}</div>
-            <div class="m">${h(B.duration||"")} \xB7 ${B.duration==="Hourly Permission"?`${Af(B.fromDate)} \xB7 ${h(B.fromTime||"")}\u2013${h(B.toTime||"")}`:B.toDate&&B.toDate!==B.fromDate?`${Af(B.fromDate)} to ${Af(B.toDate)}`:Af(B.fromDate)} \xB7 ${mV(B)}</div>
-            ${B.rejectionReason?`<div class="m" style="color:#B42318">Reason: ${h(B.rejectionReason)}</div>`:""}
+          ${f.length?f.map(B=>`<div class="lvh"><div class="lvn"><b>${h(B.leaveType)}</b>${i1(B.revokeStatus?"Revoke "+B.revokeStatus.toLowerCase():B.status)}</div>
+            <div class="lvm">${h(B.duration||"")} \xB7 ${B.duration==="Hourly Permission"?`${Af(B.fromDate)} \xB7 ${h(B.fromTime||"")}\u2013${h(B.toTime||"")}`:B.toDate&&B.toDate!==B.fromDate?`${Af(B.fromDate)} to ${Af(B.toDate)}`:Af(B.fromDate)} \xB7 ${mV(B)}</div>
+            ${B.rejectionReason?`<div class="lvm" style="color:#B42318">Reason: ${h(B.rejectionReason)}</div>`:""}
             ${B.awaitingReply?`<div class="lvq"><b>The school asked:</b> ${h(B.adminComment)}<div class="row" style="gap:6px;margin-top:6px"><input id="lvr_${h(B.requestId)}" placeholder="Your reply"><button class="btn small" data-lvreply="${h(B.requestId)}">Send</button></div></div>`:""}
             ${B.canRevoke?`<button class="btn ghost small" style="margin-top:8px" data-lvrev="${h(B.requestId)}">Cancel this leave</button>`:""}</div>`).join(""):'<p class="muted" style="margin:0">No leave requests yet.</p>'}
           ${a.length>5&&!u?`<button class="btn ghost small" id="lvall" style="margin-top:8px">Show all ${a.length}</button>`:""}</div>

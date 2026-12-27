@@ -6480,8 +6480,8 @@ const LV_CSS = `<style id="lvcss">
 .lvbox{background:#fff;border:1px solid #E7EAF1;border-radius:20px;padding:20px 22px}
 .lvbox h3{margin:0 0 6px;font-size:20px;color:#14213d}
 .lvh{border-top:1px solid #EEF0F5;padding:14px 0}.lvh:first-of-type{border-top:0}
-.lvh .n{display:flex;justify-content:space-between;gap:8px;align-items:center}.lvh .n b{font-size:16px;color:#14213d}
-.lvh .m{color:#64748b;font-size:14px;margin-top:2px}
+.lvh .lvn{display:flex;justify-content:space-between;gap:8px;align-items:center}.lvh .lvn b{font-size:16px;color:#14213d}
+.lvh .lvm{color:#64748b;font-size:14px;margin-top:2px}
 .lvpill{border-radius:99px;padding:4px 12px;font-size:13px;font-weight:700;white-space:nowrap}
 .lvq{background:#FFF4DB;border-radius:12px;padding:10px 12px;margin-top:8px;font-size:14px}
 .lvcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,430px),1fr));gap:16px}
@@ -6528,9 +6528,9 @@ async function leaveCard(box, opts = {}) {
       <div style="display:flex;flex-direction:column;gap:18px">
         <button class="lvgo" id="lvnew">✏️ Apply for Leave / Permission</button>
         <div class="lvbox"><h3>My Request History</h3>
-          ${rows.length ? rows.map((r) => `<div class="lvh"><div class="n"><b>${esc(r.leaveType)}</b>${lvPill2(r.revokeStatus ? 'Revoke ' + r.revokeStatus.toLowerCase() : r.status)}</div>
-            <div class="m">${esc(r.duration || '')} · ${r.duration === 'Hourly Permission' ? `${lvDash(r.fromDate)} · ${esc(r.fromTime || '')}–${esc(r.toTime || '')}` : r.toDate && r.toDate !== r.fromDate ? `${lvDash(r.fromDate)} to ${lvDash(r.toDate)}` : lvDash(r.fromDate)} · ${lvLen(r)}</div>
-            ${r.rejectionReason ? `<div class="m" style="color:#B42318">Reason: ${esc(r.rejectionReason)}</div>` : ''}
+          ${rows.length ? rows.map((r) => `<div class="lvh"><div class="lvn"><b>${esc(r.leaveType)}</b>${lvPill2(r.revokeStatus ? 'Revoke ' + r.revokeStatus.toLowerCase() : r.status)}</div>
+            <div class="lvm">${esc(r.duration || '')} · ${r.duration === 'Hourly Permission' ? `${lvDash(r.fromDate)} · ${esc(r.fromTime || '')}–${esc(r.toTime || '')}` : r.toDate && r.toDate !== r.fromDate ? `${lvDash(r.fromDate)} to ${lvDash(r.toDate)}` : lvDash(r.fromDate)} · ${lvLen(r)}</div>
+            ${r.rejectionReason ? `<div class="lvm" style="color:#B42318">Reason: ${esc(r.rejectionReason)}</div>` : ''}
             ${r.awaitingReply ? `<div class="lvq"><b>The school asked:</b> ${esc(r.adminComment)}<div class="row" style="gap:6px;margin-top:6px"><input id="lvr_${esc(r.requestId)}" placeholder="Your reply"><button class="btn small" data-lvreply="${esc(r.requestId)}">Send</button></div></div>` : ''}
             ${r.canRevoke ? `<button class="btn ghost small" style="margin-top:8px" data-lvrev="${esc(r.requestId)}">Cancel this leave</button>` : ''}</div>`).join('') : '<p class="muted" style="margin:0">No leave requests yet.</p>'}
           ${h.length > 5 && !all ? `<button class="btn ghost small" id="lvall" style="margin-top:8px">Show all ${h.length}</button>` : ''}</div>
