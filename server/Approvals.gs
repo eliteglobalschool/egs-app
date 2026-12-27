@@ -69,6 +69,7 @@ const ACTIONS = {
     };
     const id = fsCreate_(COL, docObj);
     approvers.forEach(function (a) {
+      note_(a.uid, 'Approval needed: ' + title, 'From ' + me.name + ' · ' + ref + ' · read the PDF and approve', '?appr=' + id);
       mail_(a.email, 'Approval needed: ' + title, card_({
         tone: 'amber', badge: 'APPROVAL NEEDED', hello: a.name,
         lead: '<b>' + esc_(me.name) + '</b> has sent a document for your approval.',
@@ -134,16 +135,16 @@ const ACTIONS = {
       data.seals = (cs === 'BOTH' ? ['STAR', 'SMART'] : cs === 'NONE' ? [] : [cs]).map(function (k) { return img_('settings/apprSeal_' + k); }).filter(Boolean);
       data.history.push({ at: now, by: 'System', what: 'Approved by all: ' + data.approvers.map(function (x) { return x.name; }).join(', ') }); }
     fsPatch_(COL + '/' + b.id, { decisions: data.decisions, history: data.history, status: data.status, approvedAt: data.approvedAt || null, seals: data.seals || [] }, d.updateTime);
-    mail_(a.email, 'You ' + (s.d === 'reject' ? 'rejected' : 'approved') + ': ' + data.title, card_({
-      tone: s.d === 'reject' ? 'red' : 'green', badge: s.d === 'reject' ? 'YOU REJECTED' : 'YOU APPROVED',
-      lead: 'This confirms your decision.',
-      rows: [['Document', data.title], ['Reference', data.ref], ['Your decision', s.d === 'reject' ? 'Rejected' : 'Approved'], ['On', ist_(now)]].concat(reason ? [['Reason', reason]] : [])
-        .concat([['Status', data.status === 'approved' ? 'Approved by everyone' : data.status === 'rejected' ? 'Rejected' : 'Waiting for: ' + data.approvers.filter(function (x) { return !data.decisions[x.uid]; }).map(function (x) { return x.name; }).join(', ')]]),
-      button: ['Open in the app', APP_URL], fp: data.sha256,
-      after: 'If this was not you, please tell the Vice Principal at once.' }));
+    // each decision: a bell notification to the sender (no email)
+    const doneN = data.approvers.filter(function (x) { return (data.decisions[x.uid] || {}).status === 'approved'; }).length;
+    if (data.status === 'pending' && data.createdBy && data.createdBy.uid !== me.uid)
+      note_(data.createdBy.uid, a.name + ' approved: ' + data.title, doneN + ' of ' + data.approvers.length + ' approved · waiting for ' + data.approvers.filter(function (x) { return !data.decisions[x.uid]; }).map(function (x) { return x.name; }).join(', '), '?appr=' + b.id);
     if (data.status !== 'pending') {
       const ok = data.status === 'approved';
-      mail_(data.createdBy.email, (ok ? 'Approved by all: ' : 'Rejected: ') + data.title, card_({
+      const told = {};
+      [data.createdBy].concat(data.approvers).forEach(function (x) { if (!x || !x.uid || told[x.uid]) return; told[x.uid] = 1;
+        note_(x.uid, (ok ? 'Approved by everyone: ' : 'Rejected: ') + data.title, ok ? data.ref + ' · the stamped copy is ready – open it to download or share' : a.name + ' rejected it' + (reason ? ' · ' + reason : ''), '?appr=' + b.id); });
+      if (!ok) mail_(data.createdBy.email, (ok ? 'Approved by all: ' : 'Rejected: ') + data.title, card_({
         tone: ok ? 'green' : 'red', badge: ok ? 'APPROVED BY EVERYONE' : 'REJECTED',
         lead: ok ? 'Everyone has approved this document.' : 'This document was rejected.',
         rows: [['Document', data.title], ['Reference', data.ref]].concat(data.approvers.map(function (x) { const y = data.decisions[x.uid] || {}; return [x.name, (y.status === 'approved' ? '✓ Approved' : y.status === 'rejected' ? '✗ Rejected' : '–') + (y.at ? ' · ' + ist_(y.at) : '')]; }))
@@ -196,6 +197,12 @@ const ACTIONS = {
     const shares = (data.shares || []).concat([{ at: now, by: me.name, groups: String(b.groups || '').slice(0, 300), count: uids.length }]);
     data.history.push({ at: now, by: me.name, what: 'Shared with ' + (b.groups || uids.length + ' people') });
     fsPatch_(COL + '/' + b.id, { readers: readers, shares: shares, status: 'shared', history: data.history }, d.updateTime);
+    // a bell notification for each person who receives it now (in batches)
+    const fresh = uids.filter(function (u) { return data.readers.indexOf(u) < 0 && u !== me.uid; });
+    for (let i = 0; i < fresh.length; i += 200) {
+      try { fsReq_('post', FS.slice(0, -1) + ':commit', { writes: fresh.slice(i, i + 200).map(function (u) { return { update: { name: FS.replace('https://firestore.googleapis.com/v1/', '') + 'notes/' + Utilities.getUuid().replace(/-/g, ''),
+        fields: toFields_({ uid: u, title: 'New document: ' + data.title, body: 'Approved · ' + data.ref + ' · shared by ' + me.name, link: '?appr=' + b.id, tag: 'appr', at: now, read: false }) } }; }) }); } catch (e) { /* the bell is a convenience */ }
+    }
     return { count: uids.length };
   },
 
@@ -268,6 +275,11 @@ function fsReq_(method, url, body) {
 function fsGet_(path) {
   const j = fsReq_('get', FS + path);
   return j ? { data: fromFields_(j.fields || {}), updateTime: j.updateTime } : null;
+}
+// A notification in the app's bell (🔔) – the same 'notes' the rest of the app uses
+function note_(uid, title, body, link, tag) {
+  if (!uid) return;
+  try { fsCreate_('notes', { uid: uid, title: String(title).slice(0, 120), body: String(body || '').slice(0, 300), link: link || '', tag: tag || 'appr', at: new Date().toISOString(), read: false }); } catch (e) { /* the bell is a convenience */ }
 }
 function img_(path) { const x = fsGet_(path), p = x && String(x.data.png || ''); return p && /^data:image\/png;base64,/.test(p) && p.length < 300000 ? p : null; }
 function fsFind_(field, value) {
