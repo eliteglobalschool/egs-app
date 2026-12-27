@@ -1471,10 +1471,11 @@ function viewParentHelp() {
 function viewTeacher() {
   document.body.dataset.view = 'staff';
   render(`<div class="wrap">${vaBar()}${topBar(`Hello, ${(S.profile.name || '').split(' ')[0]}`, `Elite Global School · ${esc(S.profile.staffRole || 'Teacher')}`, 'My children')}<div class="body">
+    <div id="tleave" style="margin-bottom:18px"></div>
     <div class="card"><h2>Class lists</h2><div class="row"><select id="tc" style="width:auto">${(myCampus() === 'BOTH' ? ['STAR', 'SMART'] : [myCampus()]).map((c) => `<option value="${c}">${campusName(c)} Campus</option>`).join('')}</select><select id="tg" style="width:auto"></select><select id="ts" style="width:auto"></select></div>
     <div id="tl" style="margin-top:12px" class="muted">Loading…</div></div>
     <div class="card" id="tdocs" style="display:none"></div>
-    <div class="card" id="tleave"></div></div></div>`);
+    </div></div>`);
   bindOut();
   if ($('#vaback')) $('#vaback').onclick = endViewAs;
   leaveCard($('#tleave'));
@@ -6462,30 +6463,82 @@ const LV_PILL = { Approved: ['#E6F6EC', '#1f7a4d'], Rejected: ['#FDE8E8', '#B423
 const lvPill = (st) => { const c = LV_PILL[st] || ['#EEF0F6', '#333']; return `<span class="pill" style="background:${c[0]};color:${c[1]};font-weight:700">${esc(st || '')}</span>`; };
 const lvWhen = (r) => r.duration === 'Hourly Permission' ? `${esc(dmy(r.fromDate))} · ${esc(r.fromTime || '')}–${esc(r.toTime || '')}` : r.fromDate === r.toDate || !r.toDate ? esc(dmy(r.fromDate)) : `${esc(dmy(r.fromDate))} – ${esc(dmy(r.toDate))}`;
 const lvLen = (r) => r.duration === 'Hourly Permission' ? `${r.hours || 0} h` : `${r.days || 0} day${r.days === 1 ? '' : 's'}`;
-// "My leave": balance, apply, history – for every staff member (teachers and Management)
-async function leaveCard(box) {
+// "My leave": balance, apply, history – for every staff member (teachers and Management). Same look as the Leave portal.
+const LV_CSS = `<style id="lvcss">
+.lvwrap{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;align-items:start}
+.lvhi small{color:#64748b;font-size:14px}.lvhi h1{font-size:clamp(24px,4vw,40px);margin:4px 0 10px;color:#14213d;line-height:1.15}
+.lvchips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.lvchip{background:#EEF2FB;color:#24408E;border-radius:99px;padding:5px 14px;font-size:14px;font-weight:600}
+.lvchip.dk{background:#14213d;color:#fff}.lvchip.dk b{color:#F5B940;margin-left:6px}
+.lvbal{background:#14213d;color:#fff;border-radius:22px;padding:8px 24px}
+.lvbar{padding:16px 0;border-bottom:1px solid rgba(255,255,255,.12)}.lvbar:last-child{border-bottom:0}
+.lvbar .t{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-weight:600;font-size:16px}
+.lvbar .t b{font-size:30px;font-weight:800}.lvbar .t span small{font-size:14px;font-weight:500;opacity:.85}
+.lvbar .tr{height:6px;background:rgba(255,255,255,.18);border-radius:9px;margin-top:8px;overflow:hidden}.lvbar .tr i{display:block;height:100%;background:#F5B940;border-radius:9px}
+.lvbar.lop .t b{color:#FFB4A8}
+.lvgo{display:block;width:100%;border:0;border-radius:14px;background:#2156A8;color:#fff;font-size:18px;font-weight:700;padding:18px;cursor:pointer;box-shadow:0 6px 18px rgba(33,86,168,.25)}
+.lvgo:hover{background:#1B4A91}
+.lvbox{background:#fff;border:1px solid #E7EAF1;border-radius:20px;padding:20px 22px}
+.lvbox h3{margin:0 0 6px;font-size:20px;color:#14213d}
+.lvh{border-top:1px solid #EEF0F5;padding:14px 0}.lvh:first-of-type{border-top:0}
+.lvh .n{display:flex;justify-content:space-between;gap:8px;align-items:center}.lvh .n b{font-size:16px;color:#14213d}
+.lvh .m{color:#64748b;font-size:14px;margin-top:2px}
+.lvpill{border-radius:99px;padding:4px 12px;font-size:13px;font-weight:700;white-space:nowrap}
+.lvq{background:#FFF4DB;border-radius:12px;padding:10px 12px;margin-top:8px;font-size:14px}
+.lvcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+.lvc{background:#fff;border:1px solid #E7EAF1;border-radius:20px;padding:20px 22px;display:flex;flex-direction:column;gap:12px}
+.lvc .hd{display:flex;gap:12px;align-items:center}.lvav{width:52px;height:52px;border-radius:50%;background:#EEF2FB;color:#24408E;font-weight:800;display:flex;align-items:center;justify-content:center;font-size:18px;flex:none}
+.lvc .hd b{font-size:18px;color:#14213d;text-decoration:underline dotted #c7cfe0;text-underline-offset:4px}.lvc .hd small{display:block;color:#64748b;font-size:14px}
+.lvtags{display:flex;gap:8px;flex-wrap:wrap}.lvtag{background:#EEF2FB;color:#14213d;border-radius:99px;padding:5px 12px;font-size:14px;font-weight:600}.lvtag.dk{background:#14213d;color:#fff}
+.lvrs{border-left:3px solid #F5B940;padding:2px 0 2px 14px;color:#333;font-size:15px;line-height:1.5}
+.lvflag{background:#FDECEC;color:#B42318;border-radius:12px;padding:10px 12px;font-size:14px}
+.lvbtns{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}.lvbtns button{border-radius:12px;padding:12px 8px;font-weight:700;font-size:15px;cursor:pointer;background:#fff;border:1.5px solid #D9DEE8;color:#14213d}
+.lvbtns .ok{background:#2156A8;border-color:#2156A8;color:#fff}.lvbtns .no{border-color:#F2B8B5;color:#B42318}
+.lvstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-bottom:18px}
+.lvstat{border-radius:20px;padding:20px 24px;border:1px solid #E7EAF1;background:#fff}.lvstat b{font-size:40px;font-weight:800;display:block;color:#14213d;line-height:1}.lvstat span{color:#475467;font-size:15px}
+.lvstat.dk{background:#14213d;border-color:#14213d}.lvstat.dk b{color:#F5B940}.lvstat.dk span{color:#fff}
+.lvfil{background:#fff;border:1px solid #E7EAF1;border-radius:18px;padding:16px 18px;margin-bottom:16px}.lvfil .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.lvfil label{font-size:13px;color:#475467}
+</style>`;
+const lvCss = () => { if (!document.getElementById('lvcss')) document.head.insertAdjacentHTML('beforeend', LV_CSS); };
+const LV_PC = { Approved: ['#E6F6EC', '#1f7a4d'], Rejected: ['#FDE8E8', '#B42318'], Pending: ['#FFF4DB', '#8A5A00'], Revoked: ['#EEF0F6', '#475467'] };
+const lvPill2 = (st) => { const c = LV_PC[st] || ['#EEF0F6', '#475467']; return `<span class="lvpill" style="background:${c[0]};color:${c[1]}">${esc(st || '')}</span>`; };
+const lvDash = (x) => esc(dmy(x)).replace(/ /g, '-');
+const lvClean = (r) => { Object.keys(r).forEach((k) => { if (typeof r[k] === 'string' && /^\s*[-–]?\s*$/.test(r[k])) r[k] = ''; }); return r; };
+async function leaveCard(box, opts = {}) {
   if (!box) return;
-  box.innerHTML = '<h2>My leave</h2><div class="muted">Loading your leave…</div>';
+  lvCss();
+  box.classList.remove('card');
+  box.innerHTML = '<div class="lvbox muted">Loading your leave…</div>';
   let d;
-  try { d = await leaveCall('getMyDashboardData'); } catch (e) { box.innerHTML = `<h2>My leave</h2><p class="muted" style="margin:0">${esc(niceError(e))}</p>`; return; }
-  const b = d.balance || {}, h = (d.history || []).map((r) => { Object.keys(r).forEach((k) => { if (typeof r[k] === 'string' && /^\s*[-–]?\s*$/.test(r[k])) r[k] = ''; }); return r; });
-  const tile = (big, sub, warn) => `<div style="flex:1;min-width:120px;border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:10px 12px;${warn ? 'background:#FFF4F2' : ''}"><div style="font-size:22px;font-weight:800">${big}</div><div class="small muted">${sub}</div></div>`;
+  try { d = await leaveCall('getMyDashboardData'); } catch (e) { box.innerHTML = `<div class="lvbox"><h3>My leave</h3><p class="muted" style="margin:0">${esc(niceError(e))}</p></div>`; return; }
+  const b = d.balance || {}, h = (d.history || []).map(lvClean), pr = d.profile || {};
+  const hr = Number(new Date(Date.now() + 5.5 * 3600e3).getUTCHours());
+  const hello = hr < 12 ? 'Good morning' : hr < 16 ? 'Good afternoon' : 'Good evening';
+  const permLeft = Math.max(0, 2 - (b.permCount || 0));
+  const bar = (label, left, total, sub, cls = '') => `<div class="lvbar ${cls}"><div class="t"><span>${label}</span><span><b>${left}</b> <small>${sub}</small></span></div><div class="tr"><i style="width:${total ? Math.max(0, Math.min(100, (left / total) * 100)) : 0}%"></i></div></div>`;
   let all = false;
   const draw = () => {
-    const rows = all ? h : h.slice(0, 6);
-    box.innerHTML = `<div class="row" style="align-items:center"><h2 class="grow" style="margin:0">My leave</h2><button class="btn" id="lvnew">Apply for leave</button></div>
-      <div class="row" style="gap:8px;flex-wrap:wrap;margin:12px 0">${tile(`${b.clRemaining ?? 0}<small style="font-size:13px;font-weight:600"> of ${b.clTotal ?? 5}</small>`, 'Casual leave left')}${tile(`${b.slRemaining ?? 0}<small style="font-size:13px;font-weight:600"> of ${b.slTotal ?? 6}</small>`, 'Sick leave left')}${tile(`${b.permCount ?? 0}<small style="font-size:13px;font-weight:600"> · ${b.permHours ?? 0} h</small>`, 'Permissions this month')}${tile(b.lopDays ?? 0, 'Loss of pay days', b.lopDays > 0)}</div>
-      ${rows.length ? rows.map((r) => `<div style="border-top:1px solid var(--line,#e5e7eb);padding:10px 0">
-        <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><b class="grow">${esc(r.leaveType)} · ${lvWhen(r)} <span class="small muted">(${lvLen(r)})</span></b>${lvPill(r.revokeStatus ? 'Revoke ' + r.revokeStatus.toLowerCase() : r.status)}</div>
-        ${r.reason ? `<div class="small muted">${esc(r.reason)}</div>` : ''}
-        ${r.rejectionReason ? `<div class="small" style="color:#B42318">Reason: ${esc(r.rejectionReason)}</div>` : ''}
-        ${r.awaitingReply ? `<div class="small" style="background:#FFF4DB;border-radius:8px;padding:8px;margin-top:6px"><b>The school asked:</b> ${esc(r.adminComment)}<div class="row" style="gap:6px;margin-top:6px"><input id="lvr_${esc(r.requestId)}" placeholder="Your reply"><button class="btn small" data-lvreply="${esc(r.requestId)}">Send</button></div></div>` : ''}
-        ${r.canRevoke ? `<button class="btn ghost small" style="margin-top:6px" data-lvrev="${esc(r.requestId)}">Cancel this leave</button>` : ''}</div>`).join('') : '<p class="muted" style="margin:0">No leave requests yet.</p>'}
-      ${h.length > 6 && !all ? `<button class="btn ghost small" id="lvall" style="margin-top:8px">Show all ${h.length}</button>` : ''}`;
-    $('#lvnew', box).onclick = () => leaveForm(d, () => leaveCard(box));
+    const rows = all ? h : h.slice(0, 5);
+    box.innerHTML = `<div class="lvwrap">
+      <div>
+        ${opts.greet === false ? '' : `<div class="lvhi"><small>${esc(dmy(new Date(), true).replace(/ \d{4}$/, ''))}</small><h1>${hello}, ${esc(String(pr.name || S.profile.name || '').split(' ')[0])}</h1></div>`}
+        <div class="lvchips">${S.profile.staffId ? `<span class="lvchip dk">Employee ID<b>${esc(S.profile.staffId)}</b></span>` : ''}${pr.designation ? `<span class="lvchip">${esc(pr.designation)}</span>` : ''}${pr.campus ? `<span class="lvchip">${esc(pr.campus)}</span>` : ''}</div>
+        <div class="lvbal">${bar('Casual leave left', b.clRemaining ?? 0, b.clTotal || 5, 'of ' + (b.clTotal || 5))}${bar('Sick leave left', b.slRemaining ?? 0, b.slTotal || 6, 'of ' + (b.slTotal || 6))}${bar('Permissions left this month', permLeft, 2, `of 2 (${b.permHours || 0} hr used in total)`)}${b.lopDays ? `<div class="lvbar lop"><div class="t"><span>Loss of pay days</span><span><b>${b.lopDays}</b> <small>this year</small></span></div></div>` : ''}</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:18px">
+        <button class="lvgo" id="lvnew">✏️ Apply for Leave / Permission</button>
+        <div class="lvbox"><h3>My Request History</h3>
+          ${rows.length ? rows.map((r) => `<div class="lvh"><div class="n"><b>${esc(r.leaveType)}</b>${lvPill2(r.revokeStatus ? 'Revoke ' + r.revokeStatus.toLowerCase() : r.status)}</div>
+            <div class="m">${esc(r.duration || '')} · ${r.duration === 'Hourly Permission' ? `${lvDash(r.fromDate)} · ${esc(r.fromTime || '')}–${esc(r.toTime || '')}` : r.toDate && r.toDate !== r.fromDate ? `${lvDash(r.fromDate)} to ${lvDash(r.toDate)}` : lvDash(r.fromDate)} · ${lvLen(r)}</div>
+            ${r.rejectionReason ? `<div class="m" style="color:#B42318">Reason: ${esc(r.rejectionReason)}</div>` : ''}
+            ${r.awaitingReply ? `<div class="lvq"><b>The school asked:</b> ${esc(r.adminComment)}<div class="row" style="gap:6px;margin-top:6px"><input id="lvr_${esc(r.requestId)}" placeholder="Your reply"><button class="btn small" data-lvreply="${esc(r.requestId)}">Send</button></div></div>` : ''}
+            ${r.canRevoke ? `<button class="btn ghost small" style="margin-top:8px" data-lvrev="${esc(r.requestId)}">Cancel this leave</button>` : ''}</div>`).join('') : '<p class="muted" style="margin:0">No leave requests yet.</p>'}
+          ${h.length > 5 && !all ? `<button class="btn ghost small" id="lvall" style="margin-top:8px">Show all ${h.length}</button>` : ''}</div>
+      </div></div>`;
+    $('#lvnew', box).onclick = () => leaveForm(d, () => leaveCard(box, opts));
     if ($('#lvall', box)) $('#lvall', box).onclick = () => { all = true; draw(); };
-    $$('[data-lvreply]', box).forEach((x) => (x.onclick = () => busy(x, async () => { const t = ($('#lvr_' + CSS.escape(x.dataset.lvreply), box) || {}).value || ''; if (!t.trim()) return toast('Type your reply.'); try { await leaveCall('submitEmployeeReply', x.dataset.lvreply, t.trim()); toast('Reply sent.'); leaveCard(box); } catch (e) { toast(niceError(e)); } })));
-    $$('[data-lvrev]', box).forEach((x) => (x.onclick = () => lvAsk('Cancel this leave', 'Why are you cancelling it?', 'Send to the school', async (why) => { await leaveCall('requestRevoke', x.dataset.lvrev, why); toast('Sent. The school will confirm the cancellation.'); leaveCard(box); })));
+    $$('[data-lvreply]', box).forEach((x) => (x.onclick = () => busy(x, async () => { const t = ($('#lvr_' + CSS.escape(x.dataset.lvreply), box) || {}).value || ''; if (!t.trim()) return toast('Type your reply.'); try { await leaveCall('submitEmployeeReply', x.dataset.lvreply, t.trim()); toast('Reply sent.'); leaveCard(box, opts); } catch (e) { toast(niceError(e)); } })));
+    $$('[data-lvrev]', box).forEach((x) => (x.onclick = () => lvAsk('Cancel this leave', 'Why are you cancelling it?', 'Send to the school', async (why) => { await leaveCall('requestRevoke', x.dataset.lvrev, why); toast('Sent. The school will confirm the cancellation.'); leaveCard(box, opts); })));
   };
   draw();
 }
@@ -6543,34 +6596,53 @@ function leaveForm(d, done) {
     } catch (e) { toast(niceError(e)); }
   });
 }
-// Management: pending requests and cancellations, decided with the portal's own rules
+// Management: pending requests and cancellations, decided with the portal's own rules. Same look as the Leave portal.
 async function paneLeave() {
+  lvCss();
   const pane = $('#pane');
-  pane.innerHTML = `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Leave approvals</h2><button class="btn ghost small" id="lvrf">↻ Refresh</button></div><div id="lvp" class="muted" style="margin-top:10px">Loading…</div></div><div class="card" id="lvme"></div>`;
-  leaveCard($('#lvme'));
-  const load = async () => {
-    const box = $('#lvp'); box.innerHTML = '<span class="muted">Loading…</span>';
-    let o; try { o = await leaveCall('getPendingRequests'); } catch (e) { box.innerHTML = `<span class="err">${esc(niceError(e))}</span>`; return; }
-    const clean = (r) => { Object.keys(r).forEach((k) => { if (typeof r[k] === 'string' && /^\s*[-–]?\s*$/.test(r[k])) r[k] = ''; }); return r; };
-    const rq = (o.requests || []).map(clean), rv = (o.revokes || []).map(clean);
-    const row = (r) => `<div style="border-top:1px solid var(--line,#e5e7eb);padding:12px 0">
-      <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><b class="grow">${esc(r.name)} <span class="small muted">· ${esc(r.campus || '')}${r.department ? ' · ' + esc(r.department) : ''}</span></b><span class="small muted">sent ${esc((() => { const d = new Date(r.submittedAt); return isNaN(d) || (d.getUTCHours() * 60 + d.getUTCMinutes() + 330) % 1440 === 0; })() ? dmy(r.submittedAt) : dmyTime(r.submittedAt))}</span></div>
-      <div><b>${esc(r.leaveType)}</b> · ${lvWhen(r)} <span class="small muted">(${lvLen(r)}${r.duration && r.duration !== 'Full Day' && r.duration !== 'Hourly Permission' ? ', ' + esc(r.duration) : ''})</span>${r.reapplied ? ' <span class="pill">re-applied</span>' : ''}</div>
-      ${r.reason ? `<div class="small">${esc(r.reason)}</div>` : ''}${r.notes ? `<div class="small muted">${esc(r.notes)}</div>` : ''}
-      ${r.complianceFlag ? `<div class="small" style="background:#FFF4F2;color:#B42318;border-radius:8px;padding:6px 8px;margin-top:6px">⚠ ${esc(r.complianceFlag)}</div>` : ''}
-      ${r.substitutionPlan ? `<div class="small muted" style="margin-top:4px">Cover: ${esc(r.substitutionPlan)}</div>` : ''}
-      ${r.certLink ? `<a class="small" href="${esc(r.certLink)}" target="_blank" rel="noopener">📎 Document</a>` : ''}
-      ${r.adminComment ? `<div class="small" style="margin-top:4px">You asked: ${esc(r.adminComment)}${r.employeeReply ? ` · <b>Reply:</b> ${esc(r.employeeReply)}` : r.awaitingReply ? ' · <i>waiting for reply</i>' : ''}</div>` : ''}
-      <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn small" data-lvok="${esc(r.requestId)}">Approve</button><button class="btn ghost small" data-lvno="${esc(r.requestId)}">Reject</button><button class="btn ghost small" data-lvq="${esc(r.requestId)}">Ask for details</button></div></div>`;
-    box.innerHTML = `${rq.length ? rq.map(row).join('') : '<p class="muted" style="margin:0">No requests waiting. ✓</p>'}
-      ${rv.length ? `<h3 style="margin:16px 0 4px">Cancellation requests</h3>${rv.map((r) => `<div style="border-top:1px solid var(--line,#e5e7eb);padding:10px 0"><b>${esc(r.name || '')}</b> · ${esc(r.leaveType || '')} · ${lvWhen(r)}<div class="small muted">${esc(r.revokeReason || r.reason || '')}</div><div class="row" style="gap:6px;margin-top:6px"><button class="btn small" data-rvok="${esc(r.requestId)}">Allow cancellation</button><button class="btn ghost small" data-rvno="${esc(r.requestId)}">Keep the leave</button></div></div>`).join('')}` : ''}`;
+  pane.innerHTML = `<div class="lvstats"><div class="lvstat dk"><b id="lvn1">…</b><span>requests are waiting for you</span></div><div class="lvstat"><b id="lvn2">…</b><span id="lvn2t">teachers are out today</span></div></div>
+    <div class="row" style="align-items:center;margin-bottom:10px"><h2 class="grow" style="margin:0;font-size:22px;color:#14213d">Pending Requests</h2><button class="btn ghost" id="lvrf">Refresh</button></div>
+    <div class="lvfil"><div class="g">${['Campus', 'Department', 'Teacher', 'Leave type'].map((x, i) => `<div><label for="lvf${i}">${x}</label><select id="lvf${i}"></select></div>`).join('')}<div><label for="lvf4">Order</label><select id="lvf4"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="date">By leave date</option></select></div></div>
+      <div class="row" style="margin-top:8px"><span class="grow small muted" id="lvcnt"></span><a href="#" class="small" id="lvclr">Clear filters</a></div></div>
+    <div id="lvp" class="lvcards"><div class="lvc muted">Loading…</div></div><div id="lvrv"></div>
+    <h2 style="margin:26px 0 12px;font-size:22px;color:#14213d">My leave</h2><div id="lvme"></div>`;
+  leaveCard($('#lvme'), { greet: false });
+  leaveCall('getAbsenceBoard', todayIso()).then((o) => { const ab = (o.campuses || []).flatMap((c) => c.absent || []); $('#lvn2').textContent = ab.length; $('#lvn2t').textContent = ab.length === 1 ? 'teacher is out today' : 'teachers are out today'; }).catch(() => { $('#lvn2').textContent = '–'; });
+  let rq = [], rv = [];
+  const KEYS = ['campus', 'department', 'name', 'leaveType'];
+  const fill = () => KEYS.forEach((k, i) => { const el = $('#lvf' + i), v = el.value, opts = [...new Set(rq.map((r) => r[k]).filter(Boolean))].sort(); el.innerHTML = `<option value="">All ${['campuses', 'departments', 'teachers', 'types'][i]}</option>` + opts.map((x) => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join(''); });
+  const ini = (n) => String(n || '').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
+  const draw = () => {
+    let list = rq.filter((r) => KEYS.every((k, i) => !$('#lvf' + i).value || r[k] === $('#lvf' + i).value));
+    const o = $('#lvf4').value;
+    list.sort((a, b) => o === 'date' ? String(a.fromDate).localeCompare(String(b.fromDate)) : (o === 'old' ? 1 : -1) * String(a.submittedAt).localeCompare(String(b.submittedAt)));
+    $('#lvcnt').textContent = `${list.length} waiting`;
+    const box = $('#lvp');
+    box.innerHTML = list.length ? list.map((r) => `<div class="lvc">
+      <div class="hd"><span class="lvav">${esc(ini(r.name))}</span><div class="grow"><b>${esc(r.name)}</b><small>${esc(String(r.campus || '').replace(/ Campus$/, ''))}${r.department ? ' · ' + esc(r.department) : ''} · sent ${esc(dmy(r.submittedAt))}</small></div>${lvPill2('Pending')}</div>
+      <div class="lvtags"><span class="lvtag dk">${esc(r.leaveType)}</span>${r.duration === 'Hourly Permission' ? `<span class="lvtag">${esc(r.fromTime || '')} – ${esc(r.toTime || '')}</span>` : r.duration ? `<span class="lvtag">${esc(r.duration)}</span>` : ''}<span class="lvtag">${r.toDate && r.toDate !== r.fromDate ? `${esc(dmy(r.fromDate))} – ${esc(dmy(r.toDate))}` : esc(dmy(r.fromDate))}</span><span class="lvtag">${r.duration === 'Hourly Permission' ? `${r.hours || 0} hr` : `${r.days || 0} day${r.days === 1 ? '' : 's'}`}</span>${r.reapplied ? '<span class="lvtag">re-applied</span>' : ''}</div>
+      ${r.reason ? `<div class="lvrs">${esc(r.reason)}</div>` : ''}${r.notes ? `<div class="small muted">${esc(r.notes)}</div>` : ''}
+      ${r.complianceFlag ? `<div class="lvflag">${esc(r.complianceFlag)}</div>` : ''}
+      ${r.substitutionPlan ? `<div class="small muted">Cover: ${esc(r.substitutionPlan)}</div>` : ''}
+      ${r.certLink ? `<a class="small" href="${esc(r.certLink)}" target="_blank" rel="noopener">📎 View document</a>` : ''}
+      ${r.adminComment ? `<div class="lvq">You asked: ${esc(r.adminComment)}${r.employeeReply ? `<br><b>Reply:</b> ${esc(r.employeeReply)}` : r.awaitingReply ? ' · <i>waiting for reply</i>' : ''}</div>` : ''}
+      <div class="lvbtns"><button class="ok" data-lvok="${esc(r.requestId)}">Approve</button><button class="no" data-lvno="${esc(r.requestId)}">Reject</button><button data-lvq="${esc(r.requestId)}">Ask for info</button></div></div>`).join('') : '<div class="lvc"><span class="muted">No requests waiting. ✓</span></div>';
+    $('#lvrv').innerHTML = rv.length ? `<h2 style="margin:24px 0 12px;font-size:20px;color:#14213d">Cancellation requests</h2><div class="lvcards">${rv.map((r) => `<div class="lvc"><div class="hd"><span class="lvav">${esc(ini(r.name))}</span><div class="grow"><b>${esc(r.name || '')}</b><small>${esc(r.leaveType || '')} · ${lvWhen(r)}</small></div></div>${r.revokeReason || r.reason ? `<div class="lvrs">${esc(r.revokeReason || r.reason)}</div>` : ''}<div class="lvbtns" style="grid-template-columns:1fr 1fr"><button class="ok" data-rvok="${esc(r.requestId)}">Allow cancellation</button><button data-rvno="${esc(r.requestId)}">Keep the leave</button></div></div>`).join('')}</div>` : '';
     const dec = (id, decision, reason, note) => leaveCall('decideLinked', id, decision, reason || '', '', '', note || '').then((x) => { toast(x.message || 'Done.'); load(); });
-    $$('[data-lvok]', box).forEach((b) => (b.onclick = () => lvAsk('Approve', 'Message to the teacher (optional)', 'Approve', (t) => dec(b.dataset.lvok, 'Approved', '', t), true)));
-    $$('[data-lvno]', box).forEach((b) => (b.onclick = () => lvAsk('Reject', 'Reason for rejecting', 'Reject', (t) => dec(b.dataset.lvno, 'Rejected', t, ''))));
-    $$('[data-lvq]', box).forEach((b) => (b.onclick = () => lvAsk('Ask for details', 'Your question to the teacher', 'Send', (t) => leaveCall('requestMoreInfoSimple', b.dataset.lvq, t, '').then((x) => { toast(x.message || 'Sent.'); load(); }))));
-    $$('[data-rvok]', box).forEach((b) => (b.onclick = () => busy(b, () => leaveCall('decideRevoke', b.dataset.rvok, 'Approved', '').then((x) => { toast(x.message || 'Done.'); load(); }).catch((e) => toast(niceError(e))))));
-    $$('[data-rvno]', box).forEach((b) => (b.onclick = () => busy(b, () => leaveCall('decideRevoke', b.dataset.rvno, 'Rejected', '').then((x) => { toast(x.message || 'Done.'); load(); }).catch((e) => toast(niceError(e))))));
+    $$('[data-lvok]').forEach((b) => (b.onclick = () => lvAsk('Approve', 'Message to the teacher (optional)', 'Approve', (t) => dec(b.dataset.lvok, 'Approved', '', t), true)));
+    $$('[data-lvno]').forEach((b) => (b.onclick = () => lvAsk('Reject', 'Reason for rejecting', 'Reject', (t) => dec(b.dataset.lvno, 'Rejected', t, ''))));
+    $$('[data-lvq]').forEach((b) => (b.onclick = () => lvAsk('Ask for info', 'Your question to the teacher', 'Send', (t) => leaveCall('requestMoreInfoSimple', b.dataset.lvq, t, '').then((x) => { toast(x.message || 'Sent.'); load(); }))));
+    $$('[data-rvok]').forEach((b) => (b.onclick = () => busy(b, () => leaveCall('decideRevoke', b.dataset.rvok, 'Approved', '').then((x) => { toast(x.message || 'Done.'); load(); }).catch((e) => toast(niceError(e))))));
+    $$('[data-rvno]').forEach((b) => (b.onclick = () => busy(b, () => leaveCall('decideRevoke', b.dataset.rvno, 'Rejected', '').then((x) => { toast(x.message || 'Done.'); load(); }).catch((e) => toast(niceError(e))))));
   };
+  const load = async () => {
+    $('#lvp').innerHTML = '<div class="lvc muted">Loading…</div>';
+    let o; try { o = await leaveCall('getPendingRequests'); } catch (e) { $('#lvp').innerHTML = `<div class="lvc err">${esc(niceError(e))}</div>`; return; }
+    rq = (o.requests || []).map(lvClean); rv = (o.revokes || []).map(lvClean);
+    $('#lvn1').textContent = rq.length; fill(); draw();
+  };
+  [0, 1, 2, 3, 4].forEach((i) => ($('#lvf' + i).onchange = draw));
+  $('#lvclr').onclick = (e) => { e.preventDefault(); [0, 1, 2, 3].forEach((i) => ($('#lvf' + i).value = '')); $('#lvf4').value = 'new'; draw(); };
   $('#lvrf').onclick = load;
   load();
 }
