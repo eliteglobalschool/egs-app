@@ -6922,7 +6922,7 @@ const KIT_FEE_2728 = 9800;
 // Pre-KG (both campuses): tuition 42,700 + kit 6,000 = 48,700; Term 1 is one payment of 34,000, Term 2 the balance; no Enrolment Fee
 const PREKG_2728 = { term: 42700, kit: 6000, t1: 34000 };
 const CONC_TYPES = [
-  ['staff', "EGS Staff's child", 'pct', 25], ['vp', "Principal's / Vice Principal's / EGS Coordinator's child", 'pct', 50], ['tiger', "Tiger Staff's / Sensorisch Staff's child", 'pct', 20],
+  ['staff', "EGS Staff's child", 'pct', 25], ['vp', "Principal's / Vice Principal's / EGS Coordinator's / Arabic HOD's child", 'pct', 50], ['tiger', "Tiger Staff's / Sensorisch Staff's child", 'pct', 20],
   ['referral', "Referral (for the referring parent's child)", 'amt', 5000], ['transfer', 'Campus transfer: Star Grade 5 → Smart Grade 6', 'amt', 2000],
   ['sibling', 'Sibling', 'pct', 0], ['returning', 'Returning student benefit', 'amt', 0], ['special', 'Special concession', 'amt', 0],
 ];
