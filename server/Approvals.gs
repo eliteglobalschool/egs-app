@@ -69,7 +69,7 @@ const ACTIONS = {
     };
     const id = fsCreate_(COL, docObj);
     approvers.forEach(function (a) {
-      note_(a.uid, 'Approval needed: ' + title, 'From ' + me.name + ' · ' + ref + ' · read the PDF and approve', '?appr=' + id);
+      note_(a.uid, 'Approval needed: ' + title, 'From ' + me.name + ' · ' + ref + ' · read the PDF and approve', '?tab=appr&appr=' + id);
       mail_(a.email, 'Approval needed: ' + title, card_({
         tone: 'amber', badge: 'APPROVAL NEEDED', hello: a.name,
         lead: '<b>' + esc_(me.name) + '</b> has sent a document for your approval.',
@@ -138,12 +138,12 @@ const ACTIONS = {
     // each decision: a bell notification to the sender (no email)
     const doneN = data.approvers.filter(function (x) { return (data.decisions[x.uid] || {}).status === 'approved'; }).length;
     if (data.status === 'pending' && data.createdBy && data.createdBy.uid !== me.uid)
-      note_(data.createdBy.uid, a.name + ' approved: ' + data.title, doneN + ' of ' + data.approvers.length + ' approved · waiting for ' + data.approvers.filter(function (x) { return !data.decisions[x.uid]; }).map(function (x) { return x.name; }).join(', '), '?appr=' + b.id);
+      note_(data.createdBy.uid, a.name + ' approved: ' + data.title, doneN + ' of ' + data.approvers.length + ' approved · waiting for ' + data.approvers.filter(function (x) { return !data.decisions[x.uid]; }).map(function (x) { return x.name; }).join(', '), '?tab=appr&appr=' + b.id);
     if (data.status !== 'pending') {
       const ok = data.status === 'approved';
       const told = {};
       [data.createdBy].concat(data.approvers).forEach(function (x) { if (!x || !x.uid || told[x.uid]) return; told[x.uid] = 1;
-        note_(x.uid, (ok ? 'Approved by everyone: ' : 'Rejected: ') + data.title, ok ? data.ref + ' · the stamped copy is ready – open it to download or share' : a.name + ' rejected it' + (reason ? ' · ' + reason : ''), '?appr=' + b.id); });
+        note_(x.uid, (ok ? 'Approved by everyone: ' : 'Rejected: ') + data.title, ok ? data.ref + ' · the stamped copy is ready – open it to download or share' : a.name + ' rejected it' + (reason ? ' · ' + reason : ''), '?tab=appr&appr=' + b.id); });
       if (!ok) mail_(data.createdBy.email, (ok ? 'Approved by all: ' : 'Rejected: ') + data.title, card_({
         tone: ok ? 'green' : 'red', badge: ok ? 'APPROVED BY EVERYONE' : 'REJECTED',
         lead: ok ? 'Everyone has approved this document.' : 'This document was rejected.',
@@ -201,7 +201,7 @@ const ACTIONS = {
     const fresh = uids.filter(function (u) { return data.readers.indexOf(u) < 0 && u !== me.uid; });
     for (let i = 0; i < fresh.length; i += 200) {
       try { fsReq_('post', FS.slice(0, -1) + ':commit', { writes: fresh.slice(i, i + 200).map(function (u) { return { update: { name: FS.replace('https://firestore.googleapis.com/v1/', '') + 'notes/' + Utilities.getUuid().replace(/-/g, ''),
-        fields: toFields_({ uid: u, title: 'New document: ' + data.title, body: 'Approved · ' + data.ref + ' · shared by ' + me.name, link: '?appr=' + b.id, tag: 'appr', at: now, read: false }) } }; }) }); } catch (e) { /* the bell is a convenience */ }
+        fields: toFields_({ uid: u, title: 'New document: ' + data.title, body: 'Approved · ' + data.ref + ' · shared by ' + me.name, link: '?tab=appr&appr=' + b.id, tag: 'appr', at: now, read: false }) } }; }) }); } catch (e) { /* the bell is a convenience */ }
     }
     return { count: uids.length };
   },
