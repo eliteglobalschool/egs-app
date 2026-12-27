@@ -1022,12 +1022,33 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
 });
 // Continue 2027–28 answers from parents show in the bell for the office and Management (read state kept on this device)
 const CONTN = { list: [], at: 0 };
-const contReadGet = () => { try { return JSON.parse(localStorage.getItem('egs_contn_read') || '[]'); } catch (e) { return []; } };
-const contReadAdd = (ids) => { const r = new Set(contReadGet()); ids.forEach((i) => r.add(i)); try { localStorage.setItem('egs_contn_read', JSON.stringify([...r].slice(-800))); } catch (e) { /* storage blocked */ } };
+// Read-state is kept in the person's account (noteReads/{uid}), so reading on the laptop also clears it on the phone.
+const CONT_READ = { ids: new Set(), at: 0 };
+const contReadLocal = () => { try { return JSON.parse(localStorage.getItem('egs_contn_read') || '[]'); } catch (e) { return []; } };
+const contReadGet = () => [...new Set([...contReadLocal(), ...CONT_READ.ids])];
+const contReadAdd = (ids) => {
+  const r = new Set(contReadLocal()); ids.forEach((i) => { r.add(i); CONT_READ.ids.add(i); });
+  try { localStorage.setItem('egs_contn_read', JSON.stringify([...r].slice(-800))); } catch (e) { /* storage blocked */ }
+  if (S.profile?.id && ids.length) setDoc(doc(db, 'noteReads', S.profile.id), { cont: arrayUnion(...ids), at: serverTimestamp() }, { merge: true }).catch(() => {});
+};
+async function loadContRead() {
+  if (!S.profile?.id) return;
+  try {
+    const x = (await getDoc(doc(db, 'noteReads', S.profile.id))).data() || {}, ids = x.cont || [];
+    CONT_READ.ids = new Set(ids); CONT_READ.at = Date.now();
+    // first time on this account: copy what this device already marked as read
+    const loc = contReadLocal().filter((i) => !CONT_READ.ids.has(i));
+    if (loc.length) { loc.forEach((i) => CONT_READ.ids.add(i)); setDoc(doc(db, 'noteReads', S.profile.id), { cont: arrayUnion(...loc.slice(-400)), at: serverTimestamp() }, { merge: true }).catch(() => {}); }
+    // keep the list short: only answers from the last 30 days matter
+    if (ids.length > 1200) { const cut = new Date(Date.now() - 30 * 864e5).toISOString(), keep = ids.filter((i) => String(i).split('_').pop() >= cut);
+      setDoc(doc(db, 'noteReads', S.profile.id), { cont: keep, at: serverTimestamp() }, { merge: true }).catch(() => {}); }
+  } catch (e) { /* rules not published yet, or offline */ }
+}
 async function loadContNotes(force) {
   if (!isStaffRole() || !['admin', 'office'].includes(myRole())) return (CONTN.list = []);
   if (!force && Date.now() - CONTN.at < 60000) return CONTN.list;
   try {
+    await loadContRead();
     const since = new Date(Date.now() - 21 * 864e5).toISOString(), mc = myCampus(), rd = new Set(contReadGet());
     const q = await getDocs(query(collection(db, 'students'), where('cont2728.at', '>=', since), limit(300)));
     CONTN.list = q.docs.map((d) => ({ id: d.id, ...d.data() })).filter((x) => !x.demo && (mc === 'BOTH' || x.campus === mc)).map((x) => {
