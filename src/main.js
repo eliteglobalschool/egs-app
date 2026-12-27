@@ -2774,6 +2774,7 @@ function paneSettings() {
     <button class="btn" id="sag" style="margin-top:12px">Save</button></div>
     <div class="card" data-fold><h2>Online payment (Cashfree)</h2><p class="muted small" style="margin:0">When on, parents pay by UPI, card or net banking on Cashfree's secure page, and the payment is recorded automatically. Needs the Apps Script address above and the Cashfree keys (box below).</p>
     <label class="chk" style="margin-top:10px"><input type="checkbox" id="cfon" ${S.app.cashfree ? 'checked' : ''}> Use Cashfree for parent payments</label>
+    <label class="chk" style="margin-top:6px"><input type="checkbox" id="advoff" ${S.app.advOffline ? 'checked' : ''}> ₹10,000 Advance Enrolment Fee: pay at the campus office only (no online payment until Easy Split is ready)</label>
     <label class="chk"><input type="checkbox" id="waon" ${S.app.waAuto !== false ? 'checked' : ''}> Send WhatsApp messages automatically (login link, payment receipt, slot, admission offer)</label>
     <div class="grid2"><div><label for="mp">Minimum part payment (₹)</label><input id="mp" inputmode="numeric" value="${esc(String(S.app.minPart || 20000))}"></div></div>
     <button class="btn" id="scf" style="margin-top:12px">Save</button>
@@ -2936,7 +2937,7 @@ function paneSettings() {
       try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, ...v }); await setDoc(doc(db, 'settings', 'age'), v); Object.assign(S.app, v); toast('Saved. The enquiry and application forms use it now.'); } catch (e) { toast(niceError(e)); }
     }); }
   $('#scf').onclick = () => busy($('#scf'), async () => {
-    const v = { waAuto: $('#waon').checked, cashfree: $('#cfon').checked, minPart: Number($('#mp').value.replace(/\D/g, '')) || 20000 };
+    const v = { waAuto: $('#waon').checked, cashfree: $('#cfon').checked, advOffline: $('#advoff').checked, minPart: Number($('#mp').value.replace(/\D/g, '')) || 20000 };
     if (v.cashfree && !S.app.uploadUrl) return toast('First save the Apps Script address.');
     try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, ...v }); Object.assign(S.app, v); toast('Saved.'); } catch (e) { toast(niceError(e)); }
   });
@@ -3872,6 +3873,8 @@ const uploadOn = () => !!S.app.uploadUrl;
 // UPI payment of the ₹500 (until Cashfree is approved). One UPI ID per campus, set in Admin > Settings.
 const upiFor = (c) => (c === 'STAR' ? S.app.upiStar : S.app.upiSmart) || '';
 const payOn = (c) => cfOn() || !!upiFor(c || 'SMART');
+// The ₹10,000 Advance Enrolment Fee is paid at the campus office until Cashfree Easy Split is ready (Admin > Settings).
+const advOnline = (c) => payOn(c) && !S.app.advOffline;
 
 
 // ---------- front page: read this before starting ----------
@@ -4836,7 +4839,7 @@ function parentNext(k) {
   // Reservation Period: ₹10,000 Advance Enrolment Fee
   if (f.waiver) out += box(`<b>${esc(N('waiver'))}:</b> the ${esc(N('enrolFee'))} for this child is <b>₹0</b>.`, 'carried');
   else if (f.showAdvance && !pp.advance) out += box(`<b>${esc(N('reservation'))} – ${esc(N('concession'))}</b><br>Pay the ${esc(N('advanceFee'))} of <b>₹10,000</b> by <b>${esc(niceDay(f.resEnd))}, 11:59 pm</b> and the ${esc(N('enrolFee'))} becomes <b>₹20,000</b> instead of ₹25,000. <span class="cd" data-end="${f.resEnd}"></span>
-    ${payOn(k.campus) ? `<button class="btn block gold" data-adv="${k.id}" style="margin-top:10px">Pay ₹10,000 now</button><div class="small" style="margin-top:6px;text-align:center">or pay at the campus office (cash, UPI, card or cheque)</div>` : '<div class="small" style="margin-top:6px">Please pay at the campus office (cash, UPI, card or cheque). Online payment is coming soon.</div>'}`, 'note adv');
+    ${advOnline(k.campus) ? `<button class="btn block gold" data-adv="${k.id}" style="margin-top:10px">Pay ₹10,000 now</button><div class="small" style="margin-top:6px;text-align:center">or pay at the campus office (cash, UPI, card or cheque)</div>` : '<div class="small" style="margin-top:6px">Please pay at the campus office (cash, UPI, card or cheque). Online payment is coming soon.</div>'}`, 'note adv');
   else if (f.canConcession && !k.advanceFee && !pp.advance && f.day0 && f.today > f.resEnd && STATUS.indexOf(st) < STATUS.indexOf('Admission Offered')) out += box(`The ${esc(N('reservation'))} ended on ${esc(niceDay(f.resEnd))}, so the ${esc(N('concession'))} no longer applies. The ${esc(N('enrolFee'))} is ${rupees(FEE.enrol)}, payable after admission is offered.`);
   else if (pp.advance && !k.advanceFee) out += box(`Your ₹10,000 payment (ref. ${esc(pp.advance.utr)}) is being checked by the office.`);
   else if (k.advanceFee) out += box(`✓ ${esc(N('advanceFee'))} ${rupees(k.advanceFee.amount)} received.${f.advOnTime && f.canConcession ? ` ${esc(N('concession'))} applied.` : ''}`, 'carried');
@@ -5136,7 +5139,7 @@ function advancePopup(kids, force) {
   m.innerHTML = `<div class="mbox"><div class="kicker" style="margin:0;color:#B7791F">${esc(N('reservation'))}</div><h2 style="margin:6px 0">Save ₹5,000 on ${esc(k.name)}'s ${esc(N('enrolFee'))}</h2>
     <p style="margin:0 0 6px">Pay the ${esc(N('advanceFee'))} of <b>₹10,000</b> by <b>${esc(niceDay(f.resEnd))}, 11:59 pm</b>. The ${esc(N('enrolFee'))} then becomes <b>₹20,000</b> instead of ₹25,000.</p>
     <p class="small muted" style="margin:0 0 12px">The ₹10,000 is part of the ${esc(N('enrolFee'))}, not an extra charge, and is refunded in full if admission could not be offered. <span class="cd" data-end="${f.resEnd}"></span></p>
-    ${payOn(k.campus) ? `<button class="btn block gold" id="mpay">Pay ₹10,000 now</button>` : ''}<button class="btn block ghost" id="mlater" style="margin-top:8px">Later</button></div>`;
+    ${advOnline(k.campus) ? `<button class="btn block gold" id="mpay">Pay ₹10,000 now</button>` : '<p class="small" style="margin:0 0 10px;background:#FFF4DB;border-radius:8px;padding:8px 10px">Please pay the ₹10,000 at the campus office – cash, UPI, card or cheque – before the date above.</p>'}<button class="btn block ghost" id="mlater" style="margin-top:8px">Later</button></div>`;
   document.body.appendChild(m);
   tickCountdowns();
   m.querySelector('#mlater').onclick = () => m.remove();
@@ -5151,7 +5154,7 @@ function tickCountdowns() {
   });
   run(); clearInterval(window.__cd); window.__cd = setInterval(run, 30000);
 }
-const payAdvance = (k) => cfOn() ? cfPay(k, 'advance').catch((e) => toast(e.message || niceError(e))) : viewPay(k, { amount: FEE.advance, title: N('advanceFee'), onDone: async (p) => { await claimPay(k, 'advance', p); toast('Thank you. The office will check and send the receipt.'); viewParent(); } });
+const payAdvance = (k) => !advOnline(k.campus) ? toast('Please pay the ₹10,000 at the campus office (cash, UPI, card or cheque).') : cfOn() ? cfPay(k, 'advance').catch((e) => toast(e.message || niceError(e))) : viewPay(k, { amount: FEE.advance, title: N('advanceFee'), onDone: async (p) => { await claimPay(k, 'advance', p); toast('Thank you. The office will check and send the receipt.'); viewParent(); } });
 const payBalance = (k) => { const f = feeInfo(k); if (cfOn()) return viewPayAmount(k, f.balance, (amt) => cfPay(k, 'balance', amt)); viewPay(k, { amount: f.balance, title: `${N('enrolFee')} – balance`, onDone: async (p) => { await claimPay(k, 'balance', p); toast('Thank you. The office will check and send the receipt.'); viewParent(); } }); };
 
 // ---------- Paper application forms (₹300 bought at the school before the app) – 18 Dec 2026 ----------
