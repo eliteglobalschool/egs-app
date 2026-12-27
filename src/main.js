@@ -893,7 +893,7 @@ async function viewParent(pv) {
       <div class="kdtiles">
         ${tile('hq_pay', '💳', 'Fees &amp; receipts', d && d.bal ? `Next: ${rupees(d.fullChosen ? d.full : d.t1 || d.t2)}` : 'Pay and download')}
         ${k.existing && isContKid(k) ? tile('hq_plan', '🎒', '2027–28 plans', cc.choice === 'continue' ? 'Confirmed ✓' : cc.choice ? 'Answered' : 'Tell us by ' + esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, '')), `data-cont="${k.id}"`) : ''}
-        ${ttFor(k, !!pv) ? tile('hq_tt', '🗓️', 'Class timetable', 'Periods and subjects') : ''}
+        ${ttFor(k, !!pv || vaOn()) ? tile('hq_tt', '🗓️', 'Class timetable', 'Periods and subjects') : ''}
         ${tile('hq_fam', '👪', 'My family', 'Contact details')}
         ${tile('hq_help', '❓', 'Help &amp; FAQs', 'Answers in one tap')}
         <a class="kdt" href="tel:+${tel}"><i>📞</i><b>Call the campus</b><small>${campusShort(camp)} office</small></a>
