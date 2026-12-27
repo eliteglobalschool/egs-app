@@ -277,13 +277,15 @@ const TT_CAMPUSES = ['Smart', 'Star'];          // the CBSE inspection timetable
 const TT_SUBJECT = { 'Q': 'Quran', 'K.B': 'Kids Bayan', 'I.S': 'Islamic Studies', 'IS': 'Islamic Studies', 'I.S / VE': 'Islamic Studies / Value Education',
   'Q / VE': 'Quran / Value Education', 'CS': 'Computer Science', 'Computer': 'Computer Science', 'PT': 'Physical Education', 'GK': 'General Knowledge',
   'EVS': 'Environmental Studies', 'Math': 'Maths', 'Social': 'Social Science' };
+const TT_GID = { Periods: 26473042, Classes: 820079382, Timetable: 1981657778 }; // tab IDs in the sheet (if a tab is re-created, update here)
 function ttRows_(tab) {
-  const r = UrlFetchApp.fetch('https://sheets.googleapis.com/v4/spreadsheets/' + TT_SHEET + '/values/' + encodeURIComponent("'" + tab + "'") + '?valueRenderOption=FORMATTED_VALUE',
+  const r = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + TT_SHEET + '/export?format=csv&gid=' + TT_GID[tab],
     { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) throw new Error('Could not read the timetable sheet (' + r.getResponseCode() + '): ' + r.getContentText().slice(0, 200));
-  const rows = JSON.parse(r.getContentText()).values || [];
-  const h = (rows.shift() || []).map(function (x) { return String(x).trim(); });
-  return rows.map(function (v) { const o = {}; h.forEach(function (k, i) { o[k] = String(v[i] == null ? '' : v[i]).trim(); }); return o; });
+  if (r.getResponseCode() !== 200) throw new Error('Could not read the timetable sheet (' + r.getResponseCode() + ').');
+  const rows = Utilities.parseCsv(r.getContentText('UTF-8'));
+  const h = rows.shift().map(function (x) { return String(x).trim(); });
+  if (h[0] !== 'Campus') throw new Error('The ' + tab + ' tab has moved – its tab ID needs updating.');
+  return rows.map(function (v) { const o = {}; h.forEach(function (k, i) { if (k) o[k] = String(v[i] == null ? '' : v[i]).trim(); }); return o; });
 }
 function ttTime_(t) { const m = /(\d{1,2}):(\d{2})/.exec(String(t)); return m ? Number(m[1]) + ':' + m[2] : String(t); }
 function ttBuild_() {
