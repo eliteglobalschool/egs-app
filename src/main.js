@@ -6486,7 +6486,7 @@ const LV_CSS = `<style id="lvcss">
 .lvtypes{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}.lvtypes button{border:1.5px solid #D9DEE8;background:#fff;border-radius:99px;padding:8px 14px;font-weight:600;cursor:pointer;color:#14213d}
 .lvtypes button.on{background:#14213d;border-color:#14213d;color:#fff}
 .lvsum{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}.lvsum span{background:#EEF2FB;color:#14213d;border-radius:99px;padding:6px 14px;font-weight:700;font-size:14px}.lvsum span.hot{background:#14213d;color:#F5B940}
-.lvfil{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}.lvfil select{width:auto;min-width:130px;padding:8px 10px;font-size:14px}
+.lvfil{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}.lvfil select{width:auto;min-width:160px;padding:8px 10px;font-size:14px}
 .lvreq{border-top:1px solid #EEF0F5;padding:12px 0;display:flex;gap:12px;align-items:flex-start;transition:opacity .2s}
 .lvreq.busy{opacity:.45;pointer-events:none}
 .lvav{width:40px;height:40px;border-radius:50%;background:#EEF2FB;color:#24408E;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none;font-size:14px}
@@ -6609,6 +6609,7 @@ async function paneLeave() {
   const cache = lvGet('pend') || {};
   let rq = (cache.requests || []).map(lvClean), rv = (cache.revokes || []).map(lvClean);
   const gone = new Set(), working = new Set();
+  let loaded = !!cache.requests;
   const KEYS = ['campus', 'department', 'name', 'leaveType'], LBL = ['All campuses', 'All departments', 'All staff', 'All types'];
   const fill = () => KEYS.forEach((k, i) => { const el = $('#lvf' + i), v = el.value, o = [...new Set(rq.map((r) => r[k]).filter(Boolean))].sort(); el.innerHTML = `<option value="">${LBL[i]}</option>` + o.map((x) => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join(''); });
   const ini = (n) => String(n || '').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
@@ -6622,7 +6623,7 @@ async function paneLeave() {
     let list = live.filter((r) => KEYS.every((k, i) => !$('#lvf' + i).value || r[k] === $('#lvf' + i).value));
     const o = $('#lvf4').value;
     list.sort((a, b) => o === 'date' ? String(a.fromDate).localeCompare(String(b.fromDate)) : (o === 'old' ? 1 : -1) * String(a.submittedAt).localeCompare(String(b.submittedAt)));
-    $('#lvn1').textContent = `${live.length} waiting`;
+    $('#lvn1').textContent = loaded ? `${live.length} waiting` : '… waiting';
     $('#lvp').innerHTML = list.length ? list.map((r) => { const id = r.requestId; return `<div class="lvreq ${working.has(id) ? 'busy' : ''}"><span class="lvav">${esc(ini(r.name))}</span>
       <div class="t"><div class="h"><b>${esc(r.name)}</b><small>${esc(String(r.campus || '').replace(/ Campus$/, ''))}${r.department ? ' · ' + esc(r.department) : ''} · sent ${esc(dmy(r.submittedAt))}</small></div>
         <div class="w"><b>${esc(r.leaveType)}</b> · ${lvWhen(r)} · ${lvLen(r)}${r.duration && !['Full Day', 'Hourly Permission'].includes(r.duration) ? ' · ' + esc(r.duration) : ''}</div>
@@ -6633,7 +6634,7 @@ async function paneLeave() {
         ${(r.opinions || []).map((x) => `<div class="lvq" style="background:#EEF2FB">Opinion – ${esc(x.who || '')}: ${esc(x.opinion || x.comment || x.status || 'waiting')}</div>`).join('')}
         ${r.adminComment ? `<div class="lvq">You asked: ${esc(r.adminComment)}${r.employeeReply ? `<br><b>Reply:</b> ${esc(r.employeeReply)}` : r.awaitingReply ? ' · <i>waiting for reply</i>' : ''}</div>` : ''}
         ${working.has(id) ? '<div class="r"><b>Saving…</b></div>' : ''}</div>
-      <div class="lvact"><button class="ok" data-lvok="${esc(id)}" title="Approve">✓ Approve</button><button class="no" data-lvno="${esc(id)}" title="Reject">✕</button><button data-lvq="${esc(id)}" title="Ask for info">?</button></div></div>`; }).join('') : `<p class="muted" style="margin:6px 0 0">${rq.length || !cache.requests ? (live.length ? 'Nothing matches these filters.' : 'No requests waiting. ✓') : 'Loading…'}</p>`;
+      <div class="lvact"><button class="ok" data-lvok="${esc(id)}" title="Approve">✓ Approve</button><button class="no" data-lvno="${esc(id)}" title="Reject">✕</button><button data-lvq="${esc(id)}" title="Ask for info">?</button></div></div>`; }).join('') : `<p class="muted" style="margin:6px 0 0">${!loaded ? 'Loading requests…' : live.length ? 'Nothing matches these filters.' : 'No requests waiting. ✓'}</p>`;
     const rvl = rv.filter((r) => !gone.has(r.requestId));
     $('#lvrv').innerHTML = rvl.length ? `<h3 style="margin:16px 0 4px;font-size:16px">Cancellation requests</h3>${rvl.map((r) => `<div class="lvreq ${working.has(r.requestId) ? 'busy' : ''}"><span class="lvav">${esc(ini(r.name))}</span><div class="t"><div class="h"><b>${esc(r.name || '')}</b></div><div class="w">${esc(r.leaveType || '')} · ${lvWhen(r)}</div>${r.revokeReason || r.reason ? `<div class="r">${esc(r.revokeReason || r.reason)}</div>` : ''}</div><div class="lvact"><button class="ok" data-rvok="${esc(r.requestId)}">Allow</button><button data-rvno="${esc(r.requestId)}">Keep</button></div></div>`).join('')}` : '';
     $$('[data-lvok]').forEach((b) => (b.onclick = () => decide(b.dataset.lvok, () => leaveCall('decideLinked', b.dataset.lvok, 'Approved', '', '', '', ''), 'Approved ✓')));
@@ -6644,7 +6645,7 @@ async function paneLeave() {
   };
   const load = async () => {
     $('#lvsy').textContent = 'Updating…';
-    try { const o = await leaveCall('getPendingRequests'); rq = (o.requests || []).map(lvClean); rv = (o.revokes || []).map(lvClean); gone.clear(); lvPut('pend', { requests: o.requests || [], revokes: o.revokes || [] }); $('#lvsy').textContent = ''; }
+    try { const o = await leaveCall('getPendingRequests'); rq = (o.requests || []).map(lvClean); rv = (o.revokes || []).map(lvClean); gone.clear(); lvPut('pend', { requests: o.requests || [], revokes: o.revokes || [] }); loaded = true; $('#lvsy').textContent = ''; }
     catch (e) { $('#lvsy').textContent = '⚠ ' + niceError(e); }
     fill(); draw();
   };
