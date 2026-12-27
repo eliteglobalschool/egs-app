@@ -1474,9 +1474,10 @@ function viewTeacher() {
     <div class="card"><h2>Class lists</h2><div class="row"><select id="tc" style="width:auto">${(myCampus() === 'BOTH' ? ['STAR', 'SMART'] : [myCampus()]).map((c) => `<option value="${c}">${campusName(c)} Campus</option>`).join('')}</select><select id="tg" style="width:auto"></select><select id="ts" style="width:auto"></select></div>
     <div id="tl" style="margin-top:12px" class="muted">Loading…</div></div>
     <div class="card" id="tdocs" style="display:none"></div>
-    <div class="card"><h2>Coming next</h2><p class="muted" style="margin:0">Marking attendance, posting homework and your timetable will appear here in the next version.</p></div></div></div>`);
+    <div class="card" id="tleave"></div></div></div>`);
   bindOut();
   if ($('#vaback')) $('#vaback').onclick = endViewAs;
+  leaveCard($('#tleave'));
   let all = [];
   const fillG = () => { $('#tg').innerHTML = gradesFor($('#tc').value).map((g) => `<option>${g}</option>`).join(''); fillS(); };
   const fillS = () => { $('#ts').innerHTML = '<option value="">All sections</option>' + sectionsFor($('#tc').value, $('#tg').value).map((x) => `<option>${x}</option>`).join(''); draw(); };
@@ -1764,10 +1765,10 @@ async function apprShare(d) {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['home', 'Overview'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['tt', 'Timetable'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['appr', 'Approvals'], ['help', 'Help & FAQs']];
+const ALL_TABS = [['home', 'Overview'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['tt', 'Timetable'], ['leave', 'Leave approvals'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['appr', 'Approvals'], ['help', 'Help & FAQs']];
 const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['home', 'dash', 'leads', 'enq', 'slots', 'rounds', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'appr', 'help'], accounts: ['home', 'fees', 'pay', 'conc', 'reports', 'students', 'classes', 'appr', 'help'], calldesk: ['home', 'dash', 'leads', 'enq', 'students', 'appr', 'help'], hr: ['rec', 'qp', 'staff', 'appr', 'help'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Overview', ['home']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes', 'tt']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['rec', 'staff']], ['More', ['appr', 'reports', 'settings', 'viewas']]];
+const NAV_GROUPS = [['Overview', ['home']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes', 'tt']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['leave', 'rec', 'staff']], ['More', ['appr', 'reports', 'settings', 'viewas']]];
 // View as sits inside Settings for Management; the office and call desk see it in the menu
 const navKeep = (k, tabs) => !(k === 'viewas' && tabs.some((t) => t[0] === 'settings'));
 // pages that live inside another menu item (shown as small tabs at the top of that page)
@@ -1819,7 +1820,7 @@ function viewAdmin() {
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button[data-t]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
   $$('.side .sgh').forEach((h) => (h.onclick = () => { const g = h.closest('.sg'), shut = g.classList.toggle('shut'); h.setAttribute('aria-expanded', String(!shut)); const list = navShut().filter((x) => x !== h.dataset.g); if (shut) list.push(h.dataset.g); try { localStorage.setItem('egs_navshut', JSON.stringify(list)); } catch (e) { /* ignore */ } }));
-  ({ appr: paneApprovals, reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, fees: paneFees, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, rounds: paneRounds, home: paneHome, students: paneStudents, help: paneHelp, cont: paneContinue, classes: paneClasses, tt: paneTimetable, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ appr: paneApprovals, reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, fees: paneFees, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, rounds: paneRounds, home: paneHome, students: paneStudents, help: paneHelp, cont: paneContinue, classes: paneClasses, tt: paneTimetable, leave: paneLeave, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 const navShut = () => { try { return JSON.parse(localStorage.getItem('egs_navshut') || '[]'); } catch (e) { return []; } };
@@ -6441,6 +6442,135 @@ async function paneTimetable() {
   const show = () => { const c = $('#ttk').value; if (c) ttRender($('#ttb'), tt, c, [], ''); };
   $('#ttc').onchange = load; $('#ttk').onchange = show;
   $('#ttr').onclick = () => busy($('#ttr'), async () => { try { await callAppr({ action: 'ttsync', force: true }); toast('Copied from the timetable sheet.'); await load(); } catch (e) { toast(niceError(e)); } });
+  load();
+}
+// ---------- Leave (uses the Leave portal's own rules, balances and approvals through its app connection) ----------
+const LEAVE_URL = 'https://script.google.com/macros/s/AKfycbyIp9tQPUPbX1GnWbvv7fwaRM9pYBsQblIvBknObPE0cNdtOZ9AnaZg8ykO5e02sFGEVA/exec';
+const LEAVE_TYPES = ['Casual Leave', 'Sick Leave', 'Emergency', 'Planned Leave', 'Permission', 'On Duty', 'Other'];
+async function leaveCall(fn, ...args) {
+  if (vaOn()) throw new Error('View as: leave is not shown while you are viewing the app as someone else.');
+  const idToken = await auth.currentUser.getIdToken();
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 90000);
+  let o;
+  try { o = await (await fetch(LEAVE_URL, { method: 'POST', body: JSON.stringify({ fn, args, idToken }), signal: ctl.signal })).json(); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'The leave system is taking too long. Please try again.' : 'Could not reach the leave system. Check your internet and try again.'); }
+  finally { clearTimeout(tm); }
+  if (!o || o.success === false) throw new Error((o && o.message) || 'Something went wrong.');
+  return o;
+}
+const LV_PILL = { Approved: ['#E6F6EC', '#1f7a4d'], Rejected: ['#FDE8E8', '#B42318'], Pending: ['#FFF4DB', '#8A5A00'], Revoked: ['#EEF0F6', '#475467'] };
+const lvPill = (st) => { const c = LV_PILL[st] || ['#EEF0F6', '#333']; return `<span class="pill" style="background:${c[0]};color:${c[1]};font-weight:700">${esc(st || '')}</span>`; };
+const lvWhen = (r) => r.duration === 'Hourly Permission' ? `${esc(dmy(r.fromDate))} · ${esc(r.fromTime || '')}–${esc(r.toTime || '')}` : r.fromDate === r.toDate || !r.toDate ? esc(dmy(r.fromDate)) : `${esc(dmy(r.fromDate))} – ${esc(dmy(r.toDate))}`;
+const lvLen = (r) => r.duration === 'Hourly Permission' ? `${r.hours || 0} h` : `${r.days || 0} day${r.days === 1 ? '' : 's'}`;
+// "My leave": balance, apply, history – for every staff member (teachers and Management)
+async function leaveCard(box) {
+  if (!box) return;
+  box.innerHTML = '<h2>My leave</h2><div class="muted">Loading your leave…</div>';
+  let d;
+  try { d = await leaveCall('getMyDashboardData'); } catch (e) { box.innerHTML = `<h2>My leave</h2><p class="muted" style="margin:0">${esc(niceError(e))}</p>`; return; }
+  const b = d.balance || {}, h = d.history || [];
+  const tile = (big, sub, warn) => `<div style="flex:1;min-width:120px;border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:10px 12px;${warn ? 'background:#FFF4F2' : ''}"><div style="font-size:22px;font-weight:800">${big}</div><div class="small muted">${sub}</div></div>`;
+  let all = false;
+  const draw = () => {
+    const rows = all ? h : h.slice(0, 6);
+    box.innerHTML = `<div class="row" style="align-items:center"><h2 class="grow" style="margin:0">My leave</h2><button class="btn" id="lvnew">Apply for leave</button></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin:12px 0">${tile(`${b.clRemaining ?? 0}<small style="font-size:13px;font-weight:600"> of ${b.clTotal ?? 5}</small>`, 'Casual leave left')}${tile(`${b.slRemaining ?? 0}<small style="font-size:13px;font-weight:600"> of ${b.slTotal ?? 6}</small>`, 'Sick leave left')}${tile(`${b.permCount ?? 0}<small style="font-size:13px;font-weight:600"> · ${b.permHours ?? 0} h</small>`, 'Permissions this month')}${tile(b.lopDays ?? 0, 'Loss of pay days', b.lopDays > 0)}</div>
+      ${rows.length ? rows.map((r) => `<div style="border-top:1px solid var(--line,#e5e7eb);padding:10px 0">
+        <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><b class="grow">${esc(r.leaveType)} · ${lvWhen(r)} <span class="small muted">(${lvLen(r)})</span></b>${lvPill(r.revokeStatus ? 'Revoke ' + r.revokeStatus.toLowerCase() : r.status)}</div>
+        ${r.reason ? `<div class="small muted">${esc(r.reason)}</div>` : ''}
+        ${r.rejectionReason ? `<div class="small" style="color:#B42318">Reason: ${esc(r.rejectionReason)}</div>` : ''}
+        ${r.awaitingReply ? `<div class="small" style="background:#FFF4DB;border-radius:8px;padding:8px;margin-top:6px"><b>The school asked:</b> ${esc(r.adminComment)}<div class="row" style="gap:6px;margin-top:6px"><input id="lvr_${esc(r.requestId)}" placeholder="Your reply"><button class="btn small" data-lvreply="${esc(r.requestId)}">Send</button></div></div>` : ''}
+        ${r.canRevoke ? `<button class="btn ghost small" style="margin-top:6px" data-lvrev="${esc(r.requestId)}">Cancel this leave</button>` : ''}</div>`).join('') : '<p class="muted" style="margin:0">No leave requests yet.</p>'}
+      ${h.length > 6 && !all ? `<button class="btn ghost small" id="lvall" style="margin-top:8px">Show all ${h.length}</button>` : ''}`;
+    $('#lvnew', box).onclick = () => leaveForm(d, () => leaveCard(box));
+    if ($('#lvall', box)) $('#lvall', box).onclick = () => { all = true; draw(); };
+    $$('[data-lvreply]', box).forEach((x) => (x.onclick = () => busy(x, async () => { const t = ($('#lvr_' + CSS.escape(x.dataset.lvreply), box) || {}).value || ''; if (!t.trim()) return toast('Type your reply.'); try { await leaveCall('submitEmployeeReply', x.dataset.lvreply, t.trim()); toast('Reply sent.'); leaveCard(box); } catch (e) { toast(niceError(e)); } })));
+    $$('[data-lvrev]', box).forEach((x) => (x.onclick = () => lvAsk('Cancel this leave', 'Why are you cancelling it?', 'Send to the school', async (why) => { await leaveCall('requestRevoke', x.dataset.lvrev, why); toast('Sent. The school will confirm the cancellation.'); leaveCard(box); })));
+  };
+  draw();
+}
+// small pop-up asking for one line of text
+function lvAsk(title, label, btn, fn, optional) {
+  const m = modalBox(esc(title), `<div style="margin-top:10px"><label for="lva">${esc(label)}</label><textarea id="lva" rows="3"></textarea></div><button class="btn block" id="lvaok" style="margin-top:10px">${esc(btn)}</button>`);
+  $('#lvaok', m).onclick = () => busy($('#lvaok', m), async () => { const t = $('#lva', m).value.trim(); if (!t && !optional) return toast('Please type a few words.'); try { await fn(t); m.remove(); } catch (e) { toast(niceError(e)); } });
+}
+function leaveForm(d, done) {
+  const t0 = todayIso();
+  const m = modalBox('Apply for leave', `<div class="grid2" style="margin-top:10px">
+      <div><label for="lvt">Type of leave</label><select id="lvt">${LEAVE_TYPES.map((x) => `<option>${x}</option>`).join('')}</select></div>
+      <div id="lvdw"><label for="lvd">Duration</label><select id="lvd"><option>Full Day</option><option>Half Day - Forenoon</option><option>Half Day - Afternoon</option></select></div>
+      ${fld('lvf', 'From', t0, 'type="date"')}<div id="lvtow">${fld('lvto', 'To', t0, 'type="date"')}</div>
+      <div id="lvtm" style="display:none">${fld('lvft', 'From time', '', 'type="time"')}</div><div id="lvtm2" style="display:none">${fld('lvtt', 'To time', '', 'type="time"')}</div></div>
+    <div id="lvhalf" style="display:none;margin-top:8px"><label style="display:inline-flex;gap:6px;align-items:center;margin-right:14px"><input type="checkbox" id="lvh1" style="width:auto"> First day is a half day</label><label style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="lvh2" style="width:auto"> Last day is a half day</label></div>
+    <div id="lvod" class="grid2" style="display:none;margin-top:8px">${fld('lvov', 'Venue', '')}${fld('lvoe', 'Event / purpose', '')}</div>
+    <div style="margin-top:8px"><label for="lvrs">Reason</label><textarea id="lvrs" rows="2"></textarea></div>
+    <div style="margin-top:8px"><label for="lvn">Notes for the school (optional)</label><input id="lvn"></div>
+    <div id="lvcw" style="margin-top:8px"><label for="lvc" id="lvcl">Medical certificate / document</label><input type="file" id="lvc" accept="image/*,application/pdf"></div>
+    <p class="small muted" id="lvhint" style="margin:10px 0 0"></p>
+    <button class="btn block" id="lvsend" style="margin-top:10px">Send for approval</button>`);
+  const show = (id, on) => { $(id, m).style.display = on ? '' : 'none'; };
+  const sync = () => {
+    const t = $('#lvt', m).value, perm = t === 'Permission', od = t === 'On Duty';
+    show('#lvdw', !perm); show('#lvtow', !perm); show('#lvtm', perm); show('#lvtm2', perm); show('#lvod', od);
+    show('#lvhalf', !perm && $('#lvd', m).value === 'Full Day' && $('#lvto', m).value > $('#lvf', m).value);
+    show('#lvcw', ['Sick Leave', 'Planned Leave', 'Other', 'On Duty'].includes(t));
+    $('#lvcl', m).textContent = t === 'Sick Leave' ? 'Medical certificate (needed for more than 1 day)' : t === 'Planned Leave' ? 'Supporting document (needed for planned leave)' : 'Supporting document (optional)';
+    $('#lvhint', m).textContent = t === 'Casual Leave' ? 'Casual leave: 1 a month, a single day.' : t === 'Permission' ? 'Permission: up to 1 hour, at most 2 a month. More than that is loss of pay.' : t === 'Planned Leave' ? 'Planned leave needs every period covered by a substitute who has accepted.' : t === 'Sick Leave' ? 'Sick leave next to a holiday needs a document within 2 working days.' : '';
+  };
+  ['#lvt', '#lvd', '#lvf', '#lvto'].forEach((x) => ($(x, m).onchange = () => { if (x === '#lvf' && $('#lvto', m).value < $('#lvf', m).value) $('#lvto', m).value = $('#lvf', m).value; sync(); }));
+  sync();
+  $('#lvsend', m).onclick = () => busy($('#lvsend', m), async () => {
+    const t = $('#lvt', m).value, perm = t === 'Permission';
+    const p = { leaveType: t, duration: perm ? 'Hourly Permission' : $('#lvd', m).value, fromDate: $('#lvf', m).value, toDate: perm ? $('#lvf', m).value : $('#lvto', m).value,
+      fromTime: perm ? $('#lvft', m).value : '', toTime: perm ? $('#lvtt', m).value : '', firstDayHalf: $('#lvh1', m).checked, lastDayHalf: $('#lvh2', m).checked,
+      reason: $('#lvrs', m).value.trim(), notes: $('#lvn', m).value.trim(), odVenue: $('#lvov', m).value.trim(), odEvent: $('#lvoe', m).value.trim(),
+      campus: (d.profile || {}).campus || '', department: (d.profile || {}).department || '' };
+    if (!p.fromDate) return toast('Choose the date.');
+    if (perm && (!p.fromTime || !p.toTime)) return toast('Choose the from and to time.');
+    if (!p.reason) return toast('Please write the reason.');
+    const f = $('#lvc', m).files[0];
+    if (f && $('#lvcw', m).style.display !== 'none') {
+      if (f.size > 8 * 1024 * 1024) return toast('The document is larger than 8 MB.');
+      p.certBase64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
+      p.certFileName = f.name; p.certMimeType = f.type || 'application/octet-stream';
+    }
+    try {
+      const o = await leaveCall('submitLeaveRequest', p);
+      m.remove();
+      const mm = modalBox('Sent for approval', `<p style="margin-top:10px">${esc(o.message || 'Your request has been sent to the Principal / Vice Principal.')}</p><button class="btn block" data-x2>OK</button>`);
+      $('[data-x2]', mm).onclick = () => mm.remove();
+      done && done();
+    } catch (e) { toast(niceError(e)); }
+  });
+}
+// Management: pending requests and cancellations, decided with the portal's own rules
+async function paneLeave() {
+  const pane = $('#pane');
+  pane.innerHTML = `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Leave approvals</h2><button class="btn ghost small" id="lvrf">↻ Refresh</button></div><div id="lvp" class="muted" style="margin-top:10px">Loading…</div></div><div class="card" id="lvme"></div>`;
+  leaveCard($('#lvme'));
+  const load = async () => {
+    const box = $('#lvp'); box.innerHTML = '<span class="muted">Loading…</span>';
+    let o; try { o = await leaveCall('getPendingRequests'); } catch (e) { box.innerHTML = `<span class="err">${esc(niceError(e))}</span>`; return; }
+    const rq = o.requests || [], rv = o.revokes || [];
+    const row = (r) => `<div style="border-top:1px solid var(--line,#e5e7eb);padding:12px 0">
+      <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><b class="grow">${esc(r.name)} <span class="small muted">· ${esc(r.campus || '')}${r.department ? ' · ' + esc(r.department) : ''}</span></b><span class="small muted">sent ${esc(dmyTime(r.submittedAt))}</span></div>
+      <div><b>${esc(r.leaveType)}</b> · ${lvWhen(r)} <span class="small muted">(${lvLen(r)}${r.duration && r.duration !== 'Full Day' && r.duration !== 'Hourly Permission' ? ', ' + esc(r.duration) : ''})</span>${r.reapplied ? ' <span class="pill">re-applied</span>' : ''}</div>
+      ${r.reason ? `<div class="small">${esc(r.reason)}</div>` : ''}${r.notes ? `<div class="small muted">${esc(r.notes)}</div>` : ''}
+      ${r.complianceFlag ? `<div class="small" style="background:#FFF4F2;color:#B42318;border-radius:8px;padding:6px 8px;margin-top:6px">⚠ ${esc(r.complianceFlag)}</div>` : ''}
+      ${r.substitutionPlan ? `<div class="small muted" style="margin-top:4px">Cover: ${esc(r.substitutionPlan)}</div>` : ''}
+      ${r.certLink ? `<a class="small" href="${esc(r.certLink)}" target="_blank" rel="noopener">📎 Document</a>` : ''}
+      ${r.adminComment ? `<div class="small" style="margin-top:4px">You asked: ${esc(r.adminComment)}${r.employeeReply ? ` · <b>Reply:</b> ${esc(r.employeeReply)}` : r.awaitingReply ? ' · <i>waiting for reply</i>' : ''}</div>` : ''}
+      <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn small" data-lvok="${esc(r.requestId)}">Approve</button><button class="btn ghost small" data-lvno="${esc(r.requestId)}">Reject</button><button class="btn ghost small" data-lvq="${esc(r.requestId)}">Ask for details</button></div></div>`;
+    box.innerHTML = `${rq.length ? rq.map(row).join('') : '<p class="muted" style="margin:0">No requests waiting. ✓</p>'}
+      ${rv.length ? `<h3 style="margin:16px 0 4px">Cancellation requests</h3>${rv.map((r) => `<div style="border-top:1px solid var(--line,#e5e7eb);padding:10px 0"><b>${esc(r.name || '')}</b> · ${esc(r.leaveType || '')} · ${lvWhen(r)}<div class="small muted">${esc(r.revokeReason || r.reason || '')}</div><div class="row" style="gap:6px;margin-top:6px"><button class="btn small" data-rvok="${esc(r.requestId)}">Allow cancellation</button><button class="btn ghost small" data-rvno="${esc(r.requestId)}">Keep the leave</button></div></div>`).join('')}` : ''}`;
+    const dec = (id, decision, reason, note) => leaveCall('decideLinked', id, decision, reason || '', '', '', note || '').then((x) => { toast(x.message || 'Done.'); load(); });
+    $$('[data-lvok]', box).forEach((b) => (b.onclick = () => lvAsk('Approve', 'Message to the teacher (optional)', 'Approve', (t) => dec(b.dataset.lvok, 'Approved', '', t), true)));
+    $$('[data-lvno]', box).forEach((b) => (b.onclick = () => lvAsk('Reject', 'Reason for rejecting', 'Reject', (t) => dec(b.dataset.lvno, 'Rejected', t, ''))));
+    $$('[data-lvq]', box).forEach((b) => (b.onclick = () => lvAsk('Ask for details', 'Your question to the teacher', 'Send', (t) => leaveCall('requestMoreInfoSimple', b.dataset.lvq, t, '').then((x) => { toast(x.message || 'Sent.'); load(); }))));
+    $$('[data-rvok]', box).forEach((b) => (b.onclick = () => busy(b, () => leaveCall('decideRevoke', b.dataset.rvok, 'Approved', '').then((x) => { toast(x.message || 'Done.'); load(); }).catch((e) => toast(niceError(e))))));
+    $$('[data-rvno]', box).forEach((b) => (b.onclick = () => busy(b, () => leaveCall('decideRevoke', b.dataset.rvno, 'Rejected', '').then((x) => { toast(x.message || 'Done.'); load(); }).catch((e) => toast(niceError(e))))));
+  };
+  $('#lvrf').onclick = load;
   load();
 }
 function modalBox(title, inner, wide) {
