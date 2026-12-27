@@ -1766,7 +1766,7 @@ async function apprShare(d) {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['home', 'Overview'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['tt', 'Timetable'], ['leave', 'Leave approvals'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['appr', 'Approvals'], ['help', 'Help & FAQs']];
+const ALL_TABS = [['home', 'Overview'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['tt', 'Timetable'], ['leave', 'Leave & HR'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['appr', 'Approvals'], ['help', 'Help & FAQs']];
 const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['home', 'dash', 'leads', 'enq', 'slots', 'rounds', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'appr', 'help'], accounts: ['home', 'fees', 'pay', 'conc', 'reports', 'students', 'classes', 'appr', 'help'], calldesk: ['home', 'dash', 'leads', 'enq', 'students', 'appr', 'help'], hr: ['rec', 'qp', 'staff', 'appr', 'help'] };
 // Side menu (computers) / scrolling bar (phones), grouped
 const NAV_GROUPS = [['Overview', ['home']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes', 'tt']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['leave', 'rec', 'staff']], ['More', ['appr', 'reports', 'settings', 'viewas']]];
@@ -6540,9 +6540,25 @@ async function leaveCard(box, opts = {}) {
   refresh();
 }
 // small pop-up asking for one line of text
-function lvAsk(title, label, btn, fn, optional) {
-  const m = modalBox(esc(title), `<div style="margin-top:10px"><label for="lva">${esc(label)}</label><textarea id="lva" rows="3"></textarea></div><button class="btn block" id="lvaok" style="margin-top:10px">${esc(btn)}</button>`);
-  $('#lvaok', m).onclick = () => busy($('#lvaok', m), async () => { const t = $('#lva', m).value.trim(); if (!t && !optional) return toast('Please type a few words.'); try { await fn(t); m.remove(); } catch (e) { toast(niceError(e)); } });
+function lvAsk(title, label, btn, fn, optional, picks) {
+  lvCss();
+  const m = modalBox(esc(title), `${picks ? `<div class="lvtypes" style="margin-top:10px">${picks.map((x) => `<button type="button" data-pk="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}<div style="margin-top:10px"><label for="lva">${esc(label)}</label><textarea id="lva" rows="3"></textarea></div><button class="btn block" id="lvaok" style="margin-top:10px">${esc(btn)}</button>`);
+  $$('[data-pk]', m).forEach((x) => (x.onclick = () => { $('#lva', m).value = x.dataset.pk; $$('[data-pk]', m).forEach((y) => y.classList.toggle('on', y === x)); }));
+  $('#lvaok', m).onclick = () => busy($('#lvaok', m), async () => { const t = $('#lva', m).value.trim(); if (!t && !optional) return toast('Please type or pick a reason.'); try { await fn(t); m.remove(); } catch (e) { toast(niceError(e)); } });
+}
+const LV_PICK = {
+  ok: ['Approved. Please hand over your classes.', 'Approved. Take care.', 'Approved as a special case.'],
+  no: ['Leave balance is not enough.', 'Too many staff are on leave that day.', 'Important school event / exams on that day.', 'Please apply in advance.', 'The document needed is missing.'],
+  ask: ['Please upload the medical certificate.', 'Please share your substitution arrangement.', 'Please explain the reason in more detail.', 'Please confirm the dates and timing.']
+};
+// Ask a colleague's opinion on a request (they get a link from the portal)
+async function lvOpinion(id) {
+  const m = modalBox('Ask an opinion', '<div class="muted" id="lvopb" style="margin-top:10px">Loading…</div>');
+  let o; try { o = await leaveCall('opinionAdvisors', id); } catch (e) { $('#lvopb', m).textContent = niceError(e); return; }
+  const list = o.advisors || o.people || o.list || [];
+  $('#lvopb', m).innerHTML = list.length ? `<label for="lvopw">Ask</label><select id="lvopw">${list.map((x) => `<option value="${esc(x.id || x.key || x.name)}">${esc(x.name || x.id)}${x.role || x.designation ? ' – ' + esc(x.role || x.designation) : ''}</option>`).join('')}</select>
+    <label for="lvopn" style="margin-top:8px">Note (optional)</label><textarea id="lvopn" rows="2"></textarea><button class="btn block" id="lvopgo" style="margin-top:10px">Send</button>` : `<p>${esc(o.message || 'No one is set up to give opinions.')}</p>`;
+  if ($('#lvopgo', m)) $('#lvopgo', m).onclick = () => busy($('#lvopgo', m), async () => { try { const x = await leaveCall('opinionAsk', id, $('#lvopw', m).value, $('#lvopn', m).value.trim()); toast(x.message || 'Sent.'); m.remove(); } catch (e) { toast(niceError(e)); } });
 }
 function leaveForm(d, done) {
   lvCss();
@@ -6596,9 +6612,7 @@ function leaveForm(d, done) {
   });
 }
 // Management: pending requests – opens at once from the last copy; Approve is one tap and saves in the background
-async function paneLeave() {
-  lvCss();
-  const pane = $('#pane');
+async function lvRequests(pane) {
   pane.innerHTML = `<div class="lv" style="margin-bottom:18px"><div class="lvtop"><h2>Leave requests</h2><span class="lvsync" id="lvsy"></span><button class="btn ghost small" id="lvrf">↻ Refresh</button></div>
       <div class="lvsum"><span class="hot" id="lvn1">… waiting</span><span id="lvn2">… out today</span></div>
       <div class="lvfil">${['All campuses', 'All departments', 'All staff', 'All types'].map((x, i) => `<select id="lvf${i}" aria-label="${x}"></select>`).join('')}<select id="lvf4" aria-label="Order"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="date">By leave date</option></select></div>
@@ -6634,12 +6648,13 @@ async function paneLeave() {
         ${(r.opinions || []).map((x) => `<div class="lvq" style="background:#EEF2FB">Opinion – ${esc(x.who || '')}: ${esc(x.opinion || x.comment || x.status || 'waiting')}</div>`).join('')}
         ${r.adminComment ? `<div class="lvq">You asked: ${esc(r.adminComment)}${r.employeeReply ? `<br><b>Reply:</b> ${esc(r.employeeReply)}` : r.awaitingReply ? ' · <i>waiting for reply</i>' : ''}</div>` : ''}
         ${working.has(id) ? '<div class="r"><b>Saving…</b></div>' : ''}</div>
-      <div class="lvact"><button class="ok" data-lvok="${esc(id)}" title="Approve">✓ Approve</button><button class="no" data-lvno="${esc(id)}" title="Reject">✕</button><button data-lvq="${esc(id)}" title="Ask for info">?</button></div></div>`; }).join('') : `<p class="muted" style="margin:6px 0 0">${!loaded ? 'Loading requests…' : live.length ? 'Nothing matches these filters.' : 'No requests waiting. ✓'}</p>`;
+      <div class="lvact"><button class="ok" data-lvok="${esc(id)}" title="Approve">✓ Approve</button><button class="no" data-lvno="${esc(id)}" title="Reject">✕</button><button data-lvq="${esc(id)}" title="Ask for info">?</button><button data-lvop="${esc(id)}" title="Ask someone's opinion">💬</button></div></div>`; }).join('') : `<p class="muted" style="margin:6px 0 0">${!loaded ? 'Loading requests…' : live.length ? 'Nothing matches these filters.' : 'No requests waiting. ✓'}</p>`;
     const rvl = rv.filter((r) => !gone.has(r.requestId));
     $('#lvrv').innerHTML = rvl.length ? `<h3 style="margin:16px 0 4px;font-size:16px">Cancellation requests</h3>${rvl.map((r) => `<div class="lvreq ${working.has(r.requestId) ? 'busy' : ''}"><span class="lvav">${esc(ini(r.name))}</span><div class="t"><div class="h"><b>${esc(r.name || '')}</b></div><div class="w">${esc(r.leaveType || '')} · ${lvWhen(r)}</div>${r.revokeReason || r.reason ? `<div class="r">${esc(r.revokeReason || r.reason)}</div>` : ''}</div><div class="lvact"><button class="ok" data-rvok="${esc(r.requestId)}">Allow</button><button data-rvno="${esc(r.requestId)}">Keep</button></div></div>`).join('')}` : '';
-    $$('[data-lvok]').forEach((b) => (b.onclick = () => decide(b.dataset.lvok, () => leaveCall('decideLinked', b.dataset.lvok, 'Approved', '', '', '', ''), 'Approved ✓')));
-    $$('[data-lvno]').forEach((b) => (b.onclick = () => lvAsk('Reject', 'Reason for rejecting', 'Reject', async (t) => decide(b.dataset.lvno, () => leaveCall('decideLinked', b.dataset.lvno, 'Rejected', t, '', '', ''), 'Rejected.'))));
-    $$('[data-lvq]').forEach((b) => (b.onclick = () => lvAsk('Ask for info', 'Your question', 'Send', async (t) => { working.add(b.dataset.lvq); draw(); leaveCall('requestMoreInfoSimple', b.dataset.lvq, t, '').then(() => { working.delete(b.dataset.lvq); toast('Question sent.'); load(); }).catch((e) => { working.delete(b.dataset.lvq); draw(); toast(niceError(e)); }); })));
+    $$('[data-lvok]').forEach((b) => (b.onclick = () => { lvAsk('Approve', 'Message to the staff member (optional)', '✓ Approve', async (t) => decide(b.dataset.lvok, () => leaveCall('decideLinked', b.dataset.lvok, 'Approved', '', '', '', t), 'Approved ✓'), true, LV_PICK.ok); }));
+    $$('[data-lvno]').forEach((b) => (b.onclick = () => lvAsk('Reject', 'Reason for rejecting', 'Reject', async (t) => decide(b.dataset.lvno, () => leaveCall('decideLinked', b.dataset.lvno, 'Rejected', t, '', '', ''), 'Rejected.'), false, LV_PICK.no)));
+    $$('[data-lvop]').forEach((b) => (b.onclick = () => lvOpinion(b.dataset.lvop)));
+    $$('[data-lvq]').forEach((b) => (b.onclick = () => lvAsk('Ask for info', 'Your question', 'Send', async (t) => { working.add(b.dataset.lvq); draw(); leaveCall('requestMoreInfoSimple', b.dataset.lvq, t, '').then(() => { working.delete(b.dataset.lvq); toast('Question sent.'); load(); }).catch((e) => { working.delete(b.dataset.lvq); draw(); toast(niceError(e)); }); }, false, LV_PICK.ask)));
     $$('[data-rvok]').forEach((b) => (b.onclick = () => decide(b.dataset.rvok, () => leaveCall('decideRevoke', b.dataset.rvok, 'Approved', ''), 'Cancellation allowed.')));
     $$('[data-rvno]').forEach((b) => (b.onclick = () => decide(b.dataset.rvno, () => leaveCall('decideRevoke', b.dataset.rvno, 'Rejected', ''), 'Leave kept.')));
   };
@@ -6652,6 +6667,96 @@ async function paneLeave() {
   [0, 1, 2, 3, 4].forEach((i) => ($('#lvf' + i).onchange = draw));
   $('#lvrf').onclick = load;
   fill(); draw(); load();
+}
+// Leave & HR (Management): tabs over the Leave portal's own data
+async function paneLeave() {
+  lvCss();
+  const tabs = [['req', 'Requests'], ['rep', 'Reports'], ['staff', 'Staff & HR files'], ['ret', 'Retention']];
+  const cur = S.lvTab || 'req';
+  $('#pane').innerHTML = `<div class="lvtypes" style="margin:0 0 14px">${tabs.map(([k, l]) => `<button type="button" class="${k === cur ? 'on' : ''}" data-lvt="${k}">${l}</button>`).join('')}</div><div id="lvbox"></div>`;
+  $$('[data-lvt]').forEach((b) => (b.onclick = () => { S.lvTab = b.dataset.lvt; paneLeave(); }));
+  const box = $('#lvbox');
+  ({ req: lvRequests, rep: lvReports, staff: lvStaff, ret: lvRetention })[cur](box);
+}
+const lvTable = (cols, rows) => `<div class="scroll"><table><tr>${cols.map((c) => `<th${c[2] ? ` data-sort="${c[0]}" style="cursor:pointer"` : ''}>${c[1]}</th>`).join('')}</tr>${rows}</table></div>`;
+async function lvCached(key, fn) { const c = lvGet(key); const p = fn().then((x) => { lvPut(key, x); return x; }); return { cached: c, fresh: p }; }
+async function lvReports(box) {
+  box.innerHTML = '<div class="lv"><div class="lvtop"><h2>Leave reports</h2><span class="lvsync" id="rpsy">Updating…</span></div><div id="rpb" class="muted">Loading…</div></div>';
+  const { cached, fresh } = await lvCached('rep', () => leaveCall('getLeaveReport', {}));
+  let r = cached, sortK = 'days', tab = 'takers';
+  const draw = () => {
+    if (!r) return;
+    const t = r.totals || {};
+    const camp = $('#rpc') ? $('#rpc').value : '', dep = $('#rpd') ? $('#rpd').value : '', q = $('#rpq') ? $('#rpq').value.trim().toLowerCase() : '';
+    const keep = (x) => (!camp || x.campus === camp) && (!dep || x.department === dep) && (!q || String(x.name).toLowerCase().includes(q));
+    const uniq = (k) => [...new Set((r.takers || []).map((x) => x[k]).filter(Boolean))].sort();
+    const tile = (n, l, hot) => `<div class="lvnum ${hot ? 'pm' : 'cl'}"><b>${n ?? 0}</b><span>${l}</span></div>`;
+    let body = '';
+    if (tab === 'takers') { const rows = (r.takers || []).filter(keep).sort((a, b) => (b[sortK] || 0) - (a[sortK] || 0)); body = lvTable([['name', 'Name'], ['campus', 'Campus'], ['days', 'Days', 1], ['cl', 'CL', 1], ['sl', 'SL', 1], ['planned', 'Planned', 1], ['emergency', 'Emergency', 1], ['lop', 'LOP', 1], ['perms', 'Permissions', 1], ['last', 'Last leave']], rows.map((x, i) => `<tr><td>${i + 1}. <b>${esc(x.name)}</b><div class="small muted">${esc(x.department || '')}</div></td><td>${esc(String(x.campus || '').replace(/ Campus$/, ''))}</td><td><b>${x.days}</b></td><td>${x.cl}</td><td>${x.sl}</td><td>${x.planned}</td><td>${x.emergency}</td><td>${x.lop ? `<b style="color:#B42318">${x.lop}</b>` : 0}</td><td>${x.perms} <span class="small muted">(${x.permHours} h)</span></td><td>${esc(x.last ? dmy(x.last) : '')}</td></tr>`).join('')); }
+    if (tab === 'sick') body = lvTable([['n', 'Name'], ['c', 'Campus'], ['t', 'Times'], ['d', 'Days'], ['l', 'Last']], (r.sick || []).filter(keep).map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.campus)}</td><td>${x.times}</td><td>${x.days}</td><td>${esc(x.last ? dmy(x.last) : '')}</td></tr>`).join(''));
+    if (tab === 'perms') body = lvTable([['n', 'Name'], ['c', 'Campus'], ['k', 'Permissions'], ['h', 'Hours']], (r.perms || []).filter(keep).map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.campus)}</td><td>${x.count}</td><td>${x.hours}</td></tr>`).join(''));
+    if (tab === 'more') body = `<div class="lvwrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px">
+      <div>${lvTable([['t', 'Leave type'], ['d', 'Days'], ['r', 'Requests']], (r.types || []).map((x) => `<tr><td>${esc(x.type)}</td><td>${x.days}</td><td>${x.requests}</td></tr>`).join(''))}</div>
+      <div>${lvTable([['m', 'Month'], ['d', 'Days'], ['p', 'Permissions']], (r.months || []).map((x) => `<tr><td>${esc(x.month)}</td><td>${x.days}</td><td>${x.perms}</td></tr>`).join(''))}</div>
+      <div>${lvTable([['c', 'Campus / department'], ['d', 'Days'], ['p', 'Permissions']], [...(r.campuses || []), ...(r.departments || [])].map((x) => `<tr><td>${esc(x.name)}</td><td>${x.days}</td><td>${x.perms}</td></tr>`).join(''))}</div>
+      <div>${lvTable([['r', 'Common reasons'], ['k', 'Times'], ['d', 'Days']], (r.reasons || []).map((x) => `<tr><td>${esc(x.reason)}</td><td>${x.count}</td><td>${x.days}</td></tr>`).join(''))}</div></div>`;
+    $('#rpb').innerHTML = `<div class="lvnums" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">${tile(t.approvedDays, 'Leave days approved')}${tile(t.approvedRequests, 'Requests approved')}${tile(t.pending, 'Waiting', 1)}${tile(t.rejected, 'Rejected')}${tile(t.lopDays, 'Loss of pay days', 1)}${tile(t.permCount, `Permissions (${t.permHours || 0} h)`)}</div>
+      <div class="lvtypes">${[['takers', 'Highest leave takers'], ['sick', 'Sick leave'], ['perms', 'Permissions'], ['more', 'By type, month, campus']].map(([k, l]) => `<button type="button" class="${k === tab ? 'on' : ''}" data-rpt="${k}">${l}</button>`).join('')}</div>
+      <div class="lvfil" style="margin:10px 0"><input id="rpq" placeholder="Search name" style="width:auto;min-width:180px" value="${esc(q)}"><select id="rpc"><option value="">All campuses</option>${uniq('campus').map((x) => `<option ${x === camp ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><select id="rpd"><option value="">All departments</option>${uniq('department').map((x) => `<option ${x === dep ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>${body}`;
+    $$('[data-rpt]').forEach((b) => (b.onclick = () => { tab = b.dataset.rpt; draw(); }));
+    $$('[data-sort]').forEach((th) => (th.onclick = () => { sortK = th.dataset.sort; draw(); }));
+    ['#rpc', '#rpd'].forEach((x) => ($(x).onchange = draw)); $('#rpq').oninput = () => { clearTimeout(draw._t); draw._t = setTimeout(() => { draw(); $('#rpq').focus(); $('#rpq').setSelectionRange(99, 99); }, 300); };
+  };
+  draw();
+  fresh.then((x) => { r = x; $('#rpsy').textContent = ''; draw(); }).catch((e) => { $('#rpsy').textContent = '⚠ ' + niceError(e); if (!r) $('#rpb').textContent = niceError(e); });
+}
+async function lvStaff(box) {
+  box.innerHTML = '<div class="lv"><div class="lvtop"><h2>Staff & HR files</h2><span class="lvsync" id="sfsy">Updating…</span></div><div id="sfb" class="muted">Loading…</div></div>';
+  const { cached, fresh } = await lvCached('dir', () => leaveCall('getStaffDirectory'));
+  let r = cached;
+  const draw = () => {
+    if (!r) return;
+    const c = r.counts || {}, camp = $('#sfc') ? $('#sfc').value : '', st = $('#sfs') ? $('#sfs').value : 'active', q = $('#sfq') ? $('#sfq').value.trim().toLowerCase() : '';
+    const rows = (r.rows || []).filter((x) => (!camp || x.campus === camp) && (st === 'all' || (st === 'active' ? x.active !== 'Left' : st === 'left' ? x.active === 'Left' : x.status === st)) && (!q || [x.name, x.id, x.designation, x.mobile].join(' ').toLowerCase().includes(q)));
+    const uniq = (k) => [...new Set((r.rows || []).map((x) => x[k]).filter(Boolean))].sort();
+    $('#sfb').innerHTML = `<div class="lvsum"><span class="hot">${c.active ?? 0} active</span><span>${c.probation ?? 0} on probation</span><span>${c.overdue ?? 0} probation review overdue</span><span>${c.due ?? 0} review due</span><span>${c.notice ?? 0} on notice</span>${c.missing ? `<span style="background:#FDECEC;color:#B42318">${c.missing} with details missing</span>` : ''}</div>
+      <div class="lvfil" style="margin:10px 0"><input id="sfq" placeholder="Search name, ID, mobile" style="width:auto;min-width:200px" value="${esc(q)}"><select id="sfc"><option value="">All campuses</option>${uniq('campus').map((x) => `<option ${x === camp ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+        <select id="sfs">${[['active', 'Working now'], ['all', 'Everyone'], ['left', 'Left'], ...uniq('status').map((x) => [x, x])].map(([v, l]) => `<option value="${esc(v)}" ${v === st ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><span class="small muted" style="align-self:center">${rows.length} shown</span></div>
+      ${lvTable([['id', 'ID'], ['n', 'Name'], ['c', 'Campus'], ['s', 'Status'], ['j', 'Joined'], ['l', 'Leave days'], ['sk', 'Sick'], ['p', 'Permissions'], ['lp', 'LOP requests']], rows.map((x) => `<tr data-sf="${esc(x.id || x.name)}" style="cursor:pointer"><td>${esc(x.id)}</td><td><b>${esc(x.name)}</b><div class="small muted">${esc(x.designation || '')}</div>${(x.missing || []).length ? `<div class="small" style="color:#B42318">Missing: ${esc(x.missing.join(', '))}</div>` : ''}</td><td>${esc(String(x.campus || '').replace(/ Campus$/, ''))}</td><td>${esc(x.status || '')}${x.active === 'Left' ? ' <span class="small muted">(left)</span>' : ''}${x.review ? `<div class="small muted">${esc(x.review)}</div>` : ''}</td><td>${esc(x.joined ? dmy(x.joined) : '')}</td><td>${x.leaveDays ?? ''}</td><td>${x.sickDays ?? ''}</td><td>${x.perms ?? ''}</td><td>${x.lopRequests || ''}</td></tr>`).join(''))}`;
+    ['#sfc', '#sfs'].forEach((x) => ($(x).onchange = draw)); $('#sfq').oninput = () => { clearTimeout(draw._t); draw._t = setTimeout(() => { draw(); $('#sfq').focus(); $('#sfq').setSelectionRange(99, 99); }, 300); };
+    $$('[data-sf]').forEach((tr) => (tr.onclick = () => lvStaffFile(tr.dataset.sf)));
+  };
+  draw();
+  fresh.then((x) => { r = x; $('#sfsy').textContent = ''; draw(); }).catch((e) => { $('#sfsy').textContent = '⚠ ' + niceError(e); if (!r) $('#sfb').textContent = niceError(e); });
+}
+async function lvStaffFile(key) {
+  const m = modalBox('Staff file', '<div class="muted" id="sffb" style="margin-top:10px">Loading…</div>', true);
+  let f; try { f = await leaveCall('getStaffFile', key); } catch (e) { $('#sffb', m).textContent = niceError(e); return; }
+  const p = f.person || {}, row = (l, v) => v || v === 0 ? `<tr><td class="muted" style="width:40%">${l}</td><td><b>${esc(String(v))}</b></td></tr>` : '';
+  $('#sffb', m).innerHTML = `<h3 style="margin:0 0 6px">${esc(p.name)} <span class="small muted">${esc(p.id || '')}</span></h3>
+    <div class="lvwrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px"><div><table>${row('Designation', p.designation)}${row('Campus', p.campus)}${row('Department', p.department)}${row('Status', p.status)}${row('Employment type', p.empType)}${row('Joined', p.joined ? dmy(p.joined) : '')}${row('Months of service', p.months)}${row('Probation review', p.reviewDate ? dmy(p.reviewDate) : '')}${row('Mobile', p.mobile)}${row('Official email', p.officialEmail)}${row('Personal email', p.emailPersonal)}${row('Special status', p.special)}${p.active === 'Left' ? row('Left on', p.leaving ? dmy(p.leaving) : '') + row('Last working day', p.lwd ? dmy(p.lwd) : '') + row('Exit', [p.exitType, p.exitReason].filter(Boolean).join(' – ')) : ''}</table></div>
+      <div><b>Opening balance (before the portal)</b><table>${row('CL used', p.openingCl)}${row('SL used', p.openingSl)}${row('Permission hours', p.openingPerm)}</table>
+      <b style="display:block;margin-top:10px">Documents & letters</b>${(f.docs || []).length ? (f.docs || []).map((d) => `<div class="lvrow"><div class="t"><b>${esc(d.type || d.name || 'Document')}</b><div>${esc(d.fileName || '')}${d.letterDate ? ' · ' + esc(dmy(d.letterDate)) : ''}${d.shown ? ' · shown to staff' : ''}</div></div><button class="btn ghost small" data-doc="${esc(d.id || d.docId || '')}">Open</button></div>`).join('') : '<p class="muted small" style="margin:4px 0">No documents yet.</p>'}</div></div>
+    <b style="display:block;margin-top:12px">History</b>${(f.history || []).length ? lvTable([['w', 'When'], ['f', 'What'], ['c', 'Change']], (f.history || []).map((h) => `<tr><td>${esc(dmy(h.on || h.when || h.date || ''))}</td><td>${esc(h.field || h.what || '')}</td><td>${esc([h.from, h.to].filter((x) => x !== undefined && x !== '').join(' → ') || h.note || '')}</td></tr>`).join('')) : '<p class="muted small" style="margin:4px 0">No changes recorded.</p>'}`;
+  $$('[data-doc]', m).forEach((b) => (b.onclick = () => busy(b, async () => { try { const x = await leaveCall('getStaffDocFile', b.dataset.doc); const u = x.url || x.link || (x.base64 ? `data:${x.mimeType || 'application/pdf'};base64,${x.base64}` : ''); if (!u) return toast(x.message || 'Could not open the file.'); const w = window.open(); if (w) { if (/^data:/.test(u)) w.document.write(`<iframe src="${u}" style="border:0;width:100%;height:100vh"></iframe>`); else w.location = u; } } catch (e) { toast(niceError(e)); } })));
+}
+async function lvRetention(box) {
+  box.innerHTML = '<div class="lv"><div class="lvtop"><h2>Retention</h2><span class="lvsync" id="rtsy">Updating…</span></div><div id="rtb" class="muted">Loading…</div></div>';
+  const { cached, fresh } = await lvCached('ret', () => leaveCall('getRetentionAdmin'));
+  let r = cached;
+  const draw = () => {
+    if (!r) return;
+    const rd = r.round || {}, c = r.counts || {}, f = $('#rtf') ? $('#rtf').value : '';
+    const rows = (r.rows || []).filter((x) => !f || (f === 'pending' ? !x.submitted : f === 'yes' ? /yes/i.test(x.answer) : f === 'no' ? /no/i.test(x.answer) : f === 'decided' ? !!x.decision : true));
+    $('#rtb').innerHTML = `<p style="margin:0 0 8px"><b>${esc(rd.title || 'No round open')}</b>${rd.opens ? ` · ${esc(dmy(rd.opens))} – ${esc(dmy(rd.closes))}` : ''}${rd.status ? ` · ${esc(rd.status)}` : ''}${rd.audience ? ` · ${esc(rd.audience)}` : ''}</p>
+      <div class="lvsum"><span class="hot">${c.submitted ?? 0} of ${c.total ?? 0} answered</span><span>${c.pending ?? 0} not yet</span><span style="background:#ECFDF3;color:#1f7a4d">${c.yes ?? 0} willing to continue</span><span style="background:#FDECEC;color:#B42318">${c.no ?? 0} not continuing</span><span>${c.decided ?? 0} decided</span></div>
+      <div class="lvfil" style="margin:10px 0"><select id="rtf">${[['', 'Everyone'], ['pending', 'Not answered'], ['yes', 'Willing to continue'], ['no', 'Not continuing'], ['decided', 'Decided']].map(([v, l]) => `<option value="${v}" ${v === f ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      ${lvTable([['n', 'Name'], ['c', 'Campus'], ['s', 'Status'], ['a', 'Answer'], ['r', 'Retention'], ['d', 'Decision'], ['o', 'Answered on']], rows.map((x) => `<tr data-rt="${esc(x.key)}" style="cursor:pointer"><td><b>${esc(x.name)}</b><div class="small muted">${esc(x.designation || '')}</div></td><td>${esc(String(x.campus || '').replace(/ Campus$/, ''))}</td><td>${esc(x.status || '')}</td><td>${x.submitted ? esc(x.answer || '') : '<span class="muted">–</span>'}</td><td>${esc(x.retention || '')}</td><td>${esc(x.decision || '')}</td><td>${esc(x.submittedOn ? dmy(x.submittedOn) : '')}</td></tr>`).join(''))}`;
+    $('#rtf').onchange = draw;
+    $$('[data-rt]').forEach((tr) => (tr.onclick = async () => { const m = modalBox('Retention answer', '<div class="muted" id="rtab" style="margin-top:10px">Loading…</div>', true); try { const x = await leaveCall('getRetentionResponse', tr.dataset.rt); const a = x.response || x.answers || x.row || x; $('#rtab', m).innerHTML = `<table>${Object.entries(a).filter(([k, v]) => !['success', '_ms', 'key', 'row'].includes(k) && v !== '' && v !== null && typeof v !== 'object').map(([k, v]) => `<tr><td class="muted" style="width:38%">${esc(k)}</td><td>${esc(String(v))}</td></tr>`).join('')}</table>`; } catch (e) { $('#rtab', m).textContent = niceError(e); } }));
+  };
+  draw();
+  fresh.then((x) => { r = x; $('#rtsy').textContent = ''; draw(); }).catch((e) => { $('#rtsy').textContent = '⚠ ' + niceError(e); if (!r) $('#rtb').textContent = niceError(e); });
 }
 function modalBox(title, inner, wide) {
   const m = document.createElement('div'); m.className = 'modal';
