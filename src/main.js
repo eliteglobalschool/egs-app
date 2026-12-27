@@ -6468,7 +6468,7 @@ async function leaveCard(box) {
   box.innerHTML = '<h2>My leave</h2><div class="muted">Loading your leave…</div>';
   let d;
   try { d = await leaveCall('getMyDashboardData'); } catch (e) { box.innerHTML = `<h2>My leave</h2><p class="muted" style="margin:0">${esc(niceError(e))}</p>`; return; }
-  const b = d.balance || {}, h = d.history || [];
+  const b = d.balance || {}, h = (d.history || []).map((r) => { Object.keys(r).forEach((k) => { if (typeof r[k] === 'string' && /^\s*[-–]?\s*$/.test(r[k])) r[k] = ''; }); return r; });
   const tile = (big, sub, warn) => `<div style="flex:1;min-width:120px;border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:10px 12px;${warn ? 'background:#FFF4F2' : ''}"><div style="font-size:22px;font-weight:800">${big}</div><div class="small muted">${sub}</div></div>`;
   let all = false;
   const draw = () => {
@@ -6551,9 +6551,10 @@ async function paneLeave() {
   const load = async () => {
     const box = $('#lvp'); box.innerHTML = '<span class="muted">Loading…</span>';
     let o; try { o = await leaveCall('getPendingRequests'); } catch (e) { box.innerHTML = `<span class="err">${esc(niceError(e))}</span>`; return; }
-    const rq = o.requests || [], rv = o.revokes || [];
+    const clean = (r) => { Object.keys(r).forEach((k) => { if (typeof r[k] === 'string' && /^\s*[-–]?\s*$/.test(r[k])) r[k] = ''; }); return r; };
+    const rq = (o.requests || []).map(clean), rv = (o.revokes || []).map(clean);
     const row = (r) => `<div style="border-top:1px solid var(--line,#e5e7eb);padding:12px 0">
-      <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><b class="grow">${esc(r.name)} <span class="small muted">· ${esc(r.campus || '')}${r.department ? ' · ' + esc(r.department) : ''}</span></b><span class="small muted">sent ${esc(dmyTime(r.submittedAt))}</span></div>
+      <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><b class="grow">${esc(r.name)} <span class="small muted">· ${esc(r.campus || '')}${r.department ? ' · ' + esc(r.department) : ''}</span></b><span class="small muted">sent ${esc(/T00:00|^\d{4}-\d{2}-\d{2}$/.test(String(r.submittedAt)) ? dmy(r.submittedAt) : dmyTime(r.submittedAt))}</span></div>
       <div><b>${esc(r.leaveType)}</b> · ${lvWhen(r)} <span class="small muted">(${lvLen(r)}${r.duration && r.duration !== 'Full Day' && r.duration !== 'Hourly Permission' ? ', ' + esc(r.duration) : ''})</span>${r.reapplied ? ' <span class="pill">re-applied</span>' : ''}</div>
       ${r.reason ? `<div class="small">${esc(r.reason)}</div>` : ''}${r.notes ? `<div class="small muted">${esc(r.notes)}</div>` : ''}
       ${r.complianceFlag ? `<div class="small" style="background:#FFF4F2;color:#B42318;border-radius:8px;padding:6px 8px;margin-top:6px">⚠ ${esc(r.complianceFlag)}</div>` : ''}
