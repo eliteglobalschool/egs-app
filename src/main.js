@@ -350,6 +350,10 @@ onAuthStateChanged(auth, async (user) => {
       return;
     }
     S.profile = { id: user.uid, ...p.data() };
+    if (S.profile.role === 'left') {   // staff who have left: no access (a parent keeps the parent view – their role is 'parent')
+      render(`<div class="wrap"><div class="center"><h2>Staff access has ended</h2><p class="muted">This login is no longer active. For any question, please contact the school office.</p><button class="btn ghost" id="out">Sign out</button></div></div>`);
+      $('#out').onclick = () => signOut(auth); return;
+    }
     await loadSettings();
     if (S.profile.role === 'admin' && S.app.uploadUrl) publishServerUrl();
     if (params.get('paid')) return afterCashfree(params.get('paid'));
@@ -2454,9 +2458,11 @@ async function giveAdmissionNumber(s) {
 // Keep a staff member's login (users/…) in step with the staff list: campus and access
 async function syncLogin(x, u) {
   try {
-    if (!x || !x.mobile || x.active === false) return false;
+    if (!x || !x.mobile) return false;
     if (u === undefined) { const q = await getDocs(query(collection(db, 'users'), where('mobile', '==', mobile10(x.mobile)), limit(1))); if (q.empty) return false; u = { ...q.docs[0].data(), _id: q.docs[0].id }; }
     if (!u || !u._id || !STAFF_ROLES.includes(u.role)) return false;
+    // left the school → the staff login is switched off at once (a parent of an Elite child keeps only the parent view). Management stays as it is.
+    if (x.active === false) { if (u.role === 'admin') return false; const off = { role: u.familyId ? 'parent' : 'left', formerRole: u.role, accessEnded: new Date().toISOString() }; await updateDoc(doc(db, 'users', u._id), off); Object.assign(u, off); return true; }
     const ch = {}, eid = x.empId || (/^EGS\d+$/i.test(x.id || '') ? x.id : '');
     if (eid && u.employeeId !== eid) ch.employeeId = eid;   // the login carries the Employee ID (shown under the name)
     if (u.role === 'admin') { if (!ch.employeeId) return false; await updateDoc(doc(db, 'users', u._id), ch); Object.assign(u, ch); return true; }

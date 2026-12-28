@@ -46,6 +46,9 @@ service cloud.firestore {
       allow update: if isAdmin()
         // the office links a parent's children to an existing login
         || ((hasRole('office') || hasRole('calldesk') || isBackup()) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['familyId']) && resource.data.get('familyId', '') == '')
+        // HR switches off the login of a staff member who has left (never Management): staff role → left (or parent only)
+        || (hasRole('hr') && resource.data.role in ['teacher', 'office', 'calldesk', 'accounts', 'hr'] && request.resource.data.role in ['left', 'parent']
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'formerRole', 'accessEnded']))
         // each person saves their own phone's notification token
         || (signedIn() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fcm', 'fcmAt', 'welcomedAt']));
     }
