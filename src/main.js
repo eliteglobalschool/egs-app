@@ -6369,9 +6369,12 @@ async function importFees2627(file, box, studs, done) {
   const plan = [], miss = [], used = new Set();
   [...kids.values()].forEach((x) => {
     let c = pool.filter((k) => !used.has(k.id) && mobs(k).includes(x.mob));
-    if (c.length > 1) c = c.filter((k) => like(k.name, x.name));
+    // brothers and sisters share a mobile: same class first, then the closest name
+    const score = (k) => { const A = words(x.name).filter((w) => w.length > 2), B = words(k.name).filter((w) => w.length > 2); return A.filter((w) => B.some((v) => v === w || v.startsWith(w.slice(0, 5)) || w.startsWith(v.slice(0, 5)))).length; };
+    const best = (L) => { if (L.length < 2) return L; const g = L.filter((k) => x.g && k.grade === x.g); if (g.length === 1) return g; const M = g.length ? g : L, top = Math.max(...M.map(score)); const T = M.filter((k) => score(k) === top); return top > 0 && T.length === 1 ? T : M; };
+    if (c.length > 1) c = best(c.filter((k) => like(k.name, x.name)));
     if (c.length === 1 && !like(c[0].name, x.name) && !(x.g && c[0].grade === x.g)) c = [];   // same number but a different child
-    if (!c.length) { c = pool.filter((k) => !used.has(k.id) && like(k.name, x.name) && (!x.g || k.grade === x.g)); }
+    if (!c.length) { c = best(pool.filter((k) => !used.has(k.id) && like(k.name, x.name) && (!x.g || k.grade === x.g))); }
     if (c.length !== 1) { miss.push({ ...x, why: c.length ? 'more than one child matches' : 'no child found with this mobile or name' }); return; }
     used.add(c[0].id); plan.push({ s: c[0], x });
   });
