@@ -502,7 +502,8 @@ Object.assign(ACTIONS, {
   // preview: which old answer belongs to whom (nothing is written)
   obformcheck: function (b, me) {
     mustAdmin_(me);
-    const staff = staffAll_(), list = formMatch_(formRows_(), staff), have = listIds_('onboard').map(function (x) { return x.toUpperCase(); });
+    const staff = staffAll_(), list = formMatch_(formRows_(), staff), have = [];
+    let pt = ''; do { const j = fsReq_('get', FS + 'onboard?pageSize=300&mask.fieldPaths=status' + (pt ? '&pageToken=' + pt : '')) || {}; (j.documents || []).forEach(function (d) { if ((fromFields_(d.fields || {}).status) === 'submitted') have.push(d.name.split('/').pop().toUpperCase()); }); pt = j.nextPageToken || ''; } while (pt);   // a draft or a test is replaced
     list.forEach(function (x) { x.already = !!(x.empId && have.indexOf(x.empId) >= 0); });
     const dup = {}; list.forEach(function (x) { if (x.empId) dup[x.empId] = (dup[x.empId] || 0) + 1; }); list.forEach(function (x) { x.twice = x.empId && dup[x.empId] > 1; });
     return { list: list, staff: staff.length };
@@ -525,7 +526,7 @@ Object.assign(ACTIONS, {
       const d = { empId: id, cand: '', name: st.name, mobile: st.mobile, docs: docs };
       obToSheets_(d, ans, true);
       Object.keys(OB_SECRET).forEach(function (k) { Object.keys(ans).forEach(function (a) { if (a.indexOf(k) === 0) { const v = String(ans[a]).replace(/\s/g, ''); ans[a] = v ? '••••' + v.slice(-4) : ''; } }); });
-      fsPatch_('onboard/' + id, Object.assign(d, { answers: ans, status: 'submitted', submittedAt: new Date().toISOString(), source: 'Google Form row ' + rowNo + ' (' + x.r[col('Timestamp')] + ')', importedBy: me.name }));
+      fsPatch_('onboard/' + id, Object.assign(d, { token: '', tokenHash: '', reopened: false, answers: ans, status: 'submitted', submittedAt: new Date().toISOString(), source: 'Google Form row ' + rowNo + ' (' + x.r[col('Timestamp')] + ')', importedBy: me.name }));
       out.push({ row: rowNo, empId: id, docs: Object.keys(docs).length });
     });
     return { done: out };
