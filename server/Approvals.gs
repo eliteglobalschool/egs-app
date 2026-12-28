@@ -546,7 +546,9 @@ const EMP_MAP = [['name', 'Employee Name'], ['designation', 'Designation'], ['ge
 function empWant_(sh, x) {
   const w = {};
   if (x.name !== undefined) w['Employee Name'] = String(x.name || '').trim();
-  ['designation', 'gender', 'department', 'email'].forEach(function (k) { if (x[k] !== undefined) w[EMP_MAP.filter(function (m) { return m[0] === k; })[0][1]] = String(x[k] || '').trim(); });
+  ['designation', 'gender', 'department'].forEach(function (k) { if (x[k] !== undefined) w[EMP_MAP.filter(function (m) { return m[0] === k; })[0][1]] = String(x[k] || '').trim(); });
+  // a school address (@eliteglobalschools.com) is the Official Email; any other is the personal Email
+  if (x.email) { const e = String(x.email).trim(); w[e.toLowerCase().slice(-DOMAIN.length) === DOMAIN ? 'Official Email' : 'Email'] = e; }
   if (x.campus) w['Campus'] = campusText_(sh, x.campus);
   if (x.mobile) w['Mobile Number'] = String(x.mobile).replace(/\D/g, '').slice(-10);
   if (x.doj) w['Date of Joining'] = String(x.doj).slice(0, 10);
