@@ -217,6 +217,19 @@ const ACTIONS = {
     return { campuses: Object.keys(out), classes: Object.keys(out).map(function (c) { return Object.keys(out[c].classes).length; }) };
   },
   // ---- Staff letters from the EGS Letters system (Management only; no letter text, just the record and its PDF) ----
+  // ---- A parent (their own child only) or staff opens an uploaded document inside the app – no Google Drive permission needed ----
+  docview: function (b, me) {
+    const x = docOf_(b, me), f = DriveApp.getFileById(x.meta.fileId), bl = f.getBlob();
+    if (bl.getBytes().length > 12 * 1024 * 1024) throw new Error('This file is too large to show here.');
+    return { mime: bl.getContentType(), data: Utilities.base64Encode(bl.getBytes()), name: x.label };
+  },
+  // ---- Before the form is submitted, the parent can take a wrong file off; the file goes to the Drive bin ----
+  docremove: function (b, me) {
+    const x = docOf_(b, me), st = x.student;
+    if (me.role === 'parent' && st.appSubmitted && !st.appUnlocked && !st.reuploadNote) throw new Error('The form is submitted. Please ask the school office to change a document.');
+    try { DriveApp.getFileById(x.meta.fileId).setTrashed(true); } catch (e) { /* already gone */ }
+    return { removed: b.docKey };
+  },
   letters: function (b, me) {
     mustAdmin_(me);
     const r = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + LETTERS_SHEET + '/export?format=csv&gid=' + LETTERS_GID,
@@ -261,7 +274,17 @@ function who_(idToken) {
   if (!u) throw new Error('Please sign in again.');
   const p = fsGet_('users/' + u.localId);
   if (!p) throw new Error('Your login is not set up.');
-  return { uid: u.localId, email: u.email || '', role: p.data.role || '', name: p.data.name || '' };
+  return { uid: u.localId, email: u.email || '', role: p.data.role || '', name: p.data.name || '', familyId: p.data.familyId || '' };
+}
+function docOf_(b, me) {
+  const key = String(b.docKey || ''), sid = String(b.studentId || '');
+  if (!/^[A-Za-z]{2,20}$/.test(key) || !/^[A-Za-z0-9]{6,40}$/.test(sid)) throw new Error('Unknown document.');
+  const s = fsGet_('students/' + sid); if (!s) throw new Error('This child is not in the app.');
+  const st = s.data, staff = me.role && me.role !== 'parent';
+  if (!staff && !(me.familyId && me.familyId === st.familyId)) throw new Error('This document is not for your login.');
+  const meta = ((st.application || {}).docs || {})[key];
+  if (!meta || !meta.fileId) throw new Error('This document is not uploaded.');
+  return { student: st, meta: meta, label: key };
 }
 function mustAdmin_(me) { if (me.role !== 'admin') throw new Error('Only Management can do this.'); }
 function approverList_() {

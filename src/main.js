@@ -1551,6 +1551,20 @@ function viewTeacher() {
 // Once approved, Management chooses who receives it; they see it here, read-only.
 const APPR_PILL = { pending: ['Waiting', '#FFF4DB', '#8A5A00'], approved: ['Approved – not shared yet', '#E6F6EC', '#1f7a4d'], shared: ['Approved & shared', '#E6F6EC', '#1f7a4d'], rejected: ['Rejected', '#FDE8E8', '#B42318'], withdrawn: ['Withdrawn', '#EEF0F6', '#5E6782'] };
 const apprPill = (s) => { const p = APPR_PILL[s] || [s, '#EEF0F6', '#333']; return `<span class="pill" style="background:${p[1]};color:${p[2]};padding:3px 10px;border-radius:99px;font-size:12.5px;font-weight:700">${p[0]}</span>`; };
+// Uploaded documents open inside the app (the server checks it is the parent's own child, or a staff login) – no Google Drive "Request access"
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-dview]'); if (!b) return;
+  e.preventDefault();
+  const [sid, key] = b.dataset.dview.split('|'), lab = (DOC_LIST.find((x) => x.k === key) || {}).l || 'Document';
+  const m = modalBox(esc(lab), '<p class="muted" style="margin:10px 0">Opening…</p>', true), body = m.querySelector('.mbox') || m;
+  try {
+    const r = await callAppr({ action: 'docview', studentId: sid, docKey: key });
+    const bytes = Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0)), url = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
+    const box = document.createElement('div'); box.style.marginTop = '10px';
+    box.innerHTML = /pdf/i.test(r.mime) ? `<iframe src="${url}" style="width:100%;height:70vh;border:1px solid var(--line,#ddd);border-radius:8px"></iframe><p class="small" style="margin:6px 0 0"><a href="${url}" target="_blank" rel="noopener">Open full screen</a></p>` : `<img src="${url}" alt="${esc(lab)}" style="max-width:100%;max-height:72vh;display:block;margin:0 auto;border-radius:8px">`;
+    body.querySelector('p.muted')?.remove(); body.appendChild(box);
+  } catch (x) { const p = body.querySelector('p.muted'); if (p) { p.className = 'err'; p.textContent = niceError(x); } }
+}, true);
 async function callAppr(body) {
   if (vaOn()) throw new Error('View as: nothing is sent while you are viewing the app as someone else.');
   if (!S.app.apprUrl) throw new Error('Approvals are not switched on yet.');
@@ -4346,7 +4360,13 @@ async function viewApplication(k) {
   const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
   const drawDoc = (key) => { const row = $(`.doc[data-d="${key}"]`); if (!row) return; const m = docs[key];
     row.classList.toggle('done', !!m);
-    row.querySelector('.dstat').innerHTML = m ? `<span class="ok">✓ Uploaded</span> · ${esc(m.type || '')} ${m.size ? '· ' + kb(m.size) : ''}${m.url ? ` · <a href="${esc(m.url)}" target="_blank" rel="noopener">View</a>` : ''}` : '';
+    row.querySelector('.dstat').innerHTML = m ? `<span class="ok">✓ Uploaded</span> · ${esc(m.type || '')} ${m.size ? '· ' + kb(m.size) : ''}${m.fileId ? ` · <button type="button" class="linkbtn" data-dview="${esc(k.id)}|${esc(key)}">View</button>${!k.appSubmitted || k.appUnlocked ? ` · <button type="button" class="linkbtn" data-drm="${esc(key)}" style="color:#B3261E">Remove</button>` : ''}` : ''}` : '';
+    const rb = row.querySelector('[data-drm]'); if (rb) rb.onclick = async () => {
+      if (!(await askConfirm(`Remove the uploaded file for “${DOC_LIST.find((x) => x.k === key).l}”? You can upload the right one after this.`))) return;
+      rb.disabled = true; rb.textContent = 'Removing…';
+      try { await callAppr({ action: 'docremove', studentId: k.id, docKey: key }); await updateDoc(doc(db, 'students', k.id), { [`application.docs.${key}`]: deleteField(), appUpdated: serverTimestamp() }); delete docs[key]; drawDoc(key); toast('Removed.'); }
+      catch (e) { toast(niceError(e)); drawDoc(key); }
+    };
     row.querySelector('.up').firstChild.textContent = m ? 'Change' : 'Upload'; };
   DOC_LIST.forEach((d) => drawDoc(d.k));
   $$('.doc input[type=file]').forEach((inp) => inp.addEventListener('change', async () => {
@@ -5933,7 +5953,7 @@ function officeSteps(s, inRounds) {
   if (st === 'Slot booked') {
     P.slot += `<p style="margin:0 0 8px">${esc(N('slot'))}: <b>${esc(niceDay(s.slot?.date))}, ${esc(s.slot?.time || '')}</b>. On that day, check the originals against the uploads.</p>`;
     const d = (s.application || {}).docs || {};
-    P.docs += `<div class="kid"><b class="kidh">Document verification</b><div class="small muted">Compare each original the parent brought with the uploaded copy and the form, then tick.</div>${DOC_LIST.filter((x) => d[x.k]).map((x) => `<label class="chk"><input type="checkbox" data-dv="${x.k}" ${(s.docCheck || {})[x.k] ? 'checked' : ''}> ${esc(x.l)} <a href="${esc(d[x.k].url)}" target="_blank" rel="noopener">View</a></label>`).join('') || '<div class="small">No documents uploaded.</div>'}
+    P.docs += `<div class="kid"><b class="kidh">Document verification</b><div class="small muted">Compare each original the parent brought with the uploaded copy and the form, then tick.</div>${DOC_LIST.filter((x) => d[x.k]).map((x) => `<label class="chk"><input type="checkbox" data-dv="${x.k}" ${(s.docCheck || {})[x.k] ? 'checked' : ''}> ${esc(x.l)} <a href="${esc(d[x.k].url)}" data-dview="${esc(s.id)}|${esc(x.k)}" target="_blank" rel="noopener">View</a></label>`).join('') || '<div class="small">No documents uploaded.</div>'}
       <div class="row" style="margin-top:8px"><button class="btn small" data-a="docsok">Documents verified</button><button class="btn ghost small" data-a="docsredo">Ask parent to re-upload</button></div></div>`;
   }
   if (inRounds && ['Documents verified', 'Interaction done', 'Parents Meeting done'].includes(st)) { /* done in the rounds card: saving each round moves the status */ }
@@ -7624,7 +7644,7 @@ function adminAppCard(s) {
     ${line('Address', a.address)}${line('Previous school', [a.prevSchool, a.prevBoard, a.prevClass].filter(Boolean).join(' · '))}${line('Languages', [a.lang2, a.lang3].filter(Boolean).join(' / '))}${line('Siblings', a.siblings)}${line('Health', [a.disability, a.illness].filter(Boolean).join(' · '))}
   </table></div>` : '<p class="muted" style="margin:0">Parent has not filled the application form yet.</p>';
   const nDocs = a && a.docs ? DOC_LIST.filter((d) => a.docs[d.k]).length : 0;
-  const docsHtml = a && a.docs ? `<div class="list">${DOC_LIST.map((d) => { const m = a.docs[d.k]; return `<div class="item"><div class="grow">${esc(d.l)}</div>${m ? `<a class="btn small ghost" href="${esc(m.url)}" target="_blank" rel="noopener">View ${esc(m.type || '')}</a>` : `<span class="pill ${d.req ? 'r' : ''}">Not uploaded</span>`}</div>`; }).join('')}</div>` : '';
+  const docsHtml = a && a.docs ? `<div class="list">${DOC_LIST.map((d) => { const m = a.docs[d.k]; return `<div class="item"><div class="grow">${esc(d.l)}</div>${m ? `<a class="btn small ghost" href="${esc(m.url)}" data-dview="${esc(s.id)}|${esc(d.k)}" target="_blank" rel="noopener">View ${esc(m.type || '')}</a>` : `<span class="pill ${d.req ? 'r' : ''}">Not uploaded</span>`}</div>`; }).join('')}</div>` : '';
   const feeHtml = fee ? `<p style="margin:8px 0 0"><span class="pill g">₹${esc(fee.amount)} paid</span> ${esc(fee.mode)} · Receipt ${esc(fee.ref || '-')} · ${esc(fmtDate(fee.at))} · by ${esc(fee.by || '')}</p>`
     : `${a?.payment?.utr ? `<div class="note" style="margin:6px 0"><b>Parent says paid by UPI:</b> UTR ${esc(a.payment.utr)} to ${esc(a.payment.upi || '')} on ${esc(fmtDate(a.payment.at))}. Check it in the bank / UPI statement, then record it below.</div>` : ''}<div class="grid2" style="margin-top:6px"><div><label for="fa">Amount</label><select id="fa"><option value="500">₹500</option><option value="300">₹300 – paper form bought earlier (nothing more due)</option></select></div><div><label for="fm">${esc(N('appFee'))} – paid by</label><select id="fm">${['Cash', 'Cheque', 'UPI', 'Card', 'Bank transfer'].map((m) => `<option ${a?.payment?.utr && m === 'UPI' ? 'selected' : ''}>${m}</option>`).join('')}</select></div>${fld('fr', 'Receipt / cheque / UTR / paper form no.', a?.payment?.utr || '')}</div><button class="btn small" id="fpay" style="margin-top:10px">${a?.payment?.utr ? 'UTR checked – record the payment' : 'Record the payment'}</button>`;
   return `<div class="card" data-fold="${fee ? '' : 'open'}"><h2>${esc(N('appFee'))} <span class="fsum">${fee ? `₹${esc(fee.amount)} paid · ${esc(fee.mode)}` : 'Not paid yet'}</span></h2>${feeHtml}</div>
