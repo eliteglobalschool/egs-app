@@ -1168,7 +1168,7 @@ function openLink(link, x) {
 }
 
 // ---------- Phone menu: a fixed bottom bar + a full "Menu" page (instead of the sliding row of tabs) ----------
-const BNAV_FAV = { admin: ['home', 'rounds', 'students', 'pay'], office: ['home', 'rounds', 'students', 'pay'], calldesk: ['home', 'leads', 'enq', 'students'], accounts: ['home', 'pay', 'fees', 'students'], hr: ['rec', 'qp', 'staff'] };
+const BNAV_FAV = { admin: ['home', 'rounds', 'students', 'pay'], office: ['home', 'rounds', 'students', 'pay'], calldesk: ['home', 'leads', 'enq', 'students'], accounts: ['home', 'pay', 'fees', 'students'], hr: ['leave', 'rec', 'qp'] };
 function bottomNav() {
   $$('.bnav').forEach((x) => x.remove());
   if (innerWidth >= 900 || S.viewAs) return;
@@ -1840,10 +1840,10 @@ async function apprShare(d) {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['home', 'Overview'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['recr', 'Recruitment rounds'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['tt', 'Timetable'], ['leave', 'Leave & HR'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['appr', 'Approvals'], ['help', 'Help & FAQs']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['home', 'dash', 'leads', 'enq', 'slots', 'rounds', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'appr', 'help'], accounts: ['home', 'fees', 'pay', 'conc', 'reports', 'students', 'classes', 'appr', 'help'], calldesk: ['home', 'dash', 'leads', 'enq', 'students', 'appr', 'help'], hr: ['rec', 'recr', 'qp', 'staff', 'appr', 'help'] };
+const ALL_TABS = [['home', 'Overview'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['recr', 'Recruitment rounds'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['tt', 'Timetable'], ['leave', 'Staff & HR'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['appr', 'Approvals'], ['help', 'Help & FAQs']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['home', 'dash', 'leads', 'enq', 'slots', 'rounds', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'appr', 'help'], accounts: ['home', 'fees', 'pay', 'conc', 'reports', 'students', 'classes', 'appr', 'help'], calldesk: ['home', 'dash', 'leads', 'enq', 'students', 'appr', 'help'], hr: ['leave', 'rec', 'recr', 'qp', 'staff', 'appr', 'help'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Overview', ['home', 'appr']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes', 'tt']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['leave', 'rec', 'staff']], ['More', ['reports', 'settings', 'viewas']], ['', ['help']]];
+const NAV_GROUPS = [['Overview', ['home', 'appr']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes', 'tt']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['leave', 'rec']], ['More', ['reports', 'settings', 'viewas']], ['', ['help']]];
 // View as sits inside Settings for Management; the office and call desk see it in the menu
 const navKeep = (k, tabs) => !(k === 'viewas' && tabs.some((t) => t[0] === 'settings'));
 // pages that live inside another menu item (shown as small tabs at the top of that page)
@@ -1901,7 +1901,7 @@ function viewAdmin() {
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button[data-t]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
   $$('.side .sgh').forEach((h) => (h.onclick = () => { const g = h.closest('.sg'), shut = g.classList.toggle('shut'); h.setAttribute('aria-expanded', String(!shut)); const list = navShut().filter((x) => x !== h.dataset.g); if (shut) list.push(h.dataset.g); try { localStorage.setItem('egs_navshut', JSON.stringify(list)); } catch (e) { /* ignore */ } }));
-  ({ appr: paneApprovals, reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, recr: paneRecRounds, pay: panePayments, fees: paneFees, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, rounds: paneRounds, home: paneHome, students: paneStudents, help: paneHelp, cont: paneContinue, classes: paneClasses, tt: paneTimetable, leave: paneLeave, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ appr: paneApprovals, reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, recr: paneRecRounds, pay: panePayments, fees: paneFees, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, rounds: paneRounds, home: paneHome, students: paneStudents, help: paneHelp, cont: paneContinue, classes: paneClasses, tt: paneTimetable, leave: paneLeave, add: paneAddFamily, old: paneOldStudent, staff: () => { S.tab = 'leave'; S.lvTab = 'logins'; viewAdmin(); }, settings: paneSettings })[S.tab]();
 }
 
 const navShut = () => { try { return JSON.parse(localStorage.getItem('egs_navshut') || '[]'); } catch (e) { return []; } };
@@ -2747,11 +2747,11 @@ function staffEditor(x, back) {
     } catch (e) { toast(niceError(e)); }
   });
 }
-async function paneStaff() {
-  const pane = $('#pane'), isMgmt = myRole() === 'admin';
+async function paneStaff(into) {
+  const pane = into || $('#pane'), isMgmt = myRole() === 'admin';
   const grant = isMgmt ? Object.keys(ROLE_LABEL) : ['teacher', 'none'];
   let sync = null; try { const x = await getDoc(doc(db, 'settings', 'staffSync')); if (x.exists()) sync = x.data(); } catch (e) {}
-  pane.innerHTML = `<div class="card"><div class="row" style="align-items:center"><div class="grow"><b>Staff list comes from the Employee Master Google Sheet</b> and the old portal's Team list – updated every day at 7 am.
+  pane.innerHTML = `<div class="card"><div class="row" style="align-items:center"><div class="grow"><b>App logins for staff.</b> The people come from the Employee Master (updated every day at 7 am); a change saved here is written back to it by Employee ID.
       <div class="small muted">${sync ? `Last updated ${esc(dmyTime(sync.at))} · ${sync.total} people` : 'Not synced yet – press Sync now (needs the StaffSync file in Apps Script).'} Access you set here is kept; people marked inactive in the Employee Master lose their login access.</div></div>
       <button class="btn small" id="ssync">Sync now</button></div><div id="ssyncout" class="small"></div></div>
     <div class="card" data-fold><h2>Import from a file instead <span class="fsum">Excel or CSV – only if the sync is not set up</span></h2>
@@ -2785,7 +2785,7 @@ async function paneStaff() {
   $('#newstaff').onclick = () => staffEditor(null, (x) => { staff.unshift(x); draw(); });
   $('#ssync').onclick = () => busy($('#ssync'), async () => {
     $('#ssyncout').textContent = 'Reading the Employee Master…';
-    try { const r = await callScript({ action: 'staffSync' }); if (!r.ok) throw new Error(r.error || 'Could not sync'); toast(`Staff list updated: ${r.total} people (${r.added} new).`); paneStaff(); }
+    try { const r = await callScript({ action: 'staffSync' }); if (!r.ok) throw new Error(r.error || 'Could not sync'); toast(`Staff list updated: ${r.total} people (${r.added} new).`); paneLeave(); }
     catch (e) { $('#ssyncout').innerHTML = `<span class="err">${esc(e.message || niceError(e))}</span>`; }
   });
   $('#go').onclick = () => busy($('#go'), () => makeInvite({ role: $('#mr').value, staffRole: $('#mt').value.trim(), name: $('#mn').value.trim(), mobile: $('#mm').value, campus: $('#mc').value, email: $('#me').value.trim() }, $('#out')).catch((e) => toast(niceError(e))));
@@ -6825,13 +6825,13 @@ async function lvRequests(pane) {
 // Leave & HR (Management): tabs over the Leave portal's own data
 async function paneLeave() {
   lvCss();
-  const tabs = [['req', 'Leave requests'], ['rep', 'Leave reports'], ['staff', 'Staff & HR files'], ['letters', 'Letters'], ['pay', 'Payroll & payslips'], ['ret', 'Retention']];
-  const cur = S.lvTab || 'req';
+  const tabs = [['staff', 'Staff files'], ['logins', 'App logins'], ['req', 'Leave requests'], ['rep', 'Leave reports'], ['letters', 'Letters'], ['pay', 'Payroll & payslips'], ['ret', 'Retention']];
+  const cur = S.lvTab || 'staff';
   $('#pane').innerHTML = `<div class="lvtypes" style="margin:0 0 14px">${tabs.map(([k, l]) => `<button type="button" class="${k === cur ? 'on' : ''}" data-lvt="${k}">${l}</button>`).join('')}</div><div id="lvbox"></div>`;
   $$('[data-lvt]').forEach((b) => (b.onclick = () => { S.lvTab = b.dataset.lvt; paneLeave(); }));
   const box = $('#lvbox');
   lvPrefetch();
-  ({ req: lvRequests, rep: lvReports, staff: lvStaff, letters: lvLetters, pay: lvPayroll, ret: lvRetention })[cur](box);
+  ({ req: lvRequests, rep: lvReports, staff: lvStaff, logins: paneStaff, letters: lvLetters, pay: lvPayroll, ret: lvRetention })[cur](box);
 }
 const lvTable = (cols, rows) => `<div class="scroll"><table class="srt"><tr>${cols.map((c) => `<th${c[2] ? ` data-sort="${c[0]}" style="cursor:pointer"` : ''}>${c[1]}</th>`).join('')}</tr>${rows}</table></div>`;
 // ---------- One table behaviour for the whole app (28 Dec): frozen header row, tap a title to sort,
@@ -6961,7 +6961,7 @@ async function lvStaffFile(key) {
   const ck = 'file_' + key, dirRow = ((lvGet('dir') || {}).rows || []).find((x) => x.id === key || x.name === key);
   const paint = (f) => { if (!$('#sffb', m)) return;
   const p = f.person || {}, row = (l, v) => v || v === 0 ? `<tr><td class="muted" style="width:40%">${l}</td><td><b>${esc(String(v))}</b></td></tr>` : '';
-  $('#sffb', m).innerHTML = `<h3 style="margin:0 0 6px">${esc(p.name)} <span class="small muted">${esc(p.id || '')}</span></h3>
+  $('#sffb', m).innerHTML = `<div class="row" style="align-items:center;margin:0 0 6px"><h3 class="grow" style="margin:0">${esc(p.name)} <span class="small muted">${esc(p.id || '')}</span></h3>${['admin', 'hr'].includes(myRole()) && p.id ? '<button class="btn ghost small" id="sfed">Edit details</button>' : ''}</div>
     <div class="lvwrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px"><div><table>${row('Designation', p.designation)}${row('Campus', p.campus)}${row('Department', p.department)}${row('Status', p.status)}${row('Employment type', p.empType)}${row('Joined', p.joined ? dmy(p.joined) : '')}${row('Months of service', p.months)}${row('Probation review', p.reviewDate ? dmy(p.reviewDate) : '')}${row('Mobile', p.mobile)}${row('Official email', p.officialEmail)}${row('Personal email', p.emailPersonal)}${row('Special status', p.special)}${p.active === 'Left' ? row('Left on', p.leaving ? dmy(p.leaving) : '') + row('Last working day', p.lwd ? dmy(p.lwd) : '') + row('Exit', [p.exitType, p.exitReason].filter(Boolean).join(' – ')) : ''}</table></div>
       <div><b>Opening balance (before the portal)</b><table>${row('CL used', p.openingCl)}${row('SL used', p.openingSl)}${row('Permission hours', p.openingPerm)}</table>
       <b style="display:block;margin-top:10px">Letters (from the letter system)</b><div id="sffl" class="small muted">Loading…</div>
@@ -6969,6 +6969,7 @@ async function lvStaffFile(key) {
     ${(() => { const lv = (((lvGet('rep') || {}).detail) || []).filter((x) => x.name === p.name); return `<b style="display:block;margin-top:12px">Leave this year (approved)</b>${lv.length ? lvTable([['d', 'Dates'], ['t', 'Type'], ['n', 'Days / hours'], ['r', 'Reason']], lv.map((x) => `<tr><td>${esc(dmy(x.from))}${x.to && x.to !== x.from ? ' – ' + esc(dmy(x.to)) : ''}</td><td>${esc(x.type)}${x.lop ? ' <span class="lvwarn" style="margin:0">LOP</span>' : ''}</td><td>${x.hours ? x.hours + ' h' : x.days}</td><td class="small">${esc(x.reason || '')}</td></tr>`).join('')) : '<p class="muted small" style="margin:4px 0">None, or open Reports once to load it.</p>'}`; })()}
     <b style="display:block;margin-top:12px">HR changes</b>${(f.history || []).length ? lvTable([['w', 'When'], ['f', 'What'], ['c', 'Change']], (f.history || []).map((h) => `<tr><td>${esc(dmy(h.on || h.when || h.date || ''))}</td><td>${esc(h.field || h.what || '')}</td><td>${esc([h.from, h.to].filter((x) => x !== undefined && x !== '').join(' → ') || h.note || '')}</td></tr>`).join('')) : `<p class="muted small" style="margin:4px 0">${f._partial ? 'Loading…' : 'No changes recorded.'}</p>`}`;
   Promise.all([lvLettersAll(), ltLinks()]).then(([L, lk]) => { const dir0 = (lvGet('dir') || {}).rows || [p], mine = L.filter((x) => { const o = ltOwner(x, dir0, lk); return o.p ? o.p.id === p.id || (!o.p.id && o.p.name === p.name) : false; }); const el = $('#sffl', m); if (!el) return; el.innerHTML = mine.length ? mine.map((x) => `<div class="lvrow"><div class="t"><b>${esc(x.Subject || x['Doc Type'] || 'Letter')}</b><div>${esc(x['Ref No'] || '')}${x['Letter Date'] ? ' · ' + esc(dmy(x['Letter Date'])) : ''} · ${esc(x.Status || '')}</div></div>${/^https?:/.test(x['PDF URL']) ? `<a class="btn ghost small" href="${esc(x['PDF URL'])}" target="_blank" rel="noopener">Open PDF</a>` : ''}</div>`).join('') : 'No letters for this person in the letter system.'; }).catch((e) => { const el = $('#sffl', m); if (el) el.textContent = niceError(e); });
+  if ($('#sfed', m)) $('#sfed', m).onclick = () => busy($('#sfed', m), async () => { try { const d = await getDoc(doc(db, 'staff', p.id)); if (!d.exists()) return toast(`${p.id} is not in the app's staff list yet – press Sync now in App logins.`); STAFF_LIST = STAFF_LIST.length ? STAFF_LIST : (await getDocs(collection(db, 'staff'))).docs.map((z) => ({ id: z.id, ...z.data() })); staffEditor({ id: d.id, ...d.data() }, () => { lvForget(ck); lvForget('dir'); m.remove(); lvStaffFile(key); }); } catch (e) { toast(niceError(e)); } });
   $$('[data-doc]', m).forEach((b) => (b.onclick = () => busy(b, async () => { try { const x = await leaveCall('getStaffDocFile', b.dataset.doc); const u = x.url || x.link || (x.base64 ? `data:${x.mimeType || 'application/pdf'};base64,${x.base64}` : ''); if (!u) return toast(x.message || 'Could not open the file.'); const w = window.open(); if (w) { if (/^data:/.test(u)) w.document.write(`<iframe src="${u}" style="border:0;width:100%;height:100vh"></iframe>`); else w.location = u; } } catch (e) { toast(niceError(e)); } })));
   };
   const c0 = lvGet(ck); if (c0) paint(c0); else if (dirRow) paint({ person: dirRow, docs: [], history: [], _partial: 1 });
@@ -7441,7 +7442,7 @@ function candidateView(c, done) {
   });
   canLetters(c).then((ls) => {
     const box = $('#cltr', m); if (!box || !ls) return;
-    box.innerHTML = `<div class="kid"><b class="kidh">Letters</b>${ls.length ? ls.map((x) => `<div class="small" style="margin:3px 0">${esc(x['Letter Date'] ? dmy(x['Letter Date']) : '')} · <b>${esc(x['Doc Type'] || x.Subject || 'Letter')}</b> · ${esc(x['Ref No'] || '')} · ${esc(x.Status || '')}${x['PDF URL'] ? ` · <a href="${esc(x['PDF URL'])}" target="_blank" rel="noopener">PDF</a>` : ''}</div>`).join('') : '<div class="small muted">No letter for this candidate yet. Make the offer letter in the letter system; it appears here by itself (or link it in Leave & HR → Letters).</div>'}</div>`;
+    box.innerHTML = `<div class="kid"><b class="kidh">Letters</b>${ls.length ? ls.map((x) => `<div class="small" style="margin:3px 0">${esc(x['Letter Date'] ? dmy(x['Letter Date']) : '')} · <b>${esc(x['Doc Type'] || x.Subject || 'Letter')}</b> · ${esc(x['Ref No'] || '')} · ${esc(x.Status || '')}${x['PDF URL'] ? ` · <a href="${esc(x['PDF URL'])}" target="_blank" rel="noopener">PDF</a>` : ''}</div>`).join('') : '<div class="small muted">No letter for this candidate yet. Make the offer letter in the letter system; it appears here by itself (or link it in Staff & HR → Letters).</div>'}</div>`;
     const offer = ls.find((x) => /offer/i.test(`${x['Doc Type']} ${x.Subject}`));
     if (offer && !(c.onboarding || {})['Offer letter issued']) { const ob2 = { ...(c.onboarding || {}), 'Offer letter issued': String(offer['Letter Date'] || todayIso()).slice(0, 10) }; updateDoc(doc(db, 'candidates', c.id), { onboarding: ob2 }).then(() => { c.onboarding = ob2; }).catch(() => {}); }
   }).catch(() => {});
@@ -7457,7 +7458,7 @@ function candidateView(c, done) {
       const r = await callAppr({ action: 'objoin', cand: c.id, joinedOn: jd, department: dep, gender: gen });
       await setDoc(doc(db, 'staff', eid), { empId: eid, name: String(c.name || '').toUpperCase(), designation: c.position, department: dep, gender: gen, campus: c.campus, mobile: c.phone, email: c.email || '', doj: jd, qualification: c.qualification || '', empType: 'Probation', active: true, access: 'none', appMaster: true, source: 'Recruitment ' + (c.no || c.id), updated: serverTimestamp() }, { merge: true });
       await save({ stage: 'Joined', joinedOn: jd, department: dep, gender: gen, status: 'Joined', onboarding: { ...(c.onboarding || {}), 'Added to the staff list (Employee ID)': todayIso(), 'Joined on the joining date': todayIso() } }, `Joined – ${eid} ${r.isNew ? 'added to' : 'updated in'} the Employee Master`);
-      toast(`${c.name} (${eid}) is in the Employee Master and Staff & logins. Give app access there.`);
+      toast(`${c.name} (${eid}) is in the Employee Master and Staff & HR. Give app access in Staff & HR → App logins.`);
     } catch (e) { toast(niceError(e)); }
   });
   if ($('#cedit', m)) $('#cedit', m).onclick = () => { m.remove(); getDocs(collection(db, 'vacancies')).then((x) => candidateForm(c, x.docs.map((d) => ({ id: d.id, ...d.data() })), done)); };
