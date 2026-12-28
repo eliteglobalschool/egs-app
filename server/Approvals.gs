@@ -252,7 +252,7 @@ const ACTIONS = {
     return { removed: b.docKey };
   },
   letters: function (b, me) {
-    mustAdmin_(me);
+    mustHr_(me);
     const r = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + LETTERS_SHEET + '/export?format=csv&gid=' + LETTERS_GID,
       { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
     if (r.getResponseCode() !== 200) throw new Error('Could not read the letters (' + r.getResponseCode() + ').');

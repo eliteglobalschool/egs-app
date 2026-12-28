@@ -1840,16 +1840,16 @@ async function apprShare(d) {
 }
 
 // ---------- admin ----------
-const ALL_TABS = [['home', 'Overview'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['tt', 'Timetable'], ['leave', 'Leave & HR'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['appr', 'Approvals'], ['help', 'Help & FAQs']];
-const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['home', 'dash', 'leads', 'enq', 'slots', 'rounds', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'appr', 'help'], accounts: ['home', 'fees', 'pay', 'conc', 'reports', 'students', 'classes', 'appr', 'help'], calldesk: ['home', 'dash', 'leads', 'enq', 'students', 'appr', 'help'], hr: ['rec', 'qp', 'staff', 'appr', 'help'] };
+const ALL_TABS = [['home', 'Overview'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['recr', 'Recruitment rounds'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['tt', 'Timetable'], ['leave', 'Leave & HR'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['appr', 'Approvals'], ['help', 'Help & FAQs']];
+const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['home', 'dash', 'leads', 'enq', 'slots', 'rounds', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'appr', 'help'], accounts: ['home', 'fees', 'pay', 'conc', 'reports', 'students', 'classes', 'appr', 'help'], calldesk: ['home', 'dash', 'leads', 'enq', 'students', 'appr', 'help'], hr: ['rec', 'recr', 'qp', 'staff', 'appr', 'help'] };
 // Side menu (computers) / scrolling bar (phones), grouped
 const NAV_GROUPS = [['Overview', ['home', 'appr']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes', 'tt']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['leave', 'rec', 'staff']], ['More', ['reports', 'settings', 'viewas']], ['', ['help']]];
 // View as sits inside Settings for Management; the office and call desk see it in the menu
 const navKeep = (k, tabs) => !(k === 'viewas' && tabs.some((t) => t[0] === 'settings'));
 // pages that live inside another menu item (shown as small tabs at the top of that page)
-const SUBNAV = [['leads', 'enq'], ['students', 'add', 'old'], ['rec', 'qp'], ['reports', 'dash'], ['settings', 'viewas']];
+const SUBNAV = [['leads', 'enq'], ['students', 'add', 'old'], ['rec', 'recr', 'qp'], ['reports', 'dash'], ['settings', 'viewas']];
 const navOn = (k) => S.tab === k || SUBNAV.some((g) => g[0] === k && g.includes(S.tab));
-const NAV_LABEL = { home: 'Overview', leads: 'Enquiries & calls', enq: 'Follow-up', dash: 'Admissions dashboard', add: 'Add new family', old: 'Add existing student', fees: 'Fees (student-wise)', reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rounds: 'Admission rounds', rec: 'Vacancies & candidates', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', cont: 'Continue 2027–28', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings', help: 'Help & FAQs', appr: 'Approvals' };
+const NAV_LABEL = { recr: 'Recruitment rounds', home: 'Overview', leads: 'Enquiries & calls', enq: 'Follow-up', dash: 'Admissions dashboard', add: 'Add new family', old: 'Add existing student', fees: 'Fees (student-wise)', reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rounds: 'Admission rounds', rec: 'Vacancies & candidates', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', cont: 'Continue 2027–28', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings', help: 'Help & FAQs', appr: 'Approvals' };
 const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const NAV_ICON = {
   tt: ic('<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M8 13h3M13 13h3M8 17h3"/>'),
@@ -1901,7 +1901,7 @@ function viewAdmin() {
   if (innerWidth < 900) { const on = $('.side button.on'); if (on) side.scrollLeft = on.offsetLeft - 16; }
   $$('.side button[data-t]').forEach((b) => (b.onclick = () => { S.tab = b.dataset.t; viewAdmin(); window.scrollTo({ top: 0 }); }));
   $$('.side .sgh').forEach((h) => (h.onclick = () => { const g = h.closest('.sg'), shut = g.classList.toggle('shut'); h.setAttribute('aria-expanded', String(!shut)); const list = navShut().filter((x) => x !== h.dataset.g); if (shut) list.push(h.dataset.g); try { localStorage.setItem('egs_navshut', JSON.stringify(list)); } catch (e) { /* ignore */ } }));
-  ({ appr: paneApprovals, reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, pay: panePayments, fees: paneFees, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, rounds: paneRounds, home: paneHome, students: paneStudents, help: paneHelp, cont: paneContinue, classes: paneClasses, tt: paneTimetable, leave: paneLeave, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
+  ({ appr: paneApprovals, reports: paneReports, viewas: paneViewAs, conc: paneConcessions, paper: panePaperForms, qp: paneQPapers, rec: paneRecruit, recr: paneRecRounds, pay: panePayments, fees: paneFees, dash: paneDashboard, leads: paneLeads, enq: paneEnquiries, slots: paneSlots, rounds: paneRounds, home: paneHome, students: paneStudents, help: paneHelp, cont: paneContinue, classes: paneClasses, tt: paneTimetable, leave: paneLeave, add: paneAddFamily, old: paneOldStudent, staff: paneStaff, settings: paneSettings })[S.tab]();
 }
 
 const navShut = () => { try { return JSON.parse(localStorage.getItem('egs_navshut') || '[]'); } catch (e) { return []; } };
@@ -6976,8 +6976,19 @@ let LT_LINKS = null;
 const ltLinks = async (force) => { if (LT_LINKS && !force) return LT_LINKS; try { const d = await getDoc(doc(db, 'hrLinks', 'letters')); LT_LINKS = (d.exists() && d.data()) || {}; } catch (e) { LT_LINKS = LT_LINKS || {}; } return LT_LINKS; };
 const ltNorm = (v) => String(v || '').toUpperCase().replace(/\b(MR|MRS|MS|DR|MISS)\b\.?/g, ' ').replace(/[^A-Z ]/g, ' ').split(/\s+/).filter((t) => t.length > 1).sort().join(' ');
 const ltDist = (a, b) => { if (Math.abs(a.length - b.length) > 2) return 9; const m = a.length, n = b.length, d = [...Array(m + 1)].map((_, i) => [i, ...Array(n).fill(0)]); for (let j = 1; j <= n; j++) d[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[m][n]; };
+// Candidates with an offer (not yet staff) count as people for letters: an offer letter comes before the Employee ID.
+// A letter linked to a candidate follows them: once they have an Employee ID, it is theirs in the staff file too.
+let LT_CANS = null;
+const ltCans = async (force) => { if (LT_CANS && !force) return LT_CANS; try { LT_CANS = (await getDocs(collection(db, 'candidates'))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !['Rejected', 'Withdrawn'].includes(c.status) && REC_STAGES.indexOf(c.stage || 'Applied') >= 5); } catch (e) { LT_CANS = LT_CANS || []; } return LT_CANS; };
+const ltPeople = (dir) => { const have = new Set(dir.map((d) => String(d.id).toUpperCase())); return dir.concat((LT_CANS || []).filter((c) => !c.employeeId || !have.has(String(c.employeeId).toUpperCase())).map((c) => ({ id: c.employeeId || c.id, name: c.name, designation: `${c.position || ''} · candidate ${c.no || c.id}`, cand: c.id }))); };
+async function canLetters(c) {
+  if (!['admin', 'hr'].includes(myRole())) return null;
+  const [L, links] = await Promise.all([lvLettersAll(), ltLinks(), ltCans()]); const dir = (lvGet('dir') || {}).rows || [];
+  return L.filter((x) => { const o = ltOwner(x, dir, links); return o.p && (o.p.cand === c.id || (c.employeeId && String(o.p.id).toUpperCase() === String(c.employeeId).toUpperCase())); });
+}
 function ltOwner(x, dir, links) {
-  const lk = links && links[x.ID]; if (lk) { const p = dir.find((d) => d.id === lk.id); return { p: p || { id: lk.id, name: lk.name }, how: 'link' }; }
+  dir = ltPeople(dir);
+  const lk = links && links[x.ID]; if (lk) { const cn = lk.cand && (LT_CANS || []).find((c) => c.id === lk.cand), id = (cn && cn.employeeId) || lk.id; const p = dir.find((d) => d.id === id) || (cn && dir.find((d) => d.cand === cn.id)); return { p: p || { id, name: lk.name, cand: lk.cand }, how: 'link' }; }
   const txt = `${x.Recipient || ''} ${x.Subject || ''}`, idm = txt.match(/\bEGS\d{3}[A-Z]?\b/i);
   if (idm) { const p = dir.find((d) => String(d.id).toUpperCase() === idm[0].toUpperCase()); if (p) return { p, how: 'id' }; }
   const parts = String(x.Recipient || '').split(/\s*[-–]\s*|\(/).map(ltNorm).filter((t) => t && !/LETTER|APPOINTMENT|CONFIRMATION|OFFER|RELIEVING|EXPERIENCE|WARNING|INCREMENT/.test(t));
@@ -6989,12 +7000,12 @@ function ltOwner(x, dir, links) {
 }
 // choose the employee a letter belongs to (saved for everyone; Management or HR)
 function ltLinkPick(x, dir, done) {
-  if (!x) return; const o = ltOwner(x, dir, {}), first = (o.cands || []).map((d) => d.id);
+  if (!x) return; const o = ltOwner(x, dir, {}), first = (o.cands || []).map((d) => d.id); dir = ltPeople(dir);
   const people = dir.slice().sort((a, b) => (first.includes(b.id) - first.includes(a.id)) || String(a.name).localeCompare(String(b.name)));
   const m = modalBox('Link this letter to an employee', `<p class="small" style="margin:8px 0"><b>${esc(x.Recipient || '')}</b><br><span class="muted">${esc(x.Subject || x['Doc Type'] || '')} · ${esc(x['Ref No'] || '')}${x['Letter Date'] ? ' · ' + esc(dmy(x['Letter Date'])) : ''}</span></p>
     <input id="ltlq" placeholder="🔍 Type a name or Employee ID" style="margin-bottom:8px"><div id="ltll" style="max-height:50vh;overflow:auto"></div>`);
   const list = () => { const q = $('#ltlq', m).value.trim().toLowerCase(); $('#ltll', m).innerHTML = people.filter((d) => !q || `${d.id} ${d.name} ${d.designation}`.toLowerCase().includes(q)).slice(0, 60).map((d) => `<button class="lvrow" data-ltp="${esc(d.id)}" style="width:100%;text-align:left;border:1px solid #EEF0F5;border-radius:10px;padding:8px 10px;margin:0 0 6px;background:${first.includes(d.id) ? '#F1F6FF' : '#fff'};cursor:pointer;font:inherit"><b>${esc(d.id || '')}</b> ${esc(d.name || '')} <span class="small muted">· ${esc(d.designation || '')} · ${esc(String(d.campus || '').replace(/ Campus$/, ''))}${d.active === 'Left' ? ' · left' : ''}${first.includes(d.id) ? ' · possible match' : ''}</span></button>`).join('') || '<p class="muted small">Nobody found.</p>';
-    $$('[data-ltp]', m).forEach((bt) => (bt.onclick = async () => { const d = dir.find((z) => z.id === bt.dataset.ltp); try { await setDoc(doc(db, 'hrLinks', 'letters'), { [x.ID]: { id: d.id, name: d.name, by: S.profile.name || '', at: new Date().toISOString() } }, { merge: true }); (LT_LINKS = LT_LINKS || {})[x.ID] = { id: d.id, name: d.name }; m.remove(); toast(`Linked to ${d.name}.`); done(); } catch (e) { toast(niceError(e)); } })); };
+    $$('[data-ltp]', m).forEach((bt) => (bt.onclick = async () => { const d = dir.find((z) => z.id === bt.dataset.ltp); try { await setDoc(doc(db, 'hrLinks', 'letters'), { [x.ID]: { id: d.id, name: d.name, ...(d.cand ? { cand: d.cand } : {}), by: S.profile.name || '', at: new Date().toISOString() } }, { merge: true }); (LT_LINKS = LT_LINKS || {})[x.ID] = { id: d.id, name: d.name, ...(d.cand ? { cand: d.cand } : {}) }; m.remove(); toast(`Linked to ${d.name}.`); done(); } catch (e) { toast(niceError(e)); } })); };
   $('#ltlq', m).oninput = list; list(); setTimeout(() => $('#ltlq', m).focus(), 50);
 }
 async function lvLetters(box) {
@@ -7011,10 +7022,10 @@ async function lvLetters(box) {
       ${lvTable([['d', 'Date'], ['r', 'Ref No'], ['e', 'Employee'], ['n', 'To'], ['s', 'Subject'], ['t', 'Status'], ['p', '']], rows.map((x) => { const o = own(x); return `<tr><td>${esc(x['Letter Date'] ? dmy(x['Letter Date']) : '')}</td><td class="small">${esc(x['Ref No'] || '')}</td><td>${o.p ? `<button class="linkbtn" data-ltf="${esc(o.p.id || o.p.name)}"><b>${esc(o.p.id || '')}</b> ${esc(o.p.name || '')}</button>${canLink ? ` <button class="linkbtn small muted" data-ltk="${esc(x.ID)}" title="Link to another employee">change</button>` : ''}` : `<span class="pill r">${o.cands && o.cands.length ? o.cands.length + ' possible' : 'not linked'}</span>${canLink ? ` <button class="btn ghost small" data-ltk="${esc(x.ID)}">Link</button>` : ''}`}</td><td><b>${esc(x.Recipient || '')}</b></td><td>${esc(x.Subject || x['Doc Type'] || '')}</td><td>${esc(x.Status || '')}</td><td>${/^https?:/.test(x['PDF URL']) ? `<a href="${esc(x['PDF URL'])}" target="_blank" rel="noopener">PDF</a>` : ''}</td></tr>`; }).join(''))}
       <p class="small muted" style="margin:8px 0 0">New letters are still made in the letter system; they appear here and in each person's file by themselves.</p>`;
     $('#lts').onchange = draw; $('#ltl').onchange = draw;
-    $$('[data-ltf]', box).forEach((x) => (x.onclick = () => lvStaffFile(x.dataset.ltf)));
+    $$('[data-ltf]', box).forEach((x) => (x.onclick = () => { const cn = (LT_CANS || []).find((c) => c.id === x.dataset.ltf || (c.employeeId === x.dataset.ltf && !dir.some((d) => d.id === c.employeeId))); if (cn) return candidateView(cn, () => {}); lvStaffFile(x.dataset.ltf); }));
     $$('[data-ltk]', box).forEach((x) => (x.onclick = () => ltLinkPick(L.find((y) => y.ID === x.dataset.ltk), dir, draw))); $('#ltq').oninput = () => { clearTimeout(draw._t); draw._t = setTimeout(() => { draw(); $('#ltq').focus(); $('#ltq').setSelectionRange(99, 99); }, 300); };
   };
-  ltLinks().then(draw); if (!lvGet('dir')) lvFresh('dir', () => leaveCall('getStaffDirectory')).then(draw).catch(() => {});
+  Promise.all([ltLinks(), ltCans()]).then(draw); if (!lvGet('dir')) lvFresh('dir', () => leaveCall('getStaffDirectory')).then(draw).catch(() => {});
   draw();
   LV_LET = null;
   lvLettersAll().then((x) => { L = x; $('#ltsy').textContent = ''; draw(); }).catch((e) => { $('#ltsy').textContent = '⚠ ' + niceError(e); if (!L) $('#ltb').textContent = niceError(e); });
@@ -7177,6 +7188,40 @@ function candidateForm(c, vac, done) {
     } catch (e) { toast(niceError(e)); }
   });
 }
+// ---------- Recruitment rounds: the day's working list, like Admission rounds ----------
+async function paneRecRounds() {
+  const pane = $('#pane'); pane.innerHTML = '<div class="card muted">Loading…</div>';
+  let cans = [];
+  try { cans = (await getDocs(collection(db, 'candidates'))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((c) => !['Rejected', 'Withdrawn'].includes(c.status)); }
+  catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
+  const camp = myCampus(); if (camp !== 'BOTH') cans = cans.filter((c) => c.campus === camp || c.campus === 'BOTH');
+  const td = todayIso(), ix = (c) => REC_STAGES.indexOf(c.stage || 'Applied');
+  let lets = null;
+  pane.innerHTML = `<div class="card"><h2 style="margin:0">Recruitment rounds</h2><p class="small muted" style="margin:2px 0 10px">Candidates from HR screening to joining. Open a candidate to record a round, schedule the next one, give the Employee ID or send the joining form.</p>
+    <div class="row" style="gap:8px"><select id="rrw" style="width:auto"><option value="today">Today (scheduled, or a round recorded today)</option><option value="week">Scheduled in the next 7 days</option><option value="wait">In rounds – not scheduled yet</option><option value="offer">Offer & joining</option><option value="all">Everyone in process</option></select>
+    <input id="rrq" class="grow" placeholder="Search name, mobile or CAN number" style="min-width:200px"></div><div id="rrl" style="margin-top:10px"></div></div>`;
+  const chip = (ok, l) => `<span class="pill" style="${ok ? 'background:#E3F5EA;color:#1f7a4d' : ''}">${ok ? '✓' : '–'} ${l}</span>`;
+  const draw = () => {
+    const w = $('#rrw').value, q = $('#rrq').value.trim().toLowerCase();
+    const l = cans.filter((c) => { const nd = (c.next || {}).date || '', today = (c.rounds || []).some((r) => r.date === td);
+      if (q) return `${c.name} ${c.phone} ${c.no || c.id} ${c.employeeId || ''}`.toLowerCase().includes(q);
+      if (c.stage === 'Joined') return w === 'all' && false;
+      return w === 'all' || (w === 'today' && (nd === td || today)) || (w === 'week' && nd >= td && nd <= addDaysIso(td, 7)) || (w === 'wait' && ix(c) <= 4 && !(nd >= td)) || (w === 'offer' && ix(c) >= 5); })
+      .sort((a, b) => String((a.next || {}).date || '9').localeCompare(String((b.next || {}).date || '9')) || String((a.next || {}).time || '').localeCompare(String((b.next || {}).time || '')) || ix(b) - ix(a));
+    const offerOf = (c) => lets && lets.some((x) => x.cand === c.id && /offer/i.test(x.k));
+    $('#rrl').innerHTML = l.length ? l.map((c) => { const R = (k) => (c.rounds || []).some((r) => r.round === k && r.result === 'Pass'), ob = c.onboarding || {};
+      return `<div class="item"><div class="grow"><b>${esc(c.name)}</b> <span class="small muted">· ${esc(c.no || c.id)} · ${esc(c.position || '')} · ${campShort(c.campus)} · ${esc(c.stage || 'Applied')}${c.directHire ? ' · direct hire' : ''}</span><br>
+        <span class="small">${(c.next || {}).date ? `Next: <b>${esc(c.next.round)}</b> · ${esc(niceDay(c.next.date))}${c.next.time ? ', ' + esc(c.next.time) : ''}${c.next.panel ? ' · ' + esc(c.next.panel) : ''}` : ix(c) <= 4 ? '<span class="muted">Next round not scheduled</span>' : ''} · ${esc(c.phone || '')}</span>
+        <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${c.directHire ? chip(true, 'Direct hire') : chip(ix(c) >= 2, 'HR screening') + chip(R('R1 Written test'), 'Written') + chip(R('R2 Interview'), 'Interview') + chip(R('R3 Demo class'), 'Demo')}${chip(c.decision === 'Selected', 'Selected')}${chip(ob['Offer letter issued'] || offerOf(c), 'Offer letter')}${chip(c.employeeId, c.employeeId || 'Employee ID')}${chip(/Submitted/.test(c.joiningForm || ''), 'Joining form')}${chip(c.stage === 'Joined', 'Joined')}</div></div>
+        <button class="btn small" data-rro="${esc(c.id)}">Open</button></div>`; }).join('') : '<p class="muted">Nobody here.</p>';
+    $$('[data-rro]').forEach((b) => (b.onclick = () => candidateView(cans.find((x) => x.id === b.dataset.rro), () => paneRecRounds())));
+  };
+  if (S.rrw) $('#rrw').value = S.rrw; if (S.rrq) $('#rrq').value = S.rrq;
+  $('#rrw').onchange = () => { S.rrw = $('#rrw').value; draw(); }; $('#rrq').oninput = () => { S.rrq = $('#rrq').value; draw(); }; draw();
+  // offer letters, so the chip is right even before anyone opens the candidate
+  Promise.all([lvLettersAll(), ltLinks(), ltCans()]).then(([L, links]) => { const dir = (lvGet('dir') || {}).rows || [];
+    lets = L.map((x) => { const o = ltOwner(x, dir, links); return { cand: o.p && o.p.cand, k: `${x['Doc Type']} ${x.Subject}` }; }).filter((x) => x.cand); draw(); }).catch(() => {});
+}
 // ---------- Joining form for new staff (public: opened from a personal link HR sends; no login needed) ----------
 // The Employee ID is the key: answers go to "Joining Details (app)" and the Employee Master, documents to the HR file – all by Employee ID.
 const OB_ROWS = (pre, n, cols) => Array.from({ length: n }, (_, i) => cols.map((c) => `${pre} ${i + 1} - ${c}`));
@@ -7299,6 +7344,10 @@ function candidateView(c, done) {
     <div class="small muted" style="margin:4px 0 8px">${esc(c.position || '')} · ${campusName(c.campus)} · ${esc(c.phone || '')}${c.email ? ' · ' + esc(c.email) : ''} · applied ${esc(dmy(c.applied))} · ${esc(c.source || '')}</div>
     <div class="small">${esc(c.qualification || '')}${c.experience !== undefined && c.experience !== '' ? ` · ${esc(c.experience)} years` : ''}${c.currentSalary ? ` · now ₹${esc(c.currentSalary)}` : ''}${c.expectedSalary ? ` · expects ₹${esc(c.expectedSalary)}` : ''}${c.notice ? ` · notice ${esc(c.notice)}` : ''}${c.resume ? ` · <a href="${esc(c.resume)}" target="_blank" rel="noopener">Resume</a>` : ''}</div>
     <div class="stepper">${REC_STAGES.map((st, i) => `<span class="${i < idx ? 'done' : i === idx ? 'now' : ''}">${esc(st)}</span>`).join('')}</div>
+    ${!closed && idx <= 4 ? `<div class="kid"><b class="kidh">Next round</b> ${c.next && c.next.date ? `<span class="pill y">${esc(c.next.round)} · ${esc(niceDay(c.next.date))}${c.next.time ? ', ' + esc(c.next.time) : ''}</span>` : '<span class="small muted">not scheduled</span>'}
+      <div class="grid2" style="margin-top:6px"><div><label for="nxr">Round</label><select id="nxr">${['HR screening', ...ROUNDS.map((r) => r[0])].map((o) => `<option ${o === ((c.next || {}).round || (idx <= 1 ? 'HR screening' : REC_STAGES[idx])) ? 'selected' : ''}>${o}</option>`).join('')}</select></div>${fld('nxd', 'Date', (c.next || {}).date || '', 'type="date"')}${fld('nxt', 'Time', (c.next || {}).time || '', 'type="time"')}${fld('nxp', 'Panel', (c.next || {}).panel || '')}</div>
+      <button class="btn small" id="nxs" style="margin-top:6px">Save schedule</button></div>` : ''}
+    <div id="cltr"></div>
     <div class="kid"><b class="kidh">HR screening</b> <span class="small muted">all must pass before Round 1</span>
       ${HR_CHECKS.map((k) => `<div class="row" style="justify-content:space-between;align-items:center;margin:4px 0"><span class="small">${esc(k)}</span><select data-hr="${esc(k)}" style="width:auto;min-height:34px" ${closed ? 'disabled' : ''}>${['Pending', 'Pass', 'Fail'].map((o) => `<option ${(hr[k] || 'Pending') === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`).join('')}
       ${idx <= 1 && !closed ? '<button class="btn small" id="clearhr" style="margin-top:6px">Clear HR screening → Round 1</button>' : ''}</div>
@@ -7326,7 +7375,7 @@ function candidateView(c, done) {
     if (!mx || $('#s' + k, m).value === '' || !res) return toast('Enter marks, out of, and the result.');
     const pct = Math.round((sc / mx) * 100), r = { round: name, score: sc, max: mx, pct, result: res, panel: $('#p' + k, m).value.trim(), notes: $('#n' + k, m).value.trim(), date: todayIso(), by: S.profile.name || '' };
     const i = REC_STAGES.indexOf(name), next = res === 'Pass' ? REC_STAGES[i + 1] : c.stage;
-    const ch = { rounds: [...(c.rounds || []), r], [k + 'Pct']: pct, stage: REC_STAGES.indexOf(next) > idx ? next : c.stage };
+    const ch = { rounds: [...(c.rounds || []), r], [k + 'Pct']: pct, stage: REC_STAGES.indexOf(next) > idx ? next : c.stage, next: {} };
     if (res === 'Fail') { ch.status = 'Rejected'; ch.statusReason = `${name}: ${pct}%`; }
     try { await save(ch, `${name}: ${sc}/${mx} (${pct}%) – ${res}`); } catch (e) { toast(niceError(e)); }
   })));
@@ -7337,6 +7386,16 @@ function candidateView(c, done) {
     try { await save(ch, `Decision: ${d}${ch.statusReason ? ' – ' + ch.statusReason : ''}`); } catch (e) { toast(niceError(e)); }
   });
   $$('[data-ob]', m).forEach((cb) => (cb.onchange = async () => { const ob2 = { ...(c.onboarding || {}), [cb.dataset.ob]: cb.checked ? todayIso() : '' }; try { await updateDoc(doc(db, 'candidates', c.id), { onboarding: ob2, stage: c.stage === 'Offer' ? 'Onboarding' : c.stage, updated: serverTimestamp() }); c.onboarding = ob2; toast('Saved.'); } catch (e) { toast(niceError(e)); } }));
+  if ($('#nxs', m)) $('#nxs', m).onclick = () => busy($('#nxs', m), async () => {
+    const nx = { round: $('#nxr', m).value, date: $('#nxd', m).value, time: $('#nxt', m).value, panel: $('#nxp', m).value.trim() }; if (!nx.date) return toast('Choose the date.');
+    try { await save({ next: nx }, `${nx.round} scheduled for ${dmy(nx.date)}${nx.time ? ' ' + nx.time : ''}`); } catch (e) { toast(niceError(e)); }
+  });
+  canLetters(c).then((ls) => {
+    const box = $('#cltr', m); if (!box || !ls) return;
+    box.innerHTML = `<div class="kid"><b class="kidh">Letters</b>${ls.length ? ls.map((x) => `<div class="small" style="margin:3px 0">${esc(x['Letter Date'] ? dmy(x['Letter Date']) : '')} · <b>${esc(x['Doc Type'] || x.Subject || 'Letter')}</b> · ${esc(x['Ref No'] || '')} · ${esc(x.Status || '')}${x['PDF URL'] ? ` · <a href="${esc(x['PDF URL'])}" target="_blank" rel="noopener">PDF</a>` : ''}</div>`).join('') : '<div class="small muted">No letter for this candidate yet. Make the offer letter in the letter system; it appears here by itself (or link it in Leave & HR → Letters).</div>'}</div>`;
+    const offer = ls.find((x) => /offer/i.test(`${x['Doc Type']} ${x.Subject}`));
+    if (offer && !(c.onboarding || {})['Offer letter issued']) { const ob2 = { ...(c.onboarding || {}), 'Offer letter issued': String(offer['Letter Date'] || todayIso()).slice(0, 10) }; updateDoc(doc(db, 'candidates', c.id), { onboarding: ob2 }).then(() => { c.onboarding = ob2; }).catch(() => {}); }
+  }).catch(() => {});
   if ($('#cgid', m)) $('#cgid', m).onclick = () => busy($('#cgid', m), async () => {
     if (!await askConfirm(`Give ${c.name} the next free Employee ID? It is reserved for them and cannot be given to anyone else.`)) return;
     try { const r = await callAppr({ action: 'empid', cand: c.id }); await save({ employeeId: r.id, stage: c.stage === 'Offer' ? 'Onboarding' : c.stage }, `Employee ID ${r.id} given`); toast(`Employee ID ${r.id}. Now send the joining form link.`); } catch (e) { toast(niceError(e)); }
