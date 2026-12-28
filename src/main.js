@@ -3245,6 +3245,7 @@ async function paneLeads() {
   const pane = $('#pane');
   pane.innerHTML = '<div class="card muted">Loading…</div>';
   let all = [];
+  await healLeadStages();
   try { all = await loadLeads(); } catch (e) { pane.innerHTML = `<div class="card err">${esc(niceError(e))}</div>`; return; }
   const camp = myCampus();
   if (camp !== 'BOTH') all = all.filter((l) => !l.campus || l.campus === camp);
@@ -3443,6 +3444,23 @@ function leadDetail(l, back) {
 
 // ---------- Dashboard: funnel, conversion, lost reasons, sources, callers, year on year ----------
 // Children whose fee was paid at the office and whose parent then submitted the form, but who were left at "Enquiry"
+// A lead moves to "Applied" once any child of that family has applied (₹500 paid or form beyond Enquiry) – so the call desk stops calling about the form
+async function healLeadStages() {
+  if (!['admin', 'office'].includes(S.profile.role) || S.viewAs || Date.now() - (healLeadStages.at || 0) < 3 * 60000) return 0;
+  healLeadStages.at = Date.now(); let n = 0;
+  try {
+    const [leads, studs] = await Promise.all([loadLeads(), loadStudents()]);
+    const m10 = (x) => String(x || '').replace(/\D/g, '').slice(-10), done = {};
+    studs.forEach((x) => { if (x.existing || !(x.appFee || !['Enquiry', '', undefined].includes(x.status))) return; [m10(x.familyId), m10(x.parentMobile)].forEach((k) => { if (k && !done[k]) done[k] = x; }); });
+    for (const l of leads) {
+      const kid = done[m10(l.mobile)]; if (!kid || l.stage === 'Applied') continue;
+      const note = `Moved to Applied on ${dmy(todayIso())}: ${kid.name || 'the child'} – ${kid.status || 'Enquiry'}${kid.appSlNo ? ' (' + kid.appSlNo + ')' : ''}. Was "${l.stage || 'New'}".`;
+      try { await updateDoc(doc(db, 'leads', l.id), { stage: 'Applied', nextCall: '', reason: '', remarks: [l.remarks, note].filter(Boolean).join(' | '), updated: serverTimestamp() }); n++; } catch (e) { /* not this campus */ }
+    }
+    if (n) cacheClear();
+  } catch (e) { console.warn('lead stages', e); }
+  return n;
+}
 async function healPaidEnquiries() {
   if (!['admin', 'office'].includes(S.profile.role) || healPaidEnquiries.done) return;
   healPaidEnquiries.done = true;
@@ -3520,6 +3538,7 @@ function popNew() {
 // ---------- Overview: a few tiles and what needs attention; every tile and row opens its page ----------
 async function paneHome() {
   const pane = $('#pane'); pane.innerHTML = '<div class="card muted">Loading…</div>';
+  await healLeadStages();
   const can = (k) => tabsFor().some((t) => t[0] === k), td = todayIso(), camp = myCampus();
   let studs = [], rcs = [], conc = [], leads = [];
   await Promise.all([
@@ -3566,7 +3585,7 @@ async function paneHome() {
 }
 
 async function paneDashboard() {
-  healPaidEnquiries();
+  healPaidEnquiries(); await healLeadStages();
   await paneDashboard0();
 }
 async function paneDashboard0() {
@@ -3644,7 +3663,7 @@ async function paneDashboard0() {
 
 // ---------- Enquiries & follow-up: who is stuck at which step, so the office can call them ----------
 async function paneEnquiries() {
-  healPaidEnquiries();
+  healPaidEnquiries(); await healLeadStages();
   const pane = $('#pane');
   const formLink = appLink('form=enquiry');
   pane.innerHTML = '<div class="card muted">Loading…</div>';
