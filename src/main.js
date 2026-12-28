@@ -7323,10 +7323,30 @@ async function obListCard(box) {
       <td class="small">${x.docs.length}/13 ${x.docs.map((k) => `<button class="linkbtn" data-obhv="${esc(x.empId)}|${esc(k)}">${esc((OB_DOCS.find((d) => d[0] === k) || [, k])[1].split(' (')[0])}</button>`).join(' · ')}</td>
       <td class="nowrap small">${esc(x.submittedAt ? dmy(x.submittedAt.slice(0, 10)) : '–')}</td>
       <td class="nowrap"><button class="linkbtn" data-oblk="${esc(x.empId)}">Link</button>${x.status === 'submitted' ? ` · <button class="linkbtn" data-obro="${esc(x.empId)}">Re-open</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No joining forms yet. Give a selected candidate an Employee ID, then send the link.</td></tr>'}</table></div>
+    ${myRole() === 'admin' ? '<p class="small" style="margin:10px 0 0"><button class="btn ghost small" id="obimp">Bring in the old Google Form answers</button> <span class="muted">staff who already filled “EGS Staff Details” keep their answers and files – nobody fills twice</span></p>' : ''}
     <div class="row" style="gap:8px;margin-top:10px;align-items:end"><div><label for="obeid">Existing staff with details missing</label><input id="obeid" placeholder="Employee ID, e.g. EGS045" style="text-transform:uppercase"></div><button class="btn ghost small" id="obeg">Send joining form</button></div></div>`;
   $$('[data-obhv]', box).forEach((b) => (b.onclick = () => busy(b, async () => { const [id, k] = b.dataset.obhv.split('|'); try { showFile(`${id} · ${(OB_DOCS.find((d) => d[0] === k) || [, k])[1]}`, await callAppr({ action: 'obdoc', empId: id, key: k })); } catch (e) { toast(niceError(e)); } })));
   $$('[data-oblk]', box).forEach((b) => (b.onclick = () => busy(b, async () => { const x = list.find((y) => y.empId === b.dataset.oblk); try { await obLinkBox(x.cand ? { cand: x.cand } : { empId: x.empId }, x); } catch (e) { toast(niceError(e)); } })));
   $$('[data-obro]', box).forEach((b) => (b.onclick = () => busy(b, async () => { if (!await askConfirm('Re-open this form so the person can correct it? They submit it again afterwards.')) return; try { await callAppr({ action: 'obreopen', empId: b.dataset.obro }); toast('Re-opened.'); obListCard(box); } catch (e) { toast(niceError(e)); } })));
+  if ($('#obimp', box)) $('#obimp', box).onclick = () => busy($('#obimp', box), async () => {
+    let r; try { r = await callAppr({ action: 'obformcheck' }); } catch (e) { return toast(niceError(e)); }
+    const L = r.list, ok = (x) => x.empId && !x.already && !x.twice && /^(mobile|name)$/.test(x.how);
+    const m = modalBox('Old Google Form answers', `<p class="small" style="margin:8px 0">${L.length} answers in “EGS Staff Details”. Each is matched to the staff list by <b>mobile number</b>, then by name – never by the old form's codes. Check the Employee ID, change it if needed, tick, and bring them in. Their files are linked, not copied; what HR already typed in the Employee Master is never overwritten.</p>
+      <div class="scroll"><table><tr><th></th><th>Filled on</th><th>Name in the form</th><th>Mobile</th><th>Employee ID</th><th>Matched by</th><th>Files</th></tr>
+      ${L.map((x) => `<tr><td><input type="checkbox" data-oir="${x.row}" ${ok(x) ? 'checked' : ''} ${x.already ? 'disabled' : ''} style="width:auto;min-height:0"></td><td class="small nowrap">${esc(String(x.at).split(' ')[0])}</td><td><b>${esc(x.name)}</b>${x.staffName && x.staffName.toUpperCase() !== x.name.toUpperCase() ? `<div class="small muted">staff list: ${esc(x.staffName)}</div>` : ''}</td><td class="small">${esc(x.mob)}</td>
+        <td><input data-oid="${x.row}" value="${esc(x.empId)}" placeholder="EGS…" style="width:90px;text-transform:uppercase;min-height:32px"></td><td class="small">${x.already ? '<span class="pill g">already in</span>' : x.twice ? '<span class="pill y">same ID twice – check</span>' : esc(x.how)}</td><td>${x.docs}</td></tr>`).join('')}</table></div>
+      <div class="row" style="gap:8px;margin-top:10px"><button class="btn" id="oigo">Bring in the ticked answers</button><span class="small muted" id="oist"></span></div>`, true);
+    $('#oigo', m).onclick = () => busy($('#oigo', m), async () => {
+      const pick = {}; $$('[data-oir]:checked', m).forEach((c) => { const v = $(`[data-oid="${c.dataset.oir}"]`, m).value.trim().toUpperCase(); if (v) pick[c.dataset.oir] = v; });
+      const ids = Object.values(pick), dup = ids.filter((v, i) => ids.indexOf(v) !== i);
+      if (!ids.length) return toast('Tick at least one.'); if (dup.length) return toast(`${dup[0]} is ticked twice. One Employee ID, one person.`); if (ids.some((v) => !/^EGS\d{3,4}A?$/.test(v))) return toast('Check the Employee IDs (e.g. EGS045).');
+      if (!await askConfirm(`Bring in ${ids.length} answers? They are written to the Joining Details tab and the HR files under these Employee IDs.`)) return;
+      const keys = Object.keys(pick); let n = 0, bad = [];
+      for (let i = 0; i < keys.length; i += 6) { const part = {}; keys.slice(i, i + 6).forEach((k) => (part[k] = pick[k])); $('#oist', m).textContent = `Bringing in ${Math.min(i + 6, keys.length)} of ${keys.length}…`;
+        try { const o = await callAppr({ action: 'obformimport', pick: part }); o.done.forEach((d) => (d.error ? bad.push(d.row) : n++)); } catch (e) { bad.push(...Object.keys(part)); toast(niceError(e)); } }
+      $('#oist', m).textContent = `${n} brought in${bad.length ? `, ${bad.length} not (rows ${bad.join(', ')})` : ''}.`; obListCard(box);
+    });
+  });
   $('#obeg', box).onclick = () => busy($('#obeg', box), async () => {
     const id = $('#obeid', box).value.trim().toUpperCase(); if (!/^EGS\d{3,4}A?$/.test(id)) return toast('Enter the Employee ID, e.g. EGS045.');
     try { const s = await getDoc(doc(db, 'staff', id)); if (!s.exists()) return toast(id + ' is not in the staff list.'); await obLinkBox({ empId: id }, { name: s.data().name, mobile: s.data().mobile }); obListCard(box); } catch (e) { toast(niceError(e)); }

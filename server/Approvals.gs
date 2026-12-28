@@ -466,6 +466,71 @@ Object.assign(ACTIONS, {
     fsPatch_('onboard/' + id, { reopened: true, status: 'draft' }); return {};
   },
 });
+// ---- Old Google Form answers ("EGS Staff Details.") come in once, by Employee ID, so nobody fills twice ----
+// Matching: the mobile number against the staff list (Employee Master), then the name. The old form's own codes are NOT used.
+const OB_FORM_DOCS = [['Passport Size Photo', 'photo'], ['Ration Card', 'ration'], ['Highest Educational', 'edu'], ['Highest Professional', 'prof'], ['Medical Fitness', 'medical'], ['Aadhar Card', 'aadhaar'],
+  ['Proof of Residence', 'residence'], ['PAN Card', 'pan'], ['Bank Passbook', 'bank'], ['Service Certificate', 'service'], ['Pay Slip', 'payslip'], ['Relieving Letter', 'relieving']];
+function staffAll_() {
+  const out = []; let pt = '';
+  do { const j = fsReq_('get', FS + 'staff?pageSize=300' + (pt ? '&pageToken=' + pt : '')) || {}; (j.documents || []).forEach(function (d) { const x = fromFields_(d.fields || {}); out.push({ id: d.name.split('/').pop().toUpperCase(), name: x.name || '', mobile: String(x.mobile || '').replace(/\D/g, '').slice(-10), active: x.active !== false }); }); pt = j.nextPageToken || ''; } while (pt);
+  return out;
+}
+const nm_ = function (v) { return String(v || '').toUpperCase().replace(/\b(MR|MRS|MS|DR|MISS)\b\.?/g, ' ').replace(/[^A-Z ]/g, ' ').split(/\s+/).filter(function (t) { return t.length > 1; }).sort().join(' '); };
+// the old form's headings → the same names the app's joining form uses (one column each in the sheet, no near-duplicates)
+function obKey_(k) {
+  k = String(k).trim();
+  let m = /^(Any Physical Disability|Any Serious Illness)/.exec(k); if (m) return m[1];
+  m = /^(Professional \d) - Qualification/.exec(k); if (m) return m[1] + ' - Qualification (B.Ed/M.Phil/Diploma)';
+  m = /^(Experience \d) - Institution/.exec(k); if (m) return m[1] + ' - Institution/Company Name & Contact';
+  return k.replace(/[^\w ()\/&%.,'-]/g, '').slice(0, 80);
+}
+function formRows_() {
+  const sh = SpreadsheetApp.openById(DETAILS_SHEET).getSheetByName('Form Responses 1'), v = sh.getDataRange().getDisplayValues(), h = v.shift().map(function (x) { return String(x).trim(); });
+  return { h: h, rows: v.map(function (r, i) { return { row: i + 2, r: r }; }).filter(function (x) { return x.r.some(function (c) { return String(c).trim(); }); }) };
+}
+function formMatch_(F, staff) {
+  const col = function (k) { return F.h.findIndex(function (x) { return x.indexOf(k) === 0; }); }, cN = col('Employee Name'), cM = col('Contact Number'), cT = col('Timestamp');
+  return F.rows.map(function (x) {
+    const name = String(x.r[cN] || '').trim(), mob = String(x.r[cM] || '').replace(/\D/g, '').slice(-10);
+    let hit = mob.length === 10 ? staff.filter(function (s) { return s.mobile === mob; }) : [], how = 'mobile';
+    if (hit.length !== 1) { const n = nm_(name); const byName = staff.filter(function (s) { return n && nm_(s.name) === n; }); if (byName.length === 1) { hit = byName; how = 'name'; } else if (!hit.length) { const tk = n.split(' '); hit = staff.filter(function (s) { const z = nm_(s.name).split(' '); return tk.length && (tk.every(function (t) { return z.indexOf(t) >= 0; }) || z.every(function (t) { return tk.indexOf(t) >= 0; })); }); how = 'name (part)'; } }
+    const docs = OB_FORM_DOCS.filter(function (d) { const c = col(d[0]); return c >= 0 && /drive\.google|id=/.test(x.r[c]); }).length;
+    return { row: x.row, at: x.r[cT], name: name, mob: mob ? '••' + mob.slice(-4) : '', empId: hit.length === 1 ? hit[0].id : '', staffName: hit.length === 1 ? hit[0].name : '', how: hit.length === 1 ? how : hit.length ? 'several: ' + hit.map(function (s) { return s.id; }).join(', ') : 'no match', docs: docs };
+  });
+}
+Object.assign(ACTIONS, {
+  // preview: which old answer belongs to whom (nothing is written)
+  obformcheck: function (b, me) {
+    mustAdmin_(me);
+    const staff = staffAll_(), list = formMatch_(formRows_(), staff), have = listIds_('onboard').map(function (x) { return x.toUpperCase(); });
+    list.forEach(function (x) { x.already = !!(x.empId && have.indexOf(x.empId) >= 0); });
+    const dup = {}; list.forEach(function (x) { if (x.empId) dup[x.empId] = (dup[x.empId] || 0) + 1; }); list.forEach(function (x) { x.twice = x.empId && dup[x.empId] > 1; });
+    return { list: list, staff: staff.length };
+  },
+  // bring in the confirmed rows: { row: empId } – a few at a time (Drive look-ups take time)
+  obformimport: function (b, me) {
+    mustAdmin_(me);
+    const pick = b.pick || {}, F = formRows_(), staff = staffAll_(), out = [];
+    const col = function (k) { return F.h.findIndex(function (x) { return x.indexOf(k) === 0; }); };
+    Object.keys(pick).slice(0, 6).forEach(function (rowNo) {
+      const x = F.rows.filter(function (y) { return String(y.row) === String(rowNo); })[0], id = String(pick[rowNo] || '').toUpperCase(), st = staff.filter(function (s) { return s.id === id; })[0];
+      if (!x || !st) { out.push({ row: rowNo, error: 'not found' }); return; }
+      const ans = {}; F.h.forEach(function (k, i) { const v = String(x.r[i] || '').trim(); if (!v || /^(Timestamp|Email Address|Employee Name|Declaration|Date of Submission)/.test(k) || OB_FORM_DOCS.some(function (d) { return k.indexOf(d[0]) === 0; }) || /Letter Link/.test(k)) return; ans[obKey_(k)] = v.slice(0, 600); });
+      const docs = {}, seen = {};
+      OB_FORM_DOCS.forEach(function (d) { F.h.forEach(function (k, i) { if (k.indexOf(d[0]) !== 0) return; String(x.r[i] || '').split(/[,\s]+/).forEach(function (u) {
+        const m = /[?&]id=([\w-]{20,})|\/d\/([\w-]{20,})/.exec(u); if (!m) return; const fid = m[1] || m[2]; if (seen[fid]) return; seen[fid] = 1;
+        let key = docs[d[1]] ? (docs.other ? null : 'other') : d[1]; if (!key) return;
+        try { const f = DriveApp.getFileById(fid); docs[key] = { fileId: fid, name: f.getName(), size: f.getSize(), type: /pdf/i.test(f.getMimeType()) ? 'PDF' : 'Photo', at: new Date().toISOString() }; } catch (e) { /* file not reachable */ }
+      }); }); });
+      const d = { empId: id, cand: '', name: st.name, mobile: st.mobile, docs: docs };
+      obToSheets_(d, ans, true);
+      Object.keys(OB_SECRET).forEach(function (k) { Object.keys(ans).forEach(function (a) { if (a.indexOf(k) === 0) { const v = String(ans[a]).replace(/\s/g, ''); ans[a] = v ? '••••' + v.slice(-4) : ''; } }); });
+      fsPatch_('onboard/' + id, Object.assign(d, { answers: ans, status: 'submitted', submittedAt: new Date().toISOString(), source: 'Google Form row ' + rowNo + ' (' + x.r[col('Timestamp')] + ')', importedBy: me.name }));
+      out.push({ row: rowNo, empId: id, docs: Object.keys(docs).length });
+    });
+    return { done: out };
+  },
+});
 function obOf_(b) {
   const t = String(b.token || ''); if (!/^[a-f0-9]{40}$/.test(t)) throw new Error('This link is not valid. Please ask HR for a new one.');
   const j = fsReq_('post', FS.slice(0, -1) + ':runQuery', { structuredQuery: { from: [{ collectionId: 'onboard' }], where: { fieldFilter: { field: { fieldPath: 'tokenHash' }, op: 'EQUAL', value: { stringValue: hash_(t) } } }, limit: 1 } });
@@ -489,7 +554,7 @@ function staffFolder_(d) {
   return root.createFolder(name);
 }
 // On submit: one row in "Joining Details (app)", the matching Employee Master columns, and each document in Staff Documents – all by Employee ID
-function obToSheets_(d, ans) {
+function obToSheets_(d, ans, onlyBlank) {
   lock_(function () {
     const ds = SpreadsheetApp.openById(DETAILS_SHEET); let tab = ds.getSheetByName(DETAILS_TAB);
     if (!tab) { tab = ds.insertSheet(DETAILS_TAB); tab.getRange(1, 1, 1, 4).setValues([['Employee ID', 'Employee Name', 'Candidate No', 'Submitted On']]); tab.setFrozenRows(1); }
@@ -499,11 +564,15 @@ function obToSheets_(d, ans) {
     upsertById_(tab, d.empId, row, true);
 
     const sh = empSheet_(), h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-    if (rowOfId_(sh, h, d.empId) > 0) {
-      const A = function (k) { const v = String(ans[k] || '').trim(); return v ? txt_(v) : undefined; };
-      upsertById_(sh, d.empId, { 'Gender': A('Gender'), 'Aadhar No': A('Aadhar Number') && txt_(String(ans['Aadhar Number']).replace(/\s/g, '')), 'PAN No': A('PAN Number') && String(ans['PAN Number']).toUpperCase(),
-        'Bank Name': A('Bank - Name of the Bank'), 'Account Number': A('Bank - Account Number') && txt_(String(ans['Bank - Account Number']).replace(/\s/g, '')), 'IFSC Code': A('Bank - IFSC Code') && String(ans['Bank - IFSC Code']).toUpperCase(),
-        'Name as per': A('Bank - Name (as per Bank Passbook)'), 'UAN No': A('UAN Number (if applicable)'), 'ESIC No': A('ESIC Number (if applicable)'), 'Email': A('Email ID') }, false);
+    const er = rowOfId_(sh, h, d.empId);
+    if (er > 0) {
+      const cur = sh.getRange(er, 1, 1, h.length).getDisplayValues()[0];
+      const A = function (k) { const key = Object.keys(ans).filter(function (a) { return a.indexOf(k) === 0; })[0], v = String((key && ans[key]) || '').trim(); return v ? txt_(v) : undefined; };
+      const put = { 'Gender': A('Gender'), 'Aadhar No': A('Aadhar Number') && txt_(String(A('Aadhar Number')).replace(/[\s']/g, '')), 'PAN No': A('PAN Number') && String(A('PAN Number')).toUpperCase(),
+        'Bank Name': A('Bank - Name of the Bank'), 'Account Number': A('Bank - Account Number') && txt_(String(A('Bank - Account Number')).replace(/[\s']/g, '')), 'IFSC Code': A('Bank - IFSC Code') && String(A('Bank - IFSC Code')).toUpperCase(),
+        'Name as per': A('Bank - Name (as per Bank Passbook)'), 'UAN No': A('UAN Number'), 'ESIC No': A('ESIC Number'), 'Email': A('Email ID') };
+      if (onlyBlank) Object.keys(put).forEach(function (k) { const c = colOf_(h, k); if (c < 0 || String(cur[c]).trim()) delete put[k]; });
+      upsertById_(sh, d.empId, put, false);
     }
     const dt = SpreadsheetApp.openById(EMP_SHEET).getSheetByName(EMP_DOCS_TAB);
     if (dt) {
