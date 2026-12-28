@@ -6797,7 +6797,7 @@ async function paneLeave() {
 const lvTable = (cols, rows) => `<div class="scroll"><table class="srt"><tr>${cols.map((c) => `<th${c[2] ? ` data-sort="${c[0]}" style="cursor:pointer"` : ''}>${c[1]}</th>`).join('')}</tr>${rows}</table></div>`;
 // tap any column title of a Leave & HR table to sort by it (again to reverse); numbers, ₹ amounts and dates sort as such
 document.addEventListener('click', (e) => {
-  const th = e.target.closest && e.target.closest('table.srt th'); if (!th || th.dataset.sort !== undefined || !th.textContent.trim()) return;
+  const th = e.target.closest && e.target.closest('table.srt th'); if (!th || th.dataset.sort !== undefined || !th.textContent.trim() || th.closest('.lvpay')) return;
   const tb = th.closest('table'), hr = th.parentElement, col = [...hr.children].indexOf(th), rows = [...tb.querySelectorAll('tr')].filter((r) => r !== hr && r.children.length === hr.children.length);
   if (rows.length < 2) return;
   const key = (r) => { const t = (r.children[col]?.innerText || '').trim().split('\n')[0]; const d = t.match(/^(\d{1,2})[ -]([A-Za-z]{3})[a-z]*[ -](\d{4})/); if (d) return new Date(`${d[2]} ${d[1]} ${d[3]}`).getTime() || t;
