@@ -1,10 +1,13 @@
 // ---------- Reports: 13 reports, one set of filters, charts, a full searchable list, Excel / PDF / WhatsApp ----------
 // Pure helpers + report builders. main.js supplies the data loader and the shell (paneReports).
 export const RPT_LIST = [
-  ['summary', 'Weekly summary'], ['leads', 'Leads & marketing'], ['calls', 'Call desk'], ['funnel', 'Conversion funnel'], ['logins', 'Enquiries & logins'],
-  ['apps', 'Applications'], ['slots', 'Interaction Slots'], ['decisions', 'Admission decisions'], ['fees', 'Fees & payments'], ['conc', 'Concessions'],
-  ['parents', 'Parent activity'], ['recruit', 'Recruitment'], ['staff', 'Staff & logins'],
+  ['summary', 'Weekly summary', 'Admissions'], ['leads', 'Leads & marketing', 'Admissions'], ['calls', 'Call desk', 'Admissions'], ['funnel', 'Conversion funnel', 'Admissions'], ['logins', 'Enquiries & logins', 'Admissions'],
+  ['apps', 'Applications', 'Admissions'], ['slots', 'Interaction Slots', 'Admissions'], ['decisions', 'Admission decisions', 'Admissions'],
+  ['students', 'Students', 'Students'], ['parents', 'Parent activity', 'Students'],
+  ['fees', 'Fees & payments', 'Fees'], ['conc', 'Concessions', 'Fees'],
+  ['leave', 'Staff leave', 'Staff'], ['hr', 'HR', 'Staff'], ['payroll', 'Payroll', 'Staff'], ['recruit', 'Recruitment', 'Staff'], ['staff', 'Staff app logins', 'Staff'],
 ];
+export const RPT_STAFF = ['leave', 'hr', 'payroll'];
 const NAVY = '#24336A', BLUE = '#257de0', ORANGE = '#f47230', GREEN = '#008a17', YEL = '#f2a600', RED = '#c0392b', GRID = '#E6E9F0', MUT = '#666';
 const e = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 export const inr = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
@@ -23,38 +26,58 @@ const addD = (iso, n) => new Date(new Date(iso + 'T12:00:00Z').getTime() + n * 8
 const dmyS = (iso) => { if (!iso) return ''; const d = new Date(iso + 'T12:00:00Z'); return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'UTC' }); };
 const weekStart = (iso) => { const d = new Date(iso + 'T12:00:00Z'), w = (d.getUTCDay() + 6) % 7; return addD(iso, -w); };
 
-// ---- charts (static SVG, single hue for magnitude; legend + direct labels when 2 series) ----
+// ---- charts (SVG): one hue for magnitude, blue / orange / aqua when two or three things are compared (colour-blind checked);
+// rounded bar ends, value labels, a hover note on every mark, tap a bar to open its list ----
+const TXT = '#1B2333', SEC = '#5E6782', AQUA = '#00b894';
+const ttl = (t) => `<title>${e(t)}</title>`;
 export function hbars(rows, o = {}) {
   rows = rows.filter((r) => r);
   if (!rows.length) return '<p class="muted small">No data for these filters.</p>';
-  const w = o.w || 620, lw = o.lw || 190, maxv = Math.max(1, ...rows.map((r) => r[1])), reserve = rows.some((r) => r[2]) ? 230 : 80, h = rows.length * 32 + 6, fmt = o.fmt || ((v) => String(v));
-  return `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px" role="img">${rows.map(([l, v, sub], i) => {
-    const y = i * 32 + 6, bw = Math.max(v ? 4 : 0, ((w - lw - reserve) * v) / maxv);
-    const di = rows[i][3];
-    return `${di != null ? `<g data-dr="${di}" style="cursor:pointer"><rect x="0" y="${y}" width="${w}" height="30" fill="transparent"/>` : '<g>'}<text x="${lw - 10}" y="${y + 16}" text-anchor="end" font-size="13" fill="${di != null ? '#1f5fbf' : '#191919'}">${e(String(l).slice(0, 34))}</text><rect x="${lw}" y="${y + 4}" width="${bw.toFixed(0)}" height="18" rx="4" fill="${o.color || NAVY}"><title>${e(l)}: ${e(fmt(v))}</title></rect><text x="${(lw + bw + 8).toFixed(0)}" y="${y + 17}" font-size="13" font-weight="700" fill="#191919">${e(fmt(v))}</text>${sub ? `<text x="${(lw + bw + 14 + fmt(v).length * 8).toFixed(0)}" y="${y + 17}" font-size="12" fill="${MUT}">${e(sub)}</text>` : ''}</g>`;
+  const w = o.w || 640, lw = o.lw || 180, RH = 30, BH = 14, maxv = Math.max(1, ...rows.map((r) => r[1])), reserve = rows.some((r) => r[2]) ? 200 : 70, h = rows.length * RH + 4, fmt = o.fmt || ((v) => Number(v).toLocaleString('en-IN')), col = o.color || BLUE;
+  return `<svg class="rch" viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px" role="img">${rows.map(([l, v, sub], i) => {
+    const y = i * RH + 4, bw = Math.max(v ? 3 : 0, ((w - lw - reserve) * v) / maxv), di = rows[i][3], cy = y + RH / 2;
+    return `${di != null ? `<g data-dr="${di}" class="rgo"><rect x="0" y="${y}" width="${w}" height="${RH}" fill="transparent"/>` : '<g>'}${ttl(`${l}: ${fmt(v)}${sub ? ' · ' + sub : ''}`)}
+      <text x="${lw - 10}" y="${cy + 4}" text-anchor="end" font-size="12.5" fill="${di != null ? '#1f4fa0' : SEC}"${di != null ? ' text-decoration="underline"' : ''}>${e(String(l).slice(0, 30))}</text>
+      <rect class="rbar" x="${lw}" y="${cy - BH / 2}" width="${bw.toFixed(1)}" height="${BH}" rx="4" fill="${col}"/>
+      <text x="${(lw + bw + 8).toFixed(1)}" y="${cy + 4}" font-size="12.5" font-weight="700" fill="${TXT}">${e(fmt(v))}${sub ? `<tspan font-weight="400" fill="${SEC}" dx="8">${e(sub)}</tspan>` : ''}</text></g>`;
   }).join('')}</svg>`;
 }
 export function cols(rows, o = {}) {
   if (!rows.length) return '<p class="muted small">No data for these filters.</p>';
-  const w = o.w || 560, h = 200, bw = Math.min(54, (w - 40) / rows.length - 14), maxv = Math.max(1, ...rows.map((r) => r[1])), fmt = o.fmt || ((v) => String(v));
-  return `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px" role="img">${rows.map(([l, v, di], i) => {
-    const x = 20 + i * ((w - 40) / rows.length) + ((w - 40) / rows.length - bw) / 2, bh = (140 * v) / maxv;
-    return `${di != null ? `<g data-dr="${di}" style="cursor:pointer"><rect x="${(x - 6).toFixed(0)}" y="0" width="${(bw + 12).toFixed(0)}" height="${h}" fill="transparent"/>` : '<g>'}<rect x="${x.toFixed(0)}" y="${(170 - bh).toFixed(0)}" width="${bw.toFixed(0)}" height="${bh.toFixed(0)}" rx="4" fill="${o.color || NAVY}"><title>${e(l)}: ${e(fmt(v))}</title></rect><text x="${(x + bw / 2).toFixed(0)}" y="${(162 - bh).toFixed(0)}" text-anchor="middle" font-size="12" font-weight="700">${e(fmt(v))}</text><text x="${(x + bw / 2).toFixed(0)}" y="188" text-anchor="middle" font-size="11.5" fill="${MUT}">${e(String(l).slice(0, 10))}</text></g>`;
-  }).join('')}</svg>`;
+  const w = o.w || 600, h = 210, T = 22, B = 34, slot = (w - 20) / rows.length, bw = Math.min(46, slot - 12), maxv = Math.max(1, ...rows.map((r) => r[1])), fmt = o.fmt || ((v) => Number(v).toLocaleString('en-IN')), col = o.color || BLUE, ph = h - T - B;
+  let g = `<line x1="10" x2="${w - 10}" y1="${h - B}" y2="${h - B}" stroke="${GRID}"/>`;
+  rows.forEach(([l, v, di], i) => {
+    const x = 10 + i * slot + (slot - bw) / 2, bh = Math.max(v ? 3 : 0, (ph * v) / maxv), y0 = h - B, r = Math.min(4, bh);
+    const path = bh ? `M${x},${y0} V${y0 - bh + r} Q${x},${y0 - bh} ${x + r},${y0 - bh} H${x + bw - r} Q${x + bw},${y0 - bh} ${x + bw},${y0 - bh + r} V${y0} Z` : '';
+    g += `${di != null ? `<g data-dr="${di}" class="rgo"><rect x="${x - 6}" y="0" width="${bw + 12}" height="${h}" fill="transparent"/>` : '<g>'}${ttl(`${l}: ${fmt(v)}`)}${path ? `<path class="rbar" d="${path}" fill="${col}"/>` : ''}
+      ${v ? `<text x="${(x + bw / 2).toFixed(1)}" y="${(y0 - bh - 6).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="${TXT}">${e(fmt(v))}</text>` : ''}
+      <text x="${(x + bw / 2).toFixed(1)}" y="${h - 14}" text-anchor="middle" font-size="11.5" fill="${SEC}">${e(String(l).slice(0, 10))}</text></g>`;
+  });
+  return `<svg class="rch" viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px" role="img">${g}</svg>`;
 }
 export function lines(labels, series, o = {}) {
   if (labels.length < 2) return '<p class="muted small">Choose a longer date range to see a trend.</p>';
-  const w = o.w || 560, h = 220, L = 40, R = 160, T = 14, B = 30, mx0 = Math.max(1, ...series.flatMap((s) => s[1])), raw = mx0 / 4, mag = Math.pow(10, Math.floor(Math.log10(raw || 1))), step = Math.max(1, [1, 2, 5, 10].map((m) => m * mag).find((x) => x >= raw) || 10 * mag), mx = Math.ceil(mx0 / step) * step;
+  const w = o.w || 600, h = 230, L = 44, R = series.length > 1 ? 130 : 70, T = series.length > 1 ? 30 : 14, B = 30, fmt = o.fmt || ((v) => (v >= 1e5 ? (v / 1e5).toFixed(1).replace(/\.0$/, '') + 'L' : Number(v).toLocaleString('en-IN')));
+  const mx0 = Math.max(1, ...series.flatMap((s) => s[1])), raw = mx0 / 4, mag = Math.pow(10, Math.floor(Math.log10(raw || 1))), step = Math.max(mx0 < 4 ? 1 : 0.0001, [1, 2, 5, 10].map((m) => m * mag).find((x) => x >= raw)), mx = Math.ceil(mx0 / step) * step;
   const X = (i) => L + (i * (w - L - R)) / (labels.length - 1), Y = (v) => T + (h - T - B) * (1 - v / mx);
-  let g = ''; for (let t = 0; t <= mx; t += step) g += `<line x1="${L}" x2="${w - R}" y1="${Y(t).toFixed(0)}" y2="${Y(t).toFixed(0)}" stroke="${GRID}"/><text x="${L - 6}" y="${(Y(t) + 4).toFixed(0)}" text-anchor="end" font-size="11" fill="${MUT}">${t >= 1e5 ? (t / 1e5).toFixed(1).replace('.0', '') + 'L' : t >= 1000 ? t / 1000 + 'k' : t}</text>`;
-  const every = Math.ceil(labels.length / 6);
-  labels.forEach((lb, i) => { if (i % every === 0 || i === labels.length - 1) g += `<text x="${X(i).toFixed(0)}" y="${h - 8}" text-anchor="middle" font-size="11" fill="${MUT}">${e(lb)}</text>`; });
-  series.forEach(([name, v, c]) => {
-    g += `<polyline points="${v.map((x, i) => `${X(i).toFixed(1)},${Y(x).toFixed(1)}`).join(' ')}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>`;
-    v.forEach((x, i) => { g += `<circle cx="${X(i).toFixed(1)}" cy="${Y(x).toFixed(1)}" r="9" fill="transparent"><title>${e(labels[i])} – ${e(name)}: ${x}</title></circle>`; });
-    const lx = v.length - 1; g += `<circle cx="${X(lx).toFixed(1)}" cy="${Y(v[lx]).toFixed(1)}" r="4" fill="${c}" stroke="#fff" stroke-width="2"/><text x="${(X(lx) + 8).toFixed(0)}" y="${(Y(v[lx]) + 4).toFixed(0)}" font-size="12"><tspan font-weight="700">${v[lx]}</tspan> ${e(name)}</text>`;
+  let g = '';
+  if (series.length > 1) g += series.map(([n, , c], i) => `<g transform="translate(${L + i * 150},12)"><rect width="12" height="4" y="-3" rx="2" fill="${c}"/><text x="18" y="2" font-size="12" fill="${SEC}">${e(n)}</text></g>`).join('');
+  for (let t = 0; t <= mx + 1e-9; t += step) g += `<line x1="${L}" x2="${w - R}" y1="${Y(t).toFixed(1)}" y2="${Y(t).toFixed(1)}" stroke="${GRID}" ${t ? 'stroke-dasharray="3 3"' : ''}/><text x="${L - 6}" y="${(Y(t) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="${SEC}">${e(fmt(Math.round(t * 100) / 100))}</text>`;
+  const every = Math.ceil(labels.length / 7);
+  labels.forEach((lb, i) => { if (i % every === 0 || i === labels.length - 1) g += `<text x="${X(i).toFixed(1)}" y="${h - 8}" text-anchor="middle" font-size="11" fill="${SEC}">${e(lb)}</text>`; });
+  series.forEach(([name, v, c], si) => {
+    const pts = v.map((x, i) => `${X(i).toFixed(1)},${Y(x).toFixed(1)}`).join(' ');
+    if (series.length === 1) g += `<polygon points="${X(0).toFixed(1)},${Y(0)} ${pts} ${X(v.length - 1).toFixed(1)},${Y(0)}" fill="${c}" opacity=".08"/>`;
+    g += `<polyline points="${pts}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    v.forEach((x, i) => { g += `<g class="rpt"><circle cx="${X(i).toFixed(1)}" cy="${Y(x).toFixed(1)}" r="10" fill="transparent"/><circle class="rdot" cx="${X(i).toFixed(1)}" cy="${Y(x).toFixed(1)}" r="4" fill="${c}" stroke="#fff" stroke-width="2"/>${ttl(`${labels[i]} – ${name}: ${fmt(x)}`)}</g>`; });
+    const lx = v.length - 1; g += `<circle cx="${X(lx).toFixed(1)}" cy="${Y(v[lx]).toFixed(1)}" r="4" fill="${c}" stroke="#fff" stroke-width="2"/><text x="${(X(lx) + 9).toFixed(1)}" y="${(Y(v[lx]) + 4 + si * 2).toFixed(1)}" font-size="12" font-weight="700" fill="${TXT}">${e(fmt(v[lx]))}${series.length > 1 ? `<tspan font-weight="400" fill="${SEC}"> ${e(name)}</tspan>` : ''}</text>`;
   });
-  return `<svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px" role="img">${g}</svg>`;
+  return `<svg class="rch" viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px" role="img">${g}</svg>`;
+}
+// filled against a limit (seats, places): one bar per row, the limit as a light track
+export function meters(rows, o = {}) {
+  rows = rows.filter(Boolean); if (!rows.length) return '<p class="muted small">No data for these filters.</p>';
+  return `<div class="rmet">${rows.map(([l, v, max, di]) => { const p = max ? Math.min(100, Math.round((100 * v) / max)) : 0; return `<div class="rm ${di != null ? 'rgo' : ''}" ${di != null ? `data-dr="${di}"` : ''} title="${e(`${l}: ${v} of ${max}`)}"><span class="rml">${e(l)}</span><span class="rmt"><i style="width:${p}%;background:${p >= 100 ? '#008a17' : o.color || BLUE}"></i></span><span class="rmv"><b>${v}</b> / ${max} <small>${p}%</small></span></div>`; }).join('')}</div>`;
 }
 export function split(parts) {
   const tot = parts.reduce((a, p) => a + p[1], 0); if (!tot) return '<p class="muted small">No data for these filters.</p>';
@@ -284,6 +307,78 @@ export function buildReport(k, D, F, H) {
     out.kpis = [K('Staff logins', St.length, '', '', 'Staff logins', 'user', St), K('Management', ro('admin').length, '', '', 'Management', 'user', ro('admin')), K('Admin office', ro('office').length, '', '', 'Admin office', 'user', ro('office')), K('Call desk', ro('calldesk').length, '', '', 'Call desk', 'user', ro('calldesk')), K('Teachers', ro('teacher').length, '', '', 'Teachers', 'user', ro('teacher')), K('Notifications on', sN.length, '', '', 'Notifications on', 'user', sN)];
     out.charts.push({ title: 'Logins by role', sub: '', html: hbars(sortedRows(countBy(St, (u) => H.roleName(u.role))).map(([l, n]) => [l, n, '', dr(l, 'user', St.filter((u) => H.roleName(u.role) === l))]), { lw: 160 }) });
     T('Staff logins', ['Name', 'Role', 'Post', 'Campus', 'Mobile', 'Notifications'], St.map((u) => [u.name || '', H.roleName(u.role), u.staffRole || '', H.cshort(u.campus), u.mobile || '', (u.fcm || []).length ? 'On' : 'Off']));
+  }
+  // ======== Students, Staff leave, HR, Payroll (28 Dec) ========
+  const campM = (c) => { const u = String(c || '').toUpperCase(); return !F.campus || u.includes(F.campus) || u.includes('BOTH'); };
+  const inRange = (from, to) => (!F.from || String(to || from || '') >= F.from) && (!F.to || String(from || '') <= F.to);
+  const MON = (ym) => new Date(ym + '-01T12:00:00Z').toLocaleDateString('en-GB', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+  const sumBy = (arr, kf, vf) => { const m = {}; arr.forEach((x) => { const k2 = kf(x); if (k2) m[k2] = (m[k2] || 0) + (vf ? Number(vf(x)) || 0 : 1); }); return m; };
+  const r1 = (n) => Math.round(n * 10) / 10;
+  if (k === 'students') {
+    const cur = studs.filter((s) => s.existing && s.status !== 'Withdrawn'), sm = cur.filter((s) => campOf(s) === 'SMART'), stc = cur.filter((s) => campOf(s) === 'STAR');
+    const ch = (s) => (s.cont2728 || {}).choice, cy = cur.filter((s) => ch(s) === 'continue'), cn = cur.filter((s) => ch(s) === 'discontinue'), ct = cur.filter((s) => ch(s) === 'talk'), cna = cur.filter((s) => !['continue', 'discontinue', 'talk'].includes(ch(s)));
+    out.kpis = [K('Studying now', cur.length, '', '', 'Current students', 'stu', cur), K('Star Campus', stc.length, '', '', 'Star Campus students', 'stu', stc), K('Smart Campus', sm.length, '', '', 'Smart Campus students', 'stu', sm),
+      K('Continuing in 2027–28', cy.length, pct(cy.length, cur.length), '', 'Continuing in 2027–28', 'stu', cy), K('Not continuing', cn.length, '', cn.length ? 'n' : '', 'Not continuing', 'stu', cn), K('Not answered yet', cna.length, ct.length ? ct.length + ' asked us to call' : '', '', 'Not answered yet', 'stu', cna.concat(ct)), K('New admissions confirmed', confirmedAll.length, 'for 2027–28', '', 'New admissions confirmed', 'stu', confirmedAll)];
+    out.charts.push({ title: 'Students by class', sub: 'studying now · tap a class to see the list', wide: true, html: hbars(H.GRADES.map((g) => { const a = cur.filter((s) => gradeOf(s) === g); return a.length ? [g, a.length, `Star ${a.filter((s) => campOf(s) === 'STAR').length} · Smart ${a.filter((s) => campOf(s) === 'SMART').length}`, dr(g, 'stu', a)] : null; }), { lw: 110, w: 760 }) });
+    out.charts.push({ title: 'Continue 2027–28 – parents\u2019 answers', sub: `${cur.length - cna.length} of ${cur.length} answered`, html: split([['Continuing', cy.length, '#008a17'], ['Asked us to call', ct.length, YEL], ['Not continuing', cn.length, RED], ['Not answered', cna.length, '#B8C0D3']]) });
+    out.charts.push({ title: 'Boys and girls', sub: 'studying now', html: split(Object.entries(countBy(cur, (s) => s.gender || (s.application || {}).gender || 'Not recorded')).sort((a, b) => b[1] - a[1]).map(([g2, n], i) => [g2, n, [BLUE, ORANGE, '#B8C0D3'][Math.min(i, 2)]])) });
+    const met = []; ['STAR', 'SMART'].filter((c) => !F.campus || c === F.campus).forEach((c) => H.classList(c).forEach((x) => { const a = cur.filter((s) => campOf(s) === c && gradeOf(s) === x.g); met.push([`${c === 'STAR' ? 'Star' : 'Smart'} ${x.g}`, a.length, (x.cap || 30) * (x.s || ['A']).length, dr(`${c === 'STAR' ? 'Star' : 'Smart'} ${x.g}`, 'stu', a)]); }));
+    out.charts.push({ title: 'Places filled this year', sub: 'studying now against places in the class', wide: true, html: meters(met) });
+    T('Current students', ['Child', 'Admission No.', 'Class', 'Section', 'Campus', 'Parent', 'Mobile', '2027–28'], cur.map((s) => tag([s.name || '', s.admissionNo || '', gradeOf(s), s.section || '', H.cshort(campOf(s)), s.parentName || '', s.parentMobile || '', stTxt(s).replace('Current student · ', '')], s.id, 'stu')));
+  }
+  const LV = D.lv || {};
+  if (k === 'leave') {
+    if (!LV.rep) { out.loading = 'Loading the leave records…'; return out; }
+    const det = (LV.rep.detail || []).filter((x) => campM(x.campus) && inRange(x.from, x.to)), days = det.filter((x) => x.type !== 'Permission'), perm = det.filter((x) => x.type === 'Permission');
+    const lt = (a) => ({ cols: ['Name', 'Campus', 'Department', 'Type', 'From', 'To', 'Days / hours', 'LOP', 'Reason'], rows: a.map((x) => [x.name, String(x.campus || '').replace(/ Campus$/, ''), x.department || '', x.type, x.from, x.to && x.to !== x.from ? x.to : '', x.hours ? x.hours + ' h' : x.days, x.lop ? 'LOP' : '', x.reason || '']) });
+    const D2 = (t, a) => dr(t, 'raw', lt(a)), sd = (a) => r1(a.reduce((s2, x) => s2 + (Number(x.days) || 0), 0));
+    const lop = days.filter((x) => x.lop), sick = days.filter((x) => x.type === 'Sick Leave'), who = [...new Set(days.map((x) => x.name))];
+    out.kpis = [[`Leave days`, sd(days), days.length + ' requests', '', D2('Leave taken', days)], ['Staff who took leave', who.length, '', '', D2('Leave taken', days)], ['Loss of pay days', sd(lop), '', lop.length ? 'n' : '', D2('Loss of pay', lop)], ['Sick leave days', sd(sick), '', '', D2('Sick leave', sick)], ['Permissions', perm.length, r1(perm.reduce((s2, x) => s2 + (Number(x.hours) || 0), 0)) + ' hours', '', D2('Permissions', perm)]];
+    const months = [...new Set(days.map((x) => String(x.from).slice(0, 7)))].sort().slice(-12);
+    if (months.length > 1) out.charts.push({ title: 'Leave days each month', sub: 'approved leave, by the month it started', wide: true, html: lines(months.map(MON), [['leave days', months.map((m) => sd(days.filter((x) => String(x.from).startsWith(m)))), BLUE], ['loss of pay', months.map((m) => sd(lop.filter((x) => String(x.from).startsWith(m)))), ORANGE]]) });
+    out.charts.push({ title: 'By type of leave', sub: 'days', html: hbars(Object.entries(sumBy(days, (x) => x.type, (x) => x.days)).sort((a, b) => b[1] - a[1]).map(([t2, n]) => [t2, r1(n), '', D2(t2, days.filter((x) => x.type === t2))]), { lw: 140 }) });
+    const top = Object.entries(sumBy(days, (x) => x.name, (x) => x.days)).sort((a, b) => b[1] - a[1]).slice(0, 10);
+    out.charts.push({ title: 'Most days on leave', sub: 'top 10 · tap a name to see the leaves', html: hbars(top.map(([n, v]) => [n, r1(v), '', D2(n + ' – leave', days.filter((x) => x.name === n))]), { lw: 170 }) });
+    out.charts.push({ title: 'By campus', sub: 'leave days', html: hbars(Object.entries(sumBy(days, (x) => String(x.campus || 'Not set').replace(/ Campus$/, ''), (x) => x.days)).sort((a, b) => b[1] - a[1]).map(([c, n]) => [c, r1(n), '', D2('Leave – ' + c, days.filter((x) => String(x.campus || 'Not set').replace(/ Campus$/, '') === c))]), { lw: 140 }) });
+    out.charts.push({ title: 'By department', sub: 'leave days', html: hbars(Object.entries(sumBy(days, (x) => x.department || 'Not set', (x) => x.days)).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([c, n]) => [c, r1(n), '', D2('Leave – ' + c, days.filter((x) => (x.department || 'Not set') === c))]), { lw: 170 }) });
+    const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    out.charts.push({ title: 'Which day leave starts', sub: 'requests by weekday – Mondays and Saturdays often stand out', html: cols(WD.map((d2, i) => { const a = days.filter((x) => new Date(String(x.from) + 'T12:00:00Z').getUTCDay() === i + 1); return [d2, a.length, dr('Leave starting on ' + d2, 'raw', lt(a))]; })) });
+    const L1 = lt(det); T('All approved leave and permissions', L1.cols, L1.rows);
+  }
+  if (k === 'hr') {
+    if (!LV.dir) { out.loading = 'Loading the staff list…'; return out; }
+    const all = (LV.dir.rows || []).filter((x) => campM(x.campus)), act = all.filter((x) => x.active !== 'Left'), left = all.filter((x) => x.active === 'Left');
+    const pt = (a) => ({ cols: ['ID', 'Name', 'Designation', 'Campus', 'Department', 'Status', 'Joined', 'Review', 'Missing details'], rows: a.map((x) => [x.id || '', x.name || '', x.designation || '', String(x.campus || '').replace(/ Campus$/, ''), x.department || '', x.status || '', x.joined || '', x.review || '', (x.missing || []).join(', ')]) });
+    const P = (t, a) => dr(t, 'raw', pt(a)), prob = act.filter((x) => x.status === 'Probation'), ov = act.filter((x) => x.review === 'overdue'), due = act.filter((x) => x.review === 'due'), miss = act.filter((x) => (x.missing || []).length);
+    out.kpis = [['Working now', act.length, '', '', P('Working now', act)], ['On probation', prob.length, '', '', P('On probation', prob)], ['Probation review overdue', ov.length, '', ov.length ? 'n' : '', P('Probation review overdue', ov)], ['Review due soon', due.length, '', '', P('Probation review due', due)], ['Details missing', miss.length, '', miss.length ? 'n' : '', P('Details missing', miss)], ['Left', left.length, '', '', P('Left', left)]];
+    out.charts.push({ title: 'Staff by campus', sub: 'working now', html: hbars(Object.entries(countBy(act, (x) => String(x.campus || 'Not set').replace(/ Campus$/, ''))).sort((a, b) => b[1] - a[1]).map(([c, n]) => [c, n, '', P(c, act.filter((x) => String(x.campus || 'Not set').replace(/ Campus$/, '') === c))]), { lw: 140 }) });
+    out.charts.push({ title: 'Confirmed and probation', sub: 'working now', html: split(Object.entries(countBy(act, (x) => x.status || 'Not set')).sort((a, b) => b[1] - a[1]).map(([s2, n], i) => [s2, n, [BLUE, ORANGE, AQUA, '#B8C0D3'][Math.min(i, 3)]])) });
+    out.charts.push({ title: 'By department', sub: 'working now', html: hbars(sortedRows(countBy(act, (x) => x.department || 'Not set'), 12).map(([c, n]) => [c, n, '', P(c, act.filter((x) => (x.department || 'Not set') === c))]), { lw: 170 }) });
+    out.charts.push({ title: 'By designation', sub: 'top 12', html: hbars(sortedRows(countBy(act, (x) => x.designation || 'Not set'), 12).map(([c, n]) => [c, n, '', P(c, act.filter((x) => (x.designation || 'Not set') === c))]), { lw: 170 }) });
+    const ym12 = []; { const d0 = new Date(H.today() + 'T12:00:00Z'); for (let i = 11; i >= 0; i--) { const d1 = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() - i, 1)); ym12.push(d1.toISOString().slice(0, 7)); } }
+    const jm = (x) => { const j = String(x.joined || ''); const m = j.match(/^(\d{4})-(\d{2})/); if (m) return m[1] + '-' + m[2]; const d1 = new Date(j); return isNaN(d1) ? '' : d1.toISOString().slice(0, 7); };
+    out.charts.push({ title: 'Joined in the last 12 months', sub: 'by month of joining', wide: true, html: cols(ym12.map((m) => { const a = all.filter((x) => jm(x) === m); return [MON(m), a.length, a.length ? P('Joined ' + MON(m), a) : null]; }), { w: 760 }) });
+    if (LV.ret) { const R2 = (LV.ret.rows || []).filter((x) => campM(x.campus)); out.charts.push({ title: 'Retention form answers', sub: LV.ret.round ? (LV.ret.round.title || LV.ret.round.name || '') : '', html: split([['Willing to continue', R2.filter((x) => x.submitted && /yes/i.test(x.answer)).length, '#008a17'], ['Not continuing', R2.filter((x) => x.submitted && /no/i.test(x.answer)).length, RED], ['Not answered', R2.filter((x) => !x.submitted).length, '#B8C0D3']]) }); }
+    if (LV.letters) { const lt2 = LV.letters.filter((x) => inRange(String(x['Letter Date'] || '').slice(0, 10))); out.charts.push({ title: 'Letters issued to staff', sub: 'in this period, by kind', html: hbars(sortedRows(countBy(lt2, (x) => x['Doc Type'] || x.Category || 'Letter'), 10).map(([c, n]) => [c, n, '', dr('Letters – ' + c, 'raw', { cols: ['Date', 'Ref No', 'To', 'Subject', 'Status'], rows: lt2.filter((x) => (x['Doc Type'] || x.Category || 'Letter') === c).map((x) => [x['Letter Date'] || '', x['Ref No'] || '', x.Recipient || '', x.Subject || '', x.Status || '']) })]), { lw: 170 }) }); }
+    const L1 = pt(act); T('Staff working now', L1.cols, L1.rows);
+  }
+  if (k === 'payroll') {
+    const pays = (LV.pays || []).filter((p) => p && (p.lines || []).length).sort((a, b) => a.ym.localeCompare(b.ym));
+    if (!pays.length) { out.loading = LV.paysLoading ? 'Loading the payroll months…' : 'No payroll has been prepared yet.'; return out; }
+    const lineOk = (l) => campM(l.Campus), last = pays[pays.length - 1], L0 = last.lines.filter(lineOk), sm2 = (a, f) => a.reduce((s2, l) => s2 + (Number(l[f]) || 0), 0);
+    const plt = (a) => ({ cols: ['ID', 'Name', 'Designation', 'Campus', 'Paid days', 'LOP days', 'Earnings', 'Deductions', 'Net pay', 'Reason / remarks'], rows: a.map((l) => [l['Employee ID'], l['Employee Name'], l.Designation || '', l.Campus || '', l['Paid Days'], l['LOP Days'] || 0, Number(l['Total Earnings']) || 0, Number(l['Total Deductions']) || 0, Number(l['Net Pay']) || 0, l.Remarks || '']) });
+    const PP = (t, a) => dr(t + ' · ' + last.label, 'raw', plt(a)), lopL = L0.filter((l) => Number(l['LOP Days']) > 0);
+    out.kpis = [['People paid', L0.length, last.label, '', PP('Everyone', L0)], ['Net pay', short(sm2(L0, 'Net Pay')), last.label, '', PP('Net pay', L0)], ['Total earnings', short(sm2(L0, 'Total Earnings')), '', '', PP('Earnings', L0)], ['Deductions', short(sm2(L0, 'Total Deductions')), '', '', PP('Deductions', L0.filter((l) => Number(l['Total Deductions']) > 0))], ['Loss of pay days', r1(sm2(L0, 'LOP Days')), lopL.length + ' people', lopL.length ? 'n' : '', PP('Loss of pay', lopL)], ['Payslips sent', L0.filter((l) => l.emailed).length, 'of ' + L0.length, '', PP('Payslips sent', L0.filter((l) => l.emailed))]];
+    if (pays.length > 1) {
+      out.charts.push({ title: 'Net pay each month', sub: 'all staff in the filter', html: lines(pays.map((p) => MON(p.ym)), [['net pay', pays.map((p) => sm2(p.lines.filter(lineOk), 'Net Pay')), BLUE]]) });
+      out.charts.push({ title: 'Loss of pay days each month', sub: '', html: cols(pays.map((p) => { const a = p.lines.filter(lineOk).filter((l) => Number(l['LOP Days']) > 0); return [MON(p.ym), r1(sm2(a, 'LOP Days')), dr('Loss of pay · ' + p.label, 'raw', plt(a))]; }), { color: ORANGE }) });
+    }
+    out.charts.push({ title: 'Net pay by campus', sub: last.label, html: hbars(Object.entries(sumBy(L0, (l) => l.Campus || 'Not set', (l) => l['Net Pay'])).sort((a, b) => b[1] - a[1]).map(([c, n]) => [c, Math.round(n), '', PP('Campus ' + c, L0.filter((l) => (l.Campus || 'Not set') === c))]), { fmt: inr, lw: 140 }) });
+    const DED = [['PF', 'PF'], ['ESI', 'ESI'], ['Salary advance', 'Salary Advance'], ['Other deduction', 'Other Deduction']];
+    out.charts.push({ title: 'Deductions by kind', sub: last.label, html: hbars(DED.map(([n, f]) => { const a = L0.filter((l) => Number(l[f]) > 0); return a.length ? [n, Math.round(sm2(a, f)), a.length + ' people', PP(n, a)] : null; }), { fmt: inr, lw: 140 }) });
+    out.charts.push({ title: 'Most loss of pay days', sub: last.label + ' · top 10', html: hbars(lopL.sort((a, b) => b['LOP Days'] - a['LOP Days']).slice(0, 10).map((l) => [l['Employee Name'], Number(l['LOP Days']), l.Remarks ? '' : 'no reason', PP(l['Employee Name'], [l])]), { lw: 170, color: ORANGE }) });
+    out.charts.push({ title: 'Staff type', sub: last.label, html: split(Object.entries(countBy(L0, (l) => l['Staff Type'] || 'Not set')).sort((a, b) => b[1] - a[1]).map(([s2, n], i) => [s2, n, [BLUE, ORANGE, AQUA, '#B8C0D3'][Math.min(i, 3)]])) });
+    const L1 = plt(L0); T('Payroll · ' + last.label, L1.cols, L1.rows);
   }
   return out;
 }

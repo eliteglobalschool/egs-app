@@ -1013,3 +1013,24 @@ body.navmini .side .navtog{margin:-8px -6px 4px;padding:10px 0 8px;justify-conte
 .tbar select{width:auto;height:34px;padding:4px 28px 4px 10px;font-size:13.5px;border-width:1px;border-radius:9px}
 .tbar .btn.small{min-height:34px;min-width:34px;padding:0 10px}
 .tbar .tpg{color:var(--muted)}
+
+/* 28 Dec: reports look */
+.rside .rsg{font-size:10.5px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;color:#9AA1B6;padding:10px 10px 4px}
+.rside .rsg:first-child{padding-top:4px}
+.rkpis{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.rkpis .kpi{position:relative;border:1px solid #E3E7F2;border-radius:14px;padding:12px 14px 12px 16px;background:#fff;overflow:hidden}
+.rkpis .kpi::before{content:'';position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:#257de0;opacity:.75}
+.rkpis .kpi .l{font-size:11.5px;font-weight:700;letter-spacing:.3px;text-transform:uppercase;color:#7A8299}
+.rkpis .kpi .v{font-size:26px;font-weight:800;color:#1B2333;margin-top:4px;line-height:1.1}
+.rkpis .kpi .d{font-size:12px;color:#7A8299;margin-top:3px}.rkpis .kpi .d.n{color:#B3261E;font-weight:700}
+.rgrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:0 14px}
+.rgrid .card h2{font-size:15.5px;margin:0 0 2px}
+svg.rch text{font-family:inherit}
+svg.rch .rgo{cursor:pointer}svg.rch .rgo:hover .rbar{opacity:.78}
+svg.rch .rpt .rdot{opacity:0;transition:opacity .1s}svg.rch .rpt:hover .rdot{opacity:1}
+.rmet{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 18px}
+.rm{display:grid;grid-template-columns:110px 1fr 92px;gap:8px;align-items:center;font-size:12.5px;padding:3px 0}
+.rm.rgo{cursor:pointer}.rm.rgo:hover .rml{color:#1f4fa0;text-decoration:underline}
+.rml{color:#5E6782;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rmt{height:10px;border-radius:6px;background:#EDF0F6;overflow:hidden}.rmt i{display:block;height:100%;border-radius:6px}
+.rmv{text-align:right;color:#5E6782}.rmv b{color:#1B2333}.rmv small{color:#9AA1B6;margin-left:3px}

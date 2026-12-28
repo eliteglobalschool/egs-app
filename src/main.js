@@ -1,6 +1,6 @@
 // Elite Global School app – v0.1
 // Static app on GitHub Pages; data and logins in Firebase (project elite-global-school-egs).
-import { RPT_LIST, buildReport, stTxt, inr as rInr } from './reports.js';
+import { RPT_LIST, RPT_STAFF, buildReport, stTxt, inr as rInr } from './reports.js';
 import { initializeApp } from 'firebase/app';
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
@@ -7601,7 +7601,22 @@ async function rptLoad(force) {
   RPT.data = { leads, students, enquiries, receipts, concessions, users, candidates, vacancies, papers }; RPT.at = Date.now();
   return RPT.data;
 }
-const RPT_ROLE = { admin: null, office: ['summary', 'leads', 'calls', 'funnel', 'logins', 'apps', 'slots', 'decisions', 'fees', 'conc', 'parents'], accounts: ['fees', 'conc', 'decisions'], calldesk: ['calls', 'leads'], hr: ['recruit', 'staff'] };
+const RPT_ROLE = { admin: null, office: ['summary', 'leads', 'calls', 'funnel', 'logins', 'apps', 'slots', 'decisions', 'students', 'parents', 'fees', 'conc'], accounts: ['fees', 'conc', 'decisions', 'students', 'payroll'], calldesk: ['calls', 'leads'], hr: ['leave', 'hr', 'payroll', 'recruit', 'staff'] };
+// staff reports read the leave system: from the copies Leave & HR keeps, refreshed in the background (redraws when they arrive)
+function rptStaffData(k, redraw) {
+  const lv = { rep: lvGet('rep'), dir: lvGet('dir'), ret: lvGet('ret'), letters: lvGet('let') };
+  const need = { leave: ['rep'], hr: ['dir', 'ret'], payroll: [] }[k] || [];
+  const calls = { rep: () => leaveCall('getLeaveReport', {}), dir: () => leaveCall('getStaffDirectory'), ret: () => leaveCall('getRetentionAdmin') };
+  need.forEach((n) => lvFresh(n, calls[n]).then((x) => { if (RPT.k === k && JSON.stringify(x).length !== JSON.stringify(lv[n] || {}).length) redraw(); }).catch(() => {}));
+  if (k === 'hr' && !lv.letters) lvLettersAll().then(() => RPT.k === k && redraw()).catch(() => {});
+  if (k === 'payroll') {
+    const now = new Date(Date.now() + 5.5 * 3600e3), yms = []; for (let i = 6; i >= 1; i--) yms.push(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)).toISOString().slice(0, 7));
+    lv.pays = yms.map((ym) => { const c = lvGet('payraw_' + ym) || lvGet('pay_' + ym); return c ? { ym, label: c.label || ym, lines: c.lines || [] } : null; });
+    const miss = yms.filter((ym, i) => !lv.pays[i]); lv.paysLoading = miss.length > 0;
+    if (miss.length && !rptStaffData.busy) { rptStaffData.busy = 1; Promise.allSettled(miss.map((ym) => lvFresh('payraw_' + ym, () => leaveCall('getPayroll', ym)))).then(() => { rptStaffData.busy = 0; if (RPT.k === 'payroll') redraw(); }); }
+  }
+  return lv;
+}
 const rptHelpers = () => ({ today: todayIso, STATUS, GRADES, DOC_LIST, feeInfo, classList, ageScore: (st) => scAgeScore(st), cshort: (c) => (c === 'STAR' ? 'Star' : c === 'SMART' ? 'Smart' : ''), target: () => 700, next: (st) => contPlan(st), roleName: (r) => ROLE_NAME[r] || r,
   sourceName: (x) => { const t = String(x || '').trim(); return /meta|facebook|insta|fb/i.test(t) ? 'Meta / Instagram ads' : /you ?tube/i.test(t) ? 'YouTube ads' : /walk/i.test(t) ? 'Walk-in' : /refer/i.test(t) ? 'Referral' : /paper/i.test(t) ? 'Paper form (₹300)' : /online|website|form/i.test(t) ? 'Online enquiry form' : /phone|call/i.test(t) ? 'Phone call' : t || 'Not recorded'; } });
 async function paneReports() {
@@ -7616,7 +7631,7 @@ async function paneReports() {
   const callers = [...new Set(D.leads.map((l) => l.telecaller).filter(Boolean))].sort();
   const presets = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['month', 'This month'], ['season', 'This season (from 1 Nov)'], ['all', 'Everything'], ['custom', 'Choose dates']];
   pane.innerHTML = `<div class="card rfil"><div class="row" style="gap:8px;align-items:center">
-      <select id="rk" class="rkphone" style="width:auto">${allowed.map(([k, l]) => `<option value="${k}" ${k === RPT.k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      <select id="rk" class="rkphone" style="width:auto">${[...new Set(allowed.map((x) => x[2]))].map((g) => `<optgroup label="${esc(g)}">${allowed.filter((x) => x[2] === g).map(([k, l]) => `<option value="${k}" ${k === RPT.k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</optgroup>`).join('')}</select>
       <select id="rp" style="width:auto">${presets.map(([k, l]) => `<option value="${k}" ${F.preset === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <span id="rdates" style="display:${F.preset === 'custom' ? 'inline-flex' : 'none'};gap:6px;align-items:center"><input type="date" id="rf" value="${F.from}" style="width:auto"> – <input type="date" id="rt" value="${F.to}" style="width:auto"></span>
       ${myCampus() === 'BOTH' ? `<select id="rc" style="width:auto"><option value="">Both campuses</option><option value="SMART" ${F.campus === 'SMART' ? 'selected' : ''}>Smart</option><option value="STAR" ${F.campus === 'STAR' ? 'selected' : ''}>Star</option></select>` : ''}
@@ -7625,7 +7640,7 @@ async function paneReports() {
       <select id="rcl" style="width:auto"><option value="">All callers</option>${callers.map((x) => `<option ${F.caller === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
       <span class="grow"></span><button class="btn ghost small" id="rxl">⬇ Excel</button><button class="btn small" id="rpdf">⬇ PDF report</button><button class="btn ghost small" id="rsh">Share on WhatsApp</button><button class="btn ghost small" id="rre" title="Load the newest data">↻</button></div>
       <div class="small muted" id="rrange" style="margin-top:6px"></div></div>
-    <div class="rlay"><nav class="rside">${allowed.map(([k, l]) => `<button data-rk="${k}" class="${k === RPT.k ? 'on' : ''}">${esc(l)}</button>`).join('')}</nav><div id="rbody"></div></div>`;
+    <div class="rlay"><nav class="rside">${[...new Set(allowed.map((x) => x[2]))].map((g) => `<div class="rsg">${esc(g)}</div>${allowed.filter((x) => x[2] === g).map(([k, l]) => `<button data-rk="${k}" class="${k === RPT.k ? 'on' : ''}">${esc(l)}</button>`).join('')}`).join('')}</nav><div id="rbody"></div></div>`;
   const setPreset = (p) => {
     F.preset = p; const now = todayIso();
     if (p === '7') { F.from = addDaysIso(now, -6); F.to = now; } else if (p === '30') { F.from = addDaysIso(now, -29); F.to = now; } else if (p === 'month') { F.from = now.slice(0, 8) + '01'; F.to = now; }
@@ -7643,7 +7658,12 @@ async function paneReports() {
   const label = () => (RPT_LIST.find((x) => x[0] === RPT.k) || [, ''])[1];
   const rangeTxt = () => (F.from || F.to ? `${F.from ? niceDay(F.from) : 'the start'} – ${F.to ? niceDay(F.to) : 'today'}` : 'All dates') + (F.campus ? ` · ${F.campus === 'STAR' ? 'Star' : 'Smart'} Campus` : myCampus() !== 'BOTH' ? ` · ${campusShort(myCampus())}` : ' · Both campuses') + (F.grade ? ` · ${F.grade}` : '') + (F.source ? ` · ${F.source}` : '') + (F.caller ? ` · caller ${F.caller}` : '');
   const draw = () => {
+    const grp = (RPT_LIST.find((x) => x[0] === RPT.k) || [])[2], adm = grp === 'Admissions';
+    [['#rs', adm], ['#rcl', adm], ['#rg', adm || RPT.k === 'students' || grp === 'Fees']].forEach(([id, on]) => { if ($(id)) $(id).style.display = on ? '' : 'none'; });
+    if ($('#rp')) $('#rp').style.display = ['students', 'payroll', 'hr'].includes(RPT.k) ? 'none' : '';
+    D.lv = RPT_STAFF.includes(RPT.k) ? rptStaffData(RPT.k, () => draw()) : null;
     R = buildReport(RPT.k, D, F, H);
+    if (R.loading) { $('#rrange').textContent = label(); $('#rbody').innerHTML = `<div class="card"><p class="muted" style="margin:0">${esc(R.loading)} The leave system takes a few seconds; this page fills in by itself.</p></div>`; return; }
     $('#rrange').textContent = `${label()} · ${rangeTxt()} · data loaded ${new Date(RPT.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`;
     $('#rbody').innerHTML = `${R.kpis.length ? `<div class="card"><div class="rkpis">${R.kpis.map(([l, v, n, c, di]) => `<${di != null ? `button class="kpi kgo" data-dr="${di}" title="Tap to see the list"` : 'div class="kpi"'}><div class="l">${esc(l)}</div><div class="v">${di != null ? `<span class="nlink">${esc(String(v))}</span>` : esc(String(v))}</div>${n ? `<div class="d ${c === 'n' ? 'n' : ''}">${esc(String(n))}</div>` : ''}</${di != null ? 'button' : 'div'}>`).join('')}</div></div>` : ''}
       <div class="rgrid">${R.charts.map((c) => `<div class="card ${c.wide ? 'rwide' : ''}"><h2>${esc(c.title)}</h2>${c.sub ? `<p class="small muted" style="margin:0 0 8px">${esc(c.sub)}</p>` : ''}${c.html}</div>`).join('')}</div>
