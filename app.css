@@ -912,3 +912,4 @@ svg g[data-dr]:hover rect:not([fill="transparent"]){opacity:.8}
 .nlink:hover{color:#1f5fbf}
 .otile[role=button],.orow[role=button]{cursor:pointer}
 .cgh td{background:#F4F6FB;cursor:pointer;padding:10px 12px}.cgh:hover td{background:#EBF0FA}.cga{display:inline-block;width:14px;color:#55607A}
+.lvpay .scroll{max-height:70vh;overflow:auto}.lvpay th{position:sticky;top:0;z-index:2;background:#F4F6FB;box-shadow:0 1px 0 #E2E6EF}

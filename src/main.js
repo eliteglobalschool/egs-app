@@ -523,16 +523,24 @@ async function verifyCall(body) {
   finally { clearTimeout(tm); }
 }
 function viewVerify(ref0) {
-  render(loginShell('Verify an approved document', 'Elite Global School · Approvals', `
-    <p class="small muted" style="margin:0 0 10px">Every page of an approved copy carries a line like <b>APPROVED · APR-261226-1A2B3C · Page 2 of 3</b> and a QR code. Scanning the QR code opens this page.</p>
+  const isSlip = (v) => /^EGS-\d{4}-\d{2}-[A-Z0-9]{3,12}[.\s/]+[A-Z0-9]{8}$/i.test(String(v).trim());
+  render(loginShell('Verify a document or payslip', 'Elite Global School', `
+    <p class="small muted" style="margin:0 0 10px">Scan the QR code on an approved document or a salary slip – it opens this page and checks it. You can also type the number: <b>APR-261226-1A2B3C</b> for a document, or the slip number and code for a payslip, e.g. <b>EGS-2026-11-EGS043.1A2B3C4D</b>.</p>
     <label for="vref">Reference number</label>
-    <div class="row" style="gap:8px"><input id="vref" class="grow" placeholder="APR-YYMMDD-XXXXXX" value="${esc(ref0)}" style="text-transform:uppercase"><button class="btn" id="vgo">Check</button></div>
+    <div class="row" style="gap:8px"><input id="vref" class="grow" placeholder="APR-… or EGS-YYYY-MM-ID.CODE" value="${esc(ref0)}" style="text-transform:uppercase"><button class="btn" id="vgo">Check</button></div>
     <label for="vfile" style="margin-top:14px">Check a PDF copy (optional)</label>
     <input id="vfile" type="file" accept="application/pdf">
     <p class="small muted" style="margin:4px 0 0">The file is checked on this device – it is not uploaded.</p>
     <div id="vout" style="margin-top:14px"></div>`));
   const out = $('#vout');
   const show = (r, fileMsg) => {
+    if (r.kind === 'payslip') {
+      out.innerHTML = !r.found ? '<div class="note" style="border-left:4px solid #B42318;background:#FDE8E8">✗ <b>Not found.</b> The slip number and code do not match any salary slip issued by Elite Global School. Please check them, or contact the school.</div>'
+        : `<div class="kid" style="border:2px solid #1f7a4d;border-radius:12px;padding:14px"><div class="small muted">${esc(r.slip)}</div><div style="font-size:17px;font-weight:700;margin:2px 0 6px">Salary slip · ${esc(r.month)}</div><div><b style="color:#1f7a4d">✓ ISSUED BY ELITE GLOBAL SCHOOL</b></div>
+          <table style="margin-top:10px"><tr><td class="muted">Name</td><td><b>${esc(r.name)}</b></td></tr><tr><td class="muted">Employee ID</td><td>${esc(r.empId)}</td></tr><tr><td class="muted">Designation</td><td>${esc(r.designation)}</td></tr><tr><td class="muted">Paid days</td><td>${esc(String(r.paidDays))}</td></tr><tr><td class="muted">Gross earnings</td><td>₹${Number(r.gross).toLocaleString('en-IN')}</td></tr><tr><td class="muted">Net pay</td><td><b>₹${Number(r.net).toLocaleString('en-IN')}</b></td></tr></table>
+          <p class="small muted" style="margin:10px 0 0">The figures on the slip must match these exactly. Issued ${esc(istText(r.issuedAt))}.</p></div>`;
+      return;
+    }
     if (!r.found) { out.innerHTML = `<div class="note" style="border-left:4px solid #B42318;background:#FDE8E8">✗ <b>Not found.</b> ${fileMsg ? 'This file does not match any approved document of Elite Global School.' : 'No document has this reference number. Please check the number on the page.'}</div>`; return; }
     const ok = ['approved', 'shared'].includes(r.status);
     const st = ok ? '<b style="color:#1f7a4d">✓ APPROVED</b>' : r.status === 'pending' ? '<b style="color:#8A5A00">Waiting for approval – NOT approved yet</b>' : r.status === 'rejected' ? '<b style="color:#B42318">✗ REJECTED – not approved</b>' : '<b style="color:#B42318">✗ WITHDRAWN – not approved</b>';
@@ -543,7 +551,7 @@ function viewVerify(ref0) {
       <p class="small muted" style="margin:10px 0 0">Each approval was given with a one-time code sent to the approver's official school email.</p></div>`;
   };
   const go = () => busy($('#vgo'), async () => {
-    const ref = $('#vref').value.trim().toUpperCase(); if (!/^APR-\d{6}-[0-9A-F]{6}$/.test(ref)) return (out.innerHTML = '<p class="err">Enter the reference number as printed, e.g. APR-261226-1A2B3C.</p>');
+    const ref = $('#vref').value.trim().toUpperCase(); if (!/^APR-\d{6}-[0-9A-F]{6}$/.test(ref) && !isSlip(ref)) return (out.innerHTML = '<p class="err">Enter the number as printed, e.g. APR-261226-1A2B3C, or EGS-2026-11-EGS043.1A2B3C4D for a payslip.</p>');
     try { show(await verifyCall({ ref })); } catch (e) { out.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   });
   $('#vgo').onclick = go; $('#vref').onkeydown = (e) => { if (e.key === 'Enter') go(); };
@@ -6923,20 +6931,27 @@ async function lvPayroll(box) {
   const rupee = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
   const load = async () => {
     ym = S.payYm = $('#pym').value; $('#pysy').textContent = 'Updating…';
-    try { const [x, ck] = await Promise.all([leaveCall('getPayroll', ym), getDoc(doc(db, 'payrollChecks', ym)).catch(() => null)]); r = x; r.checks = (ck && ck.exists() && ck.data()) || {}; $('#pysy').textContent = ''; } catch (e) { $('#pysy').textContent = ''; $('#pyb').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; return; }
+    const c0 = lvGet('pay_' + ym); if (c0 && c0.lines) { r = c0; draw(); $('#pysy').textContent = 'Updating…'; }
+    try { const [x, ck] = await Promise.all([leaveCall('getPayroll', ym), getDoc(doc(db, 'payrollChecks', ym)).catch(() => null)]); r = x; r.checks = (ck && ck.exists() && ck.data()) || {}; lvPut('pay_' + ym, r); $('#pysy').textContent = ''; } catch (e) { $('#pysy').textContent = ''; $('#pyb').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; return; }
     draw();
   };
   const act = (b, fn, ok) => busy(b, async () => { try { const x = await fn(); toast(x.message || ok); await load(); } catch (e) { toast(niceError(e)); } });
   const draw = () => {
     const run = r.run, t = r.totals || {}, lines = r.lines || [], q = $('#pyq') ? $('#pyq').value.trim().toLowerCase() : '';
     const st = run ? run.status : 'Not prepared';
-    const rows = lines.filter((l) => !q || [l['Employee Name'], l['Employee ID'], l.Designation].join(' ').toLowerCase().includes(q));
+    // HR checks only what is special: leave taken, LOP, late days, advance / other deduction, special allowance, LOP changed by hand. The rest is "nothing special".
+    const special = (l) => Number(l['CL SL Days']) > 0 || Number(l['LOP Days']) > 0 || Number(l['Late Days Deduction']) > 0 || Number(l['Salary Advance']) > 0 || Number(l['Other Deduction']) > 0 || Number(l['Special Allowance']) > 0 || (l['LOP Override'] !== '' && l['LOP Override'] != null) || (l.warnings || []).some((w) => /LOP|leave|deduct|changed/i.test(w));
+    const ck = r.checks || {}, F = S.payF || 'tocheck', per = S.payPer || 25;
+    const VIEWS = { tocheck: ['To check', (l) => special(l)], open: ['Not checked yet', (l) => special(l) && !ck[l['Employee ID']]], done: ['Checked', (l) => special(l) && ck[l['Employee ID']]], plain: ['Nothing special', (l) => !special(l)], all: ['All', () => true] };
+    const found = lines.filter((l) => !q || [l['Employee Name'], l['Employee ID'], l.Designation].join(' ').toLowerCase().includes(q)).filter(q ? () => true : VIEWS[F][1])
+      .sort((a, b) => (special(b) && !ck[b['Employee ID']]) - (special(a) && !ck[a['Employee ID']]));
+    const pages = per === 'all' ? 1 : Math.max(1, Math.ceil(found.length / per)), pg = Math.min(S.payPg || 0, pages - 1), rows = per === 'all' ? found : found.slice(pg * per, pg * per + per);
     PL.length = 0;
     const dedCols = ['Late Days Deduction', 'Salary Advance', 'Other Deduction'], money = (v) => (Number(v) ? rupee(v) : '');
-    const PN = (v, title, a, why) => (a.length ? NUM(v, `${title} · ${r.label || ym}`, 'raw', { cols: why ? ['Name', 'ID', 'LOP days', 'Late days', 'Advance', 'Other', 'Total deductions', 'Net pay', 'Remarks / reason'] : ['Name', 'ID', 'Designation', 'Paid days', 'Earnings', 'Deductions', 'Net pay'], rows: a.map((l) => plTag(why ? [l['Employee Name'], l['Employee ID'], l['LOP Days'] || '', l['Late Days Deduction'] || '', money(l['Salary Advance']), money(l['Other Deduction']), rupee(l['Total Deductions']), rupee(l['Net Pay']), l.Remarks || (l.warnings || []).join(' · ') || ''] : [l['Employee Name'], l['Employee ID'], l.Designation || '', l['Paid Days'] ?? '', rupee(l['Total Earnings']), rupee(l['Total Deductions']), rupee(l['Net Pay'])], { _open: () => lvPayslip(ym, String(l['Employee ID']), st === 'Draft', load, l) }, 'x')) }) : v);
-    const ck = r.checks || {}, nCk = lines.filter((l) => ck[l['Employee ID']]).length;
+    const PN = (v, title, a, why) => (a.length ? NUM(v, `${title} · ${r.label || ym}`, 'raw', { cols: why ? ['Name', 'ID', 'LOP days', 'Late days', 'Advance', 'Other', 'Total deductions', 'Net pay', 'Remarks / reason'] : ['Name', 'ID', 'Designation', 'Paid days', 'Earnings', 'Deductions', 'Net pay'], rows: a.map((l) => plTag(why ? [l['Employee Name'], l['Employee ID'], l['LOP Days'] || '', l['Late Days Deduction'] || '', money(l['Salary Advance']), money(l['Other Deduction']), rupee(l['Total Deductions']), rupee(l['Net Pay']), l.Remarks || (l.warnings || []).join(' · ') || ''] : [l['Employee Name'], l['Employee ID'], l.Designation || '', l['Paid Days'] ?? '', rupee(l['Total Earnings']), rupee(l['Total Deductions']), rupee(l['Net Pay'])], { _open: () => lvPayslip(ym, String(l['Employee ID']), st === 'Draft', load, l, ['Approved', 'Sent'].includes(st)) }, 'x')) }) : v);
+    const spec = lines.filter(special), nCk = spec.filter((l) => ck[l['Employee ID']]).length, nPlain = lines.length - spec.length;
     const hrDed = (l) => Number(l['LOP Days']) > 0 || Number(l['Late Days Deduction']) > 0 || Number(l['Salary Advance']) > 0 || Number(l['Other Deduction']) > 0, needWhy = (l) => hrDed(l) && !String(l.Remarks || '').trim(), noWhy = lines.filter(needWhy);
-    $('#pyb').innerHTML = `<div class="lvsum"><span class="hot">${esc(r.label || ym)} · ${esc(st)}</span>${run ? `<span style="${nCk === lines.length ? 'background:#ECFDF3;color:#1f7a4d' : ''}">${PN(nCk, 'Payslips checked', lines.filter((l) => ck[l['Employee ID']]))} of ${lines.length} payslips checked</span>${noWhy.length ? `<span style="background:#FDECEC;color:#B42318">${PN(noWhy.length, 'LOP or deduction with no reason', noWhy, 1)} without a reason</span>` : ''}` : ''}${run && run.approvedBy ? `<span>Approved by ${esc(run.approvedBy)}</span>` : ''}${run && run.sentOn ? `<span>Sent ${esc(run.sentOn)}</span>` : ''}</div>
+    $('#pyb').innerHTML = `<div class="lvsum"><span class="hot">${esc(r.label || ym)} · ${esc(st)}</span>${run ? `<span style="${nCk === spec.length ? 'background:#ECFDF3;color:#1f7a4d' : ''}">${PN(nCk, 'Checked by HR', spec.filter((l) => ck[l['Employee ID']]))} of ${PN(spec.length, 'To check (leave, LOP or a change)', spec)} checked</span><span>${PN(nPlain, 'Nothing special (no leave, no change)', lines.filter((l) => !special(l)))} nothing special</span>${noWhy.length ? `<span style="background:#FDECEC;color:#B42318">${PN(noWhy.length, 'LOP or deduction with no reason', noWhy, 1)} without a reason</span>` : ''}` : ''}${run && run.approvedBy ? `<span>Approved by ${esc(run.approvedBy)}</span>` : ''}${run && run.sentOn ? `<span>Sent ${esc(run.sentOn)}</span>` : ''}</div>
       ${run ? `<div class="lvnums" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))"><div class="lvnum cl"><b>${PN(t.people || 0, 'Everyone on this payroll', lines)}</b><span>People</span></div><div class="lvnum cl"><b>${PN(rupee(t.earnings), 'Earnings', lines)}</b><span>Total earnings</span></div><div class="lvnum pm"><b>${PN(rupee(t.deductions), 'Deductions – who and why', lines.filter((l) => Number(l['Total Deductions']) > 0), 1)}</b><span>Deductions</span></div><div class="lvnum sl"><b>${PN(rupee(t.net), 'Net pay', lines)}</b><span>Net pay</span></div><div class="lvnum pm"><b>${PN(t.lop || 0, 'Loss of pay – who and why', lines.filter((l) => Number(l['LOP Days']) > 0), 1)}</b><span>LOP days</span></div><div class="lvnum cl"><b>${PN(t.sent || 0, 'Payslips sent', lines.filter((l) => l.emailed))}</b><span>Payslips sent</span></div></div>` : '<p class="muted">This month has not been prepared yet.</p>'}
       <div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0 12px">
         ${!run || st === 'Draft' ? `<button class="btn" id="pyprep">${run ? 'Prepare again (refresh from leave)' : 'Prepare this month'}</button>` : ''}
@@ -6944,19 +6959,41 @@ async function lvPayroll(box) {
         ${run && st === 'Approved' && r.canApprove ? '<button class="btn ghost" id="pyre">Reopen for changes</button>' : ''}
         ${run && st !== 'Draft' ? '<button class="btn" id="pysend">Email payslips (20 at a time)</button>' : ''}</div>
       ${run && st !== 'Draft' ? '<div class="lvlop" style="margin:0 0 12px">⚠ Emails to Gmail addresses are being blocked until the school email domain is set up (SPF / DKIM). Check one test payslip first.</div>' : ''}
-      ${run ? `<div class="lvfil"><input id="pyq" placeholder="Search name or ID" style="width:auto;min-width:200px" value="${esc(q)}"><span class="small muted" style="align-self:center">${rows.length} people · tap a row to see the payslip${st === 'Draft' ? ' or change LOP / late days / advance' : ''}</span></div>
-        ${lvTable([['n', 'Name'], ['g', 'Gross'], ['p', 'Paid days'], ['l', 'LOP'], ['e', 'Earnings'], ['d', 'Deductions'], ['t', 'Net pay'], ['w', 'Check']], rows.map((l) => `<tr data-py="${esc(l['Employee ID'])}" style="cursor:pointer"><td><b>${esc(l['Employee Name'])}</b><div class="small muted">${esc(l['Employee ID'])} · ${esc(l.Designation || '')}</div></td><td>${rupee(l.Gross)}</td><td>${l['Paid Days'] ?? ''}</td><td>${l['LOP Days'] ? `<b style="color:#B42318">${l['LOP Days']}</b>` : 0}</td><td>${rupee(l['Total Earnings'])}</td><td>${rupee(l['Total Deductions'])}</td><td><b>${rupee(l['Net Pay'])}</b></td><td class="small">${ck[l['Employee ID']] ? `<span style="color:#1f7a4d">✓ checked · ${esc(ck[l['Employee ID']].by || '')}</span><br>` : ''}${needWhy(l) ? '<span class="lvwarn" style="margin:0 4px 2px 0;background:#FDECEC;color:#B42318">reason missing</span>' : l.Remarks && hrDed(l) ? `<span class="muted">${esc(String(l.Remarks).slice(0, 60))}</span><br>` : ''}${(l.warnings || []).map((w) => `<span class="lvwarn" style="margin:0 4px 2px 0">${esc(w)}</span>`).join('')}${l.emailed ? '<span class="small" style="color:#1f7a4d">sent</span>' : ''}</td></tr>`).join(''))}` : ''}`;
-    if ($('#pyprep')) $('#pyprep').onclick = () => act($('#pyprep'), () => leaveCall('payrollPrepare', ym), 'Prepared.');
-    if ($('#pyok')) $('#pyok').onclick = async () => { if (await askConfirm(`Approve the payroll for ${r.label || ym}? Net pay ${rupee(t.net)} for ${t.people} people.${nCk < lines.length ? ` Only ${nCk} of ${lines.length} payslips are checked.` : ''}${noWhy.length ? ` ${noWhy.length} have LOP or a deduction with no reason.` : ''} After this, HR can email the payslips.`)) act($('#pyok'), () => leaveCall('payrollApprove', ym), 'Approved.'); };
+      ${run ? `<div class="lvtypes" style="margin:0 0 8px">${Object.entries(VIEWS).map(([k, v]) => `<button type="button" data-pyf="${k}" class="${F === k ? 'on' : ''}">${v[0]} · ${lines.filter(v[1]).length}</button>`).join('')}</div>
+      <div class="lvfil"><input id="pyq" placeholder="Search name or ID" style="width:auto;min-width:200px" value="${esc(q)}"><select id="pyper" style="width:auto">${[25, 50, 'all'].map((n) => `<option value="${n}" ${String(per) === String(n) ? 'selected' : ''}>${n === 'all' ? 'All' : n + ' per page'}</option>`).join('')}</select>${pages > 1 ? `<button class="btn ghost small" id="pyprev" ${pg ? '' : 'disabled'}>‹</button><span class="small" style="align-self:center">Page ${pg + 1} of ${pages}</span><button class="btn ghost small" id="pynext" ${pg < pages - 1 ? '' : 'disabled'}>›</button>` : ''}<span class="small muted" style="align-self:center">${found.length} people · tap a row to see the payslip${st === 'Draft' ? ' or change LOP / late days / advance' : ''}</span></div>
+        <div class="lvpay">${lvTable([['n', 'Name'], ['g', 'Gross'], ['p', 'Paid days'], ['l', 'LOP'], ['e', 'Earnings'], ['d', 'Deductions'], ['t', 'Net pay'], ['w', 'Check']], rows.map((l) => `<tr data-py="${esc(l['Employee ID'])}" style="cursor:pointer"><td><b>${esc(l['Employee Name'])}</b>${special(l) && !ck[l['Employee ID']] ? ' <span class="pill r" style="font-size:11px">to check</span>' : ''}<div class="small muted">${esc(l['Employee ID'])} · ${esc(l.Designation || '')}</div></td><td>${rupee(l.Gross)}</td><td>${l['Paid Days'] ?? ''}</td><td>${l['LOP Days'] ? `<b style="color:#B42318">${l['LOP Days']}</b>` : 0}</td><td>${rupee(l['Total Earnings'])}</td><td>${rupee(l['Total Deductions'])}</td><td><b>${rupee(l['Net Pay'])}</b></td><td class="small">${ck[l['Employee ID']] ? `<span style="color:#1f7a4d">✓ checked · ${esc(ck[l['Employee ID']].by || '')}</span><br>` : ''}${needWhy(l) ? '<span class="lvwarn" style="margin:0 4px 2px 0;background:#FDECEC;color:#B42318">reason missing</span>' : l.Remarks && hrDed(l) ? `<span class="muted">${esc(String(l.Remarks).slice(0, 60))}</span><br>` : ''}${(l.warnings || []).map((w) => `<span class="lvwarn" style="margin:0 4px 2px 0">${esc(w)}</span>`).join('')}${l.emailed ? '<span class="small" style="color:#1f7a4d">sent</span>' : ''}</td></tr>`).join(''))}</div>` : ''}`;
+    if ($('#pyprep')) $('#pyprep').onclick = () => { $('#pysy').textContent = 'Preparing the payroll from the leave records – this takes about a minute. Please keep this page open.'; act($('#pyprep'), () => leaveCall('payrollPrepare', ym), 'Prepared.'); };
+    if ($('#pyok')) $('#pyok').onclick = async () => { if (await askConfirm(`Approve the payroll for ${r.label || ym}? Net pay ${rupee(t.net)} for ${t.people} people.${nCk < spec.length ? ` Only ${nCk} of the ${spec.length} payslips with leave or a change are checked.` : ''}${noWhy.length ? ` ${noWhy.length} have LOP or a deduction with no reason.` : ''} After this, HR can email the payslips.`)) act($('#pyok'), () => leaveCall('payrollApprove', ym), 'Approved.'); };
     if ($('#pyre')) $('#pyre').onclick = () => act($('#pyre'), () => leaveCall('payrollReopen', ym), 'Reopened.');
     if ($('#pysend')) $('#pysend').onclick = async () => { if (await askConfirm('Email the payslips that are not sent yet (20 at a time)?')) act($('#pysend'), () => leaveCall('payrollSend', ym, ''), 'Sent.'); };
+    $$('[data-pyf]').forEach((b) => (b.onclick = () => { S.payF = b.dataset.pyf; S.payPg = 0; draw(); }));
+    if ($('#pyper')) $('#pyper').onchange = () => { const v = $('#pyper').value; S.payPer = v === 'all' ? 'all' : Number(v); S.payPg = 0; draw(); };
+    if ($('#pyprev')) $('#pyprev').onclick = () => { S.payPg = pg - 1; draw(); };
+    if ($('#pynext')) $('#pynext').onclick = () => { S.payPg = pg + 1; draw(); };
     if ($('#pyq')) $('#pyq').oninput = () => { clearTimeout(draw._t); draw._t = setTimeout(() => { draw(); $('#pyq').focus(); $('#pyq').setSelectionRange(99, 99); }, 300); };
-    $$('[data-py]').forEach((tr) => (tr.onclick = () => lvPayslip(ym, tr.dataset.py, st === 'Draft', load, lines.find((l) => String(l['Employee ID']) === tr.dataset.py))));
+    $$('[data-py]').forEach((tr) => (tr.onclick = () => lvPayslip(ym, tr.dataset.py, st === 'Draft', load, lines.find((l) => String(l['Employee ID']) === tr.dataset.py), ['Approved', 'Sent'].includes(st))));
   };
   $('#pyld').onclick = load; $('#pym').onchange = load;
   load();
 }
-async function lvPayslip(ym, id, canEdit, reload, line) {
+const PS_MEM = new Map();
+// the payslip's "Digitally verifiable salary slip" box: real code + QR to the app's own Verify page (instead of the old Google Sites page)
+async function psVerifyBox(fr, ym, id, line, issued) {
+  try {
+    const d = fr.contentDocument; if (!d || !issued || !line) return;
+    const box = [...d.querySelectorAll('div,section,td,table')].filter((e) => /Digitally verifiable salary slip/i.test(e.textContent)).sort((a, b) => a.textContent.length - b.textContent.length)[0]; if (!box) return;
+    const slip = `EGS-${ym}-${id}`.toUpperCase(), key = 'egs_psv_' + slip + '_' + Math.round(Number(line['Net Pay']) || 0);
+    let code = ''; try { code = localStorage.getItem(key) || ''; } catch (e) { /* */ }
+    if (!code) { const r = await callAppr({ action: 'payslipissue', slip, name: line['Employee Name'], empId: id, designation: line.Designation || '', month: new Date(ym + '-01T12:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), net: line['Net Pay'], gross: line['Total Earnings'], paidDays: line['Paid Days'] }); code = r.code; try { localStorage.setItem(key, code); } catch (e) { /* */ } }
+    const url = appLink('verify=' + slip + '.' + code), shown = appLink('verify=').replace(/^https?:\/\//, '').replace(/\?.*$/, '') + ' → Verify';
+    const w = d.createTreeWalker(box, NodeFilter.SHOW_TEXT); const ns = []; while (w.nextNode()) ns.push(w.currentNode);
+    ns.forEach((n) => { n.nodeValue = n.nodeValue.replace(/issued when the payslip is sent/i, code).replace(/sites\.google\.com\/\S*payslip-verify\S*/i, shown); });
+    const q = qrcode(0, 'M'); q.addData(url); q.make();
+    const img = d.createElement('img'); img.src = q.createDataURL(3, 2); img.alt = 'Scan to verify'; img.style.cssText = 'float:right;width:92px;height:92px;margin:0 0 6px 10px';
+    box.insertBefore(img, box.firstChild);
+  } catch (e) { /* the payslip still shows without the QR */ }
+}
+async function lvPayslip(ym, id, canEdit, reload, line, issued) {
   const m = modalBox('Payslip', `<div id="psb" class="muted" style="margin-top:10px">Loading…</div>${canEdit ? `<div style="border-top:1px solid #EEF0F5;margin-top:12px;padding-top:10px"><b>Change for this month</b><div class="grid2" style="margin-top:6px">${fld('pslop', 'LOP days (leave blank to use the leave record)', line && line['LOP Override'] !== '' && line['LOP Override'] !== null ? line['LOP Override'] : '', 'type="number" min="0" step="0.5"')}${fld('pslate', 'Late days deduction', line ? line['Late Days Deduction'] || 0 : 0, 'type="number" min="0" step="0.5"')}${fld('psadv', 'Salary advance (₹)', line ? line['Salary Advance'] || 0 : 0, 'type="number" min="0"')}${fld('psoth', 'Other deduction (₹)', line ? line['Other Deduction'] || 0 : 0, 'type="number" min="0"')}${fld('psspl', 'Special allowance (₹)', line ? line['Special Allowance'] || 0 : 0, 'type="number" min="0"')}${fld('psrem', 'Reason (HR note) – why LOP, late or a deduction', line ? line.Remarks || '' : '')}</div><button class="btn block" id="pssave" style="margin-top:10px">Save</button></div>` : ''}
     ${['admin', 'hr', 'accounts'].includes(myRole()) ? `<div class="row" style="justify-content:flex-end;gap:8px;margin-top:10px"><span class="small muted grow" id="psck"></span><button class="btn ${canEdit ? 'ghost' : ''}" id="pschk">✓ Payslip checked</button></div>` : ''}`, true);
   const ckRef = doc(db, 'payrollChecks', ym);
@@ -6965,7 +7002,13 @@ async function lvPayslip(ym, id, canEdit, reload, line) {
     const l = line || {}; if ((Number(l['LOP Days']) > 0 || Number(l['Late Days Deduction']) > 0 || Number(l['Salary Advance']) > 0 || Number(l['Other Deduction']) > 0) && !String(l.Remarks || '').trim()) return toast('Write the reason for the LOP or deduction first, then press Save.');
     try { await setDoc(ckRef, { [id]: { by: S.profile.name || '', at: new Date().toISOString() } }, { merge: true }); toast('Marked as checked.'); m.remove(); reload(); } catch (e) { toast(niceError(e)); }
   });
-  try { const x = await leaveCall('payrollPayslipView', ym, id); $('#psb', m).innerHTML = `<iframe title="Payslip" style="width:100%;height:520px;border:1px solid #E7EAF1;border-radius:12px;background:#fff"></iframe>`; $('iframe', m).srcdoc = x.html || ''; } catch (e) { $('#psb', m).textContent = niceError(e); }
+  const ck0 = $('#pschk', m); if (ck0) { ck0.disabled = true; ck0.title = 'Opens once the payslip has loaded'; }
+  const ckey = `egs_ps_${ym}_${id}_${line ? Math.round(Number(line['Net Pay']) || 0) : ''}`;
+  let html = PS_MEM.get(ckey); if (!html) { try { html = localStorage.getItem(ckey) || ''; } catch (e) { html = ''; } }
+  const show = (hh) => { $('#psb', m).innerHTML = `<iframe title="Payslip" style="width:100%;height:520px;border:1px solid #E7EAF1;border-radius:12px;background:#fff"></iframe><div class="row" style="justify-content:flex-end;margin-top:6px"><button class="btn ghost small" id="psprint">Print / save as PDF</button></div>`; const fr = $('iframe', m); fr.srcdoc = hh; fr.onload = () => psVerifyBox(fr, ym, id, line, issued); $('#psprint', m).onclick = () => fr.contentWindow.print(); if (ck0) { ck0.disabled = false; ck0.title = ''; } };
+  if (html) show(html);
+  else { const t0 = Date.now(), tick = setInterval(() => { const el = $('#psb', m); if (!el || !el.isConnected) return clearInterval(tick); el.textContent = `Loading the payslip from the leave system… ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
+    try { const x = await leaveCall('payrollPayslipView', ym, id); clearInterval(tick); html = x.html || ''; PS_MEM.set(ckey, html); try { localStorage.setItem(ckey, html); } catch (e) { /* storage full */ } show(html); } catch (e) { clearInterval(tick); $('#psb', m).textContent = niceError(e); } }
   if ($('#pssave', m)) $('#pssave', m).onclick = () => busy($('#pssave', m), async () => { if ((Number($('#pslop', m).value) > 0 || Number($('#pslate', m).value) > 0 || Number($('#psadv', m).value) > 0 || Number($('#psoth', m).value) > 0) && !$('#psrem', m).value.trim()) return toast('Please write the reason for the LOP, late days or deduction.'); try { const x = await leaveCall('payrollEditLine', ym, id, { lop: $('#pslop', m).value, late: $('#pslate', m).value, advance: $('#psadv', m).value, other: $('#psoth', m).value, special: $('#psspl', m).value, remarks: $('#psrem', m).value }); toast(x.message || 'Saved.'); m.remove(); reload(); } catch (e) { toast(niceError(e)); } });
 }
 function modalBox(title, inner, wide) {

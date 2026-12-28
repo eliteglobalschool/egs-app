@@ -176,6 +176,13 @@ const ACTIONS = {
     cache.put(k, String(n + 1), 120);
     let x = null, match = null;
     const ref = String(b.ref || '').toUpperCase().trim(), sha = String(b.sha || '').toLowerCase().trim();
+    const pm = ref.match(/^(EGS-\d{4}-\d{2}-[A-Z0-9]{3,12})[.\s/]+([A-Z0-9]{8})$/);
+    if (pm) {
+      const p = fsGet_('payslips/' + pm[1]);
+      if (!p || p.data.code !== pm[2]) return { found: false, kind: 'payslip' };
+      const d = p.data;
+      return { found: true, kind: 'payslip', slip: d.slip, name: d.name, empId: d.empId, designation: d.designation, month: d.month, net: d.net, gross: d.gross, paidDays: d.paidDays, issuedAt: d.issuedAt };
+    }
     if (ref) { if (!/^APR-\d{6}-[0-9A-F]{6}$/.test(ref)) throw new Error('Enter the reference number as printed.'); x = fsFind_('ref', ref); }
     else if (/^[0-9a-f]{64}$/.test(sha)) { x = fsFind_('copySha', sha); if (x) match = 'copy'; else { x = fsFind_('sha256', sha); if (x) match = 'original'; } }
     else throw new Error('Enter the reference number.');
@@ -217,6 +224,19 @@ const ACTIONS = {
     return { campuses: Object.keys(out), classes: Object.keys(out).map(function (c) { return Object.keys(out[c].classes).length; }) };
   },
   // ---- Staff letters from the EGS Letters system (Management only; no letter text, just the record and its PDF) ----
+  // ---- A payslip gets a verification code; the QR on the payslip opens the app's Verify page ----
+  payslipissue: function (b, me) {
+    if (['admin', 'hr', 'accounts'].indexOf(me.role) < 0) throw new Error('Only HR, accounts or Management can do this.');
+    const slip = String(b.slip || '').toUpperCase();
+    if (!/^EGS-\d{4}-\d{2}-[A-Z0-9]{3,12}$/.test(slip)) throw new Error('Unknown payslip.');
+    const net = Math.round(Number(b.net) || 0), old = fsGet_('payslips/' + slip);
+    if (old && old.data.code && Number(old.data.net) === net && old.data.name === String(b.name || '')) return { code: old.data.code, slip: slip };
+    const code = Utilities.getUuid().replace(/-/g, '').slice(0, 8).toUpperCase();
+    const rec = { slip: slip, code: code, name: String(b.name || '').slice(0, 80), empId: String(b.empId || '').slice(0, 20), designation: String(b.designation || '').slice(0, 80), month: String(b.month || '').slice(0, 30),
+      net: net, gross: Math.round(Number(b.gross) || 0), paidDays: Number(b.paidDays) || 0, issuedAt: new Date().toISOString(), issuedBy: me.name, replaced: old ? (old.data.code || '') : '' };
+    fsReq_('patch', FS + 'payslips/' + slip, { fields: toFields_(rec) });
+    return { code: code, slip: slip };
+  },
   // ---- A parent (their own child only) or staff opens an uploaded document inside the app – no Google Drive permission needed ----
   docview: function (b, me) {
     const x = docOf_(b, me), f = DriveApp.getFileById(x.meta.fileId), bl = f.getBlob();
