@@ -916,3 +916,4 @@ svg g[data-dr]:hover rect:not([fill="transparent"]){opacity:.8}
 .lvpay th[data-sort]{white-space:nowrap;user-select:none}.lvpay th[data-sort]:hover{color:#1f5fbf}.pyname{color:#1f3c88;text-decoration:underline;text-decoration-color:#9DB4E8;text-underline-offset:3px}
 table.srt th{cursor:pointer;user-select:none;white-space:nowrap}table.srt th:not([data-sort]):not(:empty)::after{content:' ↕';color:#B8C0D3;font-weight:400}table.srt th.s-up::after{content:' ▲';color:#1f3c88}table.srt th.s-dn::after{content:' ▼';color:#1f3c88}table.srt th:hover{color:#1f5fbf}
 .lvpay table.srt th:not([data-sort])::after{content:''}
+.pybulk{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#EEF3FD;border:1px solid #C9D6F2;border-radius:10px;padding:8px 12px;margin:0 0 10px}.lvpay input[type=checkbox]{width:18px;height:18px;margin:0;cursor:pointer}
