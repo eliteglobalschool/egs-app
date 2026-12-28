@@ -532,6 +532,63 @@ Object.assign(ACTIONS, {
     return { done: out };
   },
 });
+// ---- Staff & logins → Employee Master: one person, one row, by Employee ID. Every change is logged in the HR Change Log. ----
+const EMP_MAP = [['name', 'Employee Name'], ['designation', 'Designation'], ['gender', 'Gender'], ['campus', 'Campus'], ['department', 'Department'], ['mobile', 'Mobile Number'], ['email', 'Email'], ['doj', 'Date of Joining'], ['empType', 'Employment Status'], ['active', 'Active Status']];
+function empWant_(sh, x) {
+  const w = {};
+  if (x.name !== undefined) w['Employee Name'] = String(x.name || '').trim();
+  ['designation', 'gender', 'department', 'email'].forEach(function (k) { if (x[k] !== undefined) w[EMP_MAP.filter(function (m) { return m[0] === k; })[0][1]] = String(x[k] || '').trim(); });
+  if (x.campus) w['Campus'] = campusText_(sh, x.campus);
+  if (x.mobile) w['Mobile Number'] = String(x.mobile).replace(/\D/g, '').slice(-10);
+  if (x.doj) w['Date of Joining'] = String(x.doj).slice(0, 10);
+  if (x.empType) w['Employment Status'] = sheetValue_(sh, 'Employment Status', new RegExp('^' + String(x.empType).replace(/\W/g, '.') + '$', 'i'), x.empType);
+  if (x.active !== undefined) w['Active Status'] = x.active === false ? sheetValue_(sh, 'Active Status', /^(left|inactive|exited|resigned)$/i, 'Left') : sheetValue_(sh, 'Active Status', /^active$/i, 'Active');
+  return w;
+}
+const same_ = function (a, b, k) {
+  a = String(a == null ? '' : a).trim(); b = String(b == null ? '' : b).trim();
+  if (k === 'Mobile Number') return a.replace(/\D/g, '').slice(-10) === b.replace(/\D/g, '').slice(-10);
+  if (k === 'Date of Joining') { const d = function (v) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v) || /^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/.exec(v); return !m ? v : m[1].length === 4 ? m[1] + m[2] + m[3] : m[3] + ('0' + m[2]).slice(-2) + ('0' + m[1]).slice(-2); }; return d(a) === d(b); }
+  return a.toLowerCase().replace(/\s+/g, ' ') === b.toLowerCase().replace(/\s+/g, ' ');
+};
+function empRow_(sh, h, id) { const r = rowOfId_(sh, h, id); return r < 0 ? null : { r: r, v: sh.getRange(r, 1, 1, h.length).getDisplayValues()[0] }; }
+Object.assign(ACTIONS, {
+  empsync: function (b, me) {
+    mustHr_(me);
+    const id = String(b.empId || '').toUpperCase(); if (!/^EGS\d{3,4}A?$/.test(id)) return { skipped: 'no Employee ID' };
+    const x = b.staff || {};
+    return lock_(function () {
+      const sh = empSheet_(), h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0], cur = empRow_(sh, h, id);
+      if (!cur) return { skipped: id + ' is not in the Employee Master' };
+      const want = empWant_(sh, x), put = {}, log = [];
+      Object.keys(want).forEach(function (k) { const c = colOf_(h, k); if (c < 0 || want[k] === '') return; if (!same_(cur.v[c], want[k], k)) { log.push([k, cur.v[c], want[k]]); put[k] = k === 'Date of Joining' ? dt_(want[k]) : k === 'Mobile Number' ? txt_(want[k]) : want[k]; } });
+      if (x.active === false && b.left) { const L = b.left;
+        [['Date of Leaving', dt_(L.date)], ['Last Working', dt_(L.date)], ['Exit Type', L.type || ''], ['Exit Reason', L.reason || '']].forEach(function (p) { const c = colOf_(h, p[0]); if (c >= 0 && !same_(cur.v[c], L[p[0] === 'Exit Type' ? 'type' : p[0] === 'Exit Reason' ? 'reason' : 'date'] || '', p[0])) { log.push([p[0], cur.v[c], p[1] instanceof Date ? L.date : p[1]]); put[p[0]] = p[1]; } }); }
+      if (!log.length) return { changed: [] };
+      upsertById_(sh, id, put, false);
+      const lg = SpreadsheetApp.openById(EMP_SHEET).getSheetByName('HR Change Log');
+      if (lg) { const lh = lg.getRange(1, 1, 1, lg.getLastColumn()).getValues()[0], nm = cur.v[colOf_(h, 'Employee Name')];
+        log.forEach(function (l) { const r = {}; r[colOf_(lh, 'Changed On')] = new Date(); r[colOf_(lh, 'Changed By')] = me.name; r[colOf_(lh, 'Employee ID')] = id; r[colOf_(lh, 'Employee Name')] = nm; r[colOf_(lh, 'Field')] = l[0]; r[colOf_(lh, 'From')] = l[1]; r[colOf_(lh, 'To')] = l[2];
+          r[colOf_(lh, 'Effective Date')] = (b.left && /Leaving|Active|Last|Exit/.test(l[0]) && b.left.date) || new Date().toISOString().slice(0, 10); r[colOf_(lh, 'Note')] = 'From the app (Staff & logins)' + (b.left && b.left.reason && /Active/.test(l[0]) ? ' – ' + b.left.reason : '');
+          lg.appendRow(lh.map(function (x, i) { return r[i] === undefined ? '' : r[i]; })); }); }
+      return { changed: log.map(function (l) { return l[0]; }) };
+    });
+  },
+  // every person whose app record and Employee Master row disagree (nothing is written)
+  empdiff: function (b, me) {
+    mustHr_(me);
+    const sh = empSheet_(), all = sh.getDataRange().getDisplayValues(), h = all.shift(), cI = colOf_(h, 'Employee ID'), out = [];
+    const rows = {}; all.forEach(function (v) { rows[String(v[cI]).trim().toUpperCase()] = v; });
+    let pt = ''; do { const j = fsReq_('get', FS + 'staff?pageSize=300' + (pt ? '&pageToken=' + pt : '')) || {};
+      (j.documents || []).forEach(function (d) { const x = fromFields_(d.fields || {}), id = String(x.empId || d.name.split('/').pop()).toUpperCase();
+        if (!/^EGS\d{3,4}A?$/.test(id)) return; const v = rows[id]; if (!v) { out.push({ empId: id, name: x.name, diff: [['Employee Master', '', 'not in the sheet']] }); return; }
+        const want = empWant_(sh, x), diff = [];
+        Object.keys(want).forEach(function (k) { const c = colOf_(h, k); if (c >= 0 && want[k] !== '' && !same_(v[c], want[k], k)) diff.push([k, v[c], want[k]]); });
+        if (diff.length) out.push({ empId: id, name: x.name, appMaster: !!x.appMaster, diff: diff }); });
+      pt = j.nextPageToken || ''; } while (pt);
+    return { list: out };
+  },
+});
 function obOf_(b) {
   const t = String(b.token || ''); if (!/^[a-f0-9]{40}$/.test(t)) throw new Error('This link is not valid. Please ask HR for a new one.');
   const j = fsReq_('post', FS.slice(0, -1) + ':runQuery', { structuredQuery: { from: [{ collectionId: 'onboard' }], where: { fieldFilter: { field: { fieldPath: 'tokenHash' }, op: 'EQUAL', value: { stringValue: hash_(t) } } }, limit: 1 } });

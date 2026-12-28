@@ -2697,6 +2697,8 @@ const STAFF_FIELDS = [
   ['doj', 'Date of joining', 'date'], ['empType', 'Employment', 'sel', false, ['Probation', 'Confirmed', 'Contract', 'Part time', 'Management']],
   ['classTeacher', 'Class teacher of (e.g. Grade 4 A)', 'text'], ['subjects', 'Subjects (comma separated)', 'text'], ['qualification', 'Qualification', 'text'], ['notes', 'Notes', 'text'],
 ];
+let STAFF_LIST = [];
+const staffDupId = (eid, selfId) => { const o = STAFF_LIST.find((y) => y.id !== selfId && String(y.empId || y.id).toUpperCase() === eid); return o ? `${o.name} (${o.id})` : ''; };
 function staffEditor(x, back) {
   const isNew = !x; x = x || { campus: 'STAR', active: true, access: 'none' };
   const canEdit = ['admin', 'hr'].includes(myRole());
@@ -2707,9 +2709,15 @@ function staffEditor(x, back) {
       ? `<select data-k="${k}" ${canEdit ? '' : 'disabled'}><option value=""></option>${[...new Set([...opts, x[k]].filter(Boolean))].map((o) => `<option value="${o}" ${x[k] === o ? 'selected' : ''}>${k === 'campus' ? campusName(o) : o}</option>`).join('')}</select>`
       : `<input data-k="${k}" type="${t}" value="${esc(Array.isArray(x[k]) ? x[k].join(', ') : x[k] || '')}" ${canEdit ? '' : 'disabled'}>`}</div>`).join('')}
       <div><label>Status</label><select data-k="active" ${canEdit ? '' : 'disabled'}><option value="1" ${x.active !== false ? 'selected' : ''}>Working</option><option value="0" ${x.active === false ? 'selected' : ''}>Left / inactive (no login)</option></select></div></div>
+    <div class="grid2" id="sleft" style="margin-top:8px;display:none"><div><label for="slw">Last working day *</label><input id="slw" type="date" value="${esc(x.leftOn || '')}"></div>
+      <div><label for="slt">Exit type *</label><select id="slt"><option value=""></option>${['Resigned', 'Terminated', 'Contract ended', 'Absconded', 'Retired', 'Other'].map((o) => `<option ${x.exitType === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
+      <div style="grid-column:1/-1"><label for="slr">Reason</label><input id="slr" value="${esc(x.exitReason || '')}"></div></div>
+    <p class="small muted" style="margin:8px 0 0">Saved here = saved in the Employee Master too (by Employee ID), so Leave &amp; HR, payroll and the HR Change Log show the same.</p>
     ${canEdit ? '<button class="btn" data-save style="margin-top:14px">Save</button>' : ''}</div>`;
   document.body.appendChild(box);
   $('[data-x]', box).onclick = () => box.remove();
+  const actSel = $('[data-k="active"]', box), showLeft = () => ($('#sleft', box).style.display = actSel.value === '0' && x.active !== false ? '' : 'none');
+  actSel.onchange = showLeft; showLeft();
   const sv = $('[data-save]', box);
   if (sv) sv.onclick = () => busy(sv, async () => {
     const v = {};
@@ -2724,7 +2732,19 @@ function staffEditor(x, back) {
     const ch = { ...v, appMaster: true, updated: serverTimestamp(), updatedBy: S.profile.name || '' };
     if (!v.active) ch.access = 'none';
     if (isNew) Object.assign(ch, { access: 'none', source: 'Added in the app' });
-    try { await setDoc(doc(db, 'staff', id), ch, { merge: true }); Object.assign(x, ch, { id }); await syncLogin(x); toast('Saved.'); box.remove(); back && back(x, isNew); } catch (e) { toast(niceError(e)); }
+    let left = null;
+    if (!v.active && x.active !== false) { left = { date: $('#slw', box).value, type: $('#slt', box).value, reason: $('#slr', box).value.trim() }; if (!left.date || !left.type) return toast('Enter the last working day and the exit type.'); Object.assign(ch, { leftOn: left.date, exitType: left.type, exitReason: left.reason }); }
+    const eid = String(v.empId || x.empId || '').toUpperCase();
+    if (eid && staffDupId(eid, id)) return toast(`${eid} is already used for ${staffDupId(eid, id)}. One Employee ID, one person.`);
+    try {
+      await setDoc(doc(db, 'staff', id), ch, { merge: true }); Object.assign(x, ch, { id }); await syncLogin(x);
+      let msg = 'Saved.';
+      if (/^EGS\d{3,4}A?$/.test(eid)) { try { const r = await callAppr({ action: 'empsync', empId: eid, staff: { name: v.name, designation: v.designation, gender: v.gender, campus: v.campus, department: v.department, mobile: v.mobile, email: v.email, doj: v.doj, empType: v.empType, active: v.active }, left });
+        msg = r.skipped ? `Saved in the app. Not in the Employee Master: ${r.skipped}.` : r.changed.length ? `Saved – Employee Master updated (${r.changed.join(', ')}).` : 'Saved – the Employee Master already matches.'; lvForget('dir'); lvForget('file_' + eid); }
+        catch (e) { msg = `Saved in the app, but the Employee Master could not be updated: ${niceError(e)}. Press Save again.`; } }
+      else msg = 'Saved in the app. Add the Employee ID so the Employee Master and HR files match.';
+      toast(msg); box.remove(); back && back(x, isNew);
+    } catch (e) { toast(niceError(e)); }
   });
 }
 async function paneStaff() {
@@ -2737,6 +2757,7 @@ async function paneStaff() {
     <div class="card" data-fold><h2>Import from a file instead <span class="fsum">Excel or CSV – only if the sync is not set up</span></h2>
       <p class="muted small" style="margin:0">Choose the <b>Employee Master</b> file (Excel or CSV). Only names, designation, campus, mobile and email are read – never salary or bank details. Importing again updates the list and keeps the access you already set.</p>
       <input type="file" id="sf" accept=".csv,.xlsx,.xls" style="margin-top:10px"><div id="sprev"></div></div>
+    <div class="card"><div class="row" style="align-items:center"><div class="grow"><b>Check against the Employee Master</b><div class="small muted">Finds anyone whose details here and in the Employee Master (Leave &amp; HR) differ, and puts them right.</div></div><button class="btn ghost small" id="sdiff">Check now</button></div><div id="sdiffout"></div></div>
     <div class="card filters"><h2>Staff</h2><div class="row"><input id="sq" class="grow" placeholder="Search name, ID, designation or mobile">
       <select id="sc" style="width:auto"><option value="">All campuses</option><option value="STAR">Star</option><option value="SMART">Smart</option><option value="BOTH">Both</option></select>
       <select id="sa" style="width:auto"><option value="">All access</option>${Object.entries(ROLE_LABEL).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
@@ -2753,6 +2774,14 @@ async function paneStaff() {
       <button class="btn" id="go" style="margin-top:14px">Create login link</button><div id="out"></div></div>`;
   foldCards(pane);
   freezeBar(pane);
+  $('#sdiff').onclick = () => busy($('#sdiff'), async () => {
+    const out = $('#sdiffout'); out.innerHTML = '<p class="small muted">Comparing…</p>';
+    let L; try { L = (await callAppr({ action: 'empdiff' })).list; } catch (e) { out.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
+    if (!L.length) { out.innerHTML = '<p class="small" style="color:#1f7a4d">✓ Everyone matches the Employee Master.</p>'; return; }
+    out.innerHTML = `<p class="small" style="margin:8px 0">${L.length} ${L.length > 1 ? 'people differ' : 'person differs'}. <b>Open</b> shows the app record: check it and press Save – that writes it to the Employee Master.</p>
+      <div class="scroll"><table><tr><th>Employee ID</th><th>Name</th><th>Field</th><th>Employee Master</th><th>App</th><th></th></tr>${L.map((p) => p.diff.map((d, i) => `<tr><td>${i ? '' : `<b>${esc(p.empId)}</b>`}</td><td>${i ? '' : esc(p.name)}</td><td class="small">${esc(d[0])}</td><td class="small">${esc(d[1] || '–')}</td><td class="small"><b>${esc(d[2])}</b></td><td>${i ? '' : `<button class="linkbtn" data-sdo="${esc(p.empId)}">Open</button>`}</td></tr>`).join('')).join('')}</table></div>`;
+    $$('[data-sdo]', out).forEach((b) => (b.onclick = () => { const x = staff.find((y) => String(y.empId || y.id).toUpperCase() === b.dataset.sdo); if (!x) return toast('Not in the app list.'); if (x.active === false && !x.leftOn) x.active = true, x._wasLeft = true; staffEditor(x, () => { $('#sdiff').click(); }); if (x._wasLeft) { const sel = $('.modal [data-k="active"]'); sel.value = '0'; sel.onchange(); toast('Enter the last working day and exit type, then Save.'); } }));
+  });
   $('#newstaff').onclick = () => staffEditor(null, (x) => { staff.unshift(x); draw(); });
   $('#ssync').onclick = () => busy($('#ssync'), async () => {
     $('#ssyncout').textContent = 'Reading the Employee Master…';
@@ -2762,7 +2791,7 @@ async function paneStaff() {
   $('#go').onclick = () => busy($('#go'), () => makeInvite({ role: $('#mr').value, staffRole: $('#mt').value.trim(), name: $('#mn').value.trim(), mobile: $('#mm').value, campus: $('#mc').value, email: $('#me').value.trim() }, $('#out')).catch((e) => toast(niceError(e))));
   let staff = [], users = {};
   const load = async () => {
-    staff = (await getDocs(collection(db, 'staff'))).docs.map((d) => ({ id: d.id, ...d.data() }));
+    staff = STAFF_LIST = (await getDocs(collection(db, 'staff'))).docs.map((d) => ({ id: d.id, ...d.data() }));
     users = {};
     (await getDocs(query(collection(db, 'users'), where('role', 'in', STAFF_ROLES)))).docs.forEach((d) => { const u = d.data(); users[u.mobile] = { ...u, _id: d.id }; });
     // a login whose campus or access no longer matches the staff list is brought in line (Management only)
