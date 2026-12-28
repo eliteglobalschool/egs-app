@@ -795,7 +795,7 @@ function famHero(p, kids) {
         ${todo.length ? `<div class="yb-also"><div class="hero-t">Also to do <b>${todo.length}</b></div><ul class="htodo">${todo.join('')}</ul></div>` : ''}</div></section>`
     : todo.length ? `<section class="card todo1"><div class="hero-t">Needs your attention <b>${todo.length}</b></div><ul class="htodo">${todo.join('')}</ul></section>` : '';
   return top + `<section class="hello"><div><div class="hero-k">${hi}</div><h2>${esc(p.name || 'Parent')}</h2></div>
-    <div class="hero-q"><button class="btn small gold" id="hq_pay">Payments &amp; receipts</button><button class="btn small ghost" id="hq_fam">My family</button><button class="btn small ghost" id="hq_help">Help &amp; FAQs</button><a class="btn small ghost" href="tel:+${tel}">Call the campus</a><a class="btn small ghost" href="https://wa.me/${tel}" target="_blank" rel="noopener">WhatsApp</a></div></section>`;
+    <div class="hero-q"><button class="btn small gold" id="hq_pay">Payments &amp; receipts</button><button class="btn small ghost" id="hq_fam">My family</button>${tel === '919498070404' ? `<a class="btn small ghost" href="https://wa.me/${tel}" target="_blank" rel="noopener">WhatsApp the campus</a>` : `<a class="btn small ghost" href="tel:+${tel}">Call the campus</a>`}<a class="btn small ghost" href="https://wa.me/${tel}" target="_blank" rel="noopener">WhatsApp</a></div></section>`;
 }
 // Current-student families: until a child is confirmed for 2027–28, the app shows only the welcome and the 2027–28 plans
 const contGated = (k) => !!k && k.existing && isContKid(k) && (k.cont2728 || {}).choice !== 'continue';
@@ -895,8 +895,7 @@ async function viewParent(pv) {
         ${k.existing && isContKid(k) ? tile('hq_plan', '🎒', '2027–28 plans', cc.choice === 'continue' ? 'Confirmed ✓' : cc.choice ? 'Answered' : 'Tell us by ' + esc(niceDay(CONT_DEADLINE()).replace(/^\w+, 0?/, '')), `data-cont="${k.id}"`) : ''}
         ${ttFor(k, !!pv || vaOn()) ? tile('hq_tt', '🗓️', 'Class timetable', 'Periods and subjects') : ''}
         ${tile('hq_fam', '👪', 'My family', 'Contact details')}
-        ${tile('hq_help', '❓', 'Help &amp; FAQs', 'Answers in one tap')}
-        <a class="kdt" href="tel:+${tel}"><i>📞</i><b>Call the campus</b><small>${campusShort(camp)} office</small></a>
+        ${tel === '919498070404' ? '' : `<a class="kdt" href="tel:+${tel}"><i>📞</i><b>Call the campus</b><small>${campusShort(camp)} office</small></a>`}
         <a class="kdt" href="https://wa.me/${tel}" target="_blank" rel="noopener"><i>💬</i><b>WhatsApp</b><small>Message the office</small></a></div>
       <div class="card kidcard" id="kid-${k.id}">${k.existing && !(contCardHtml(k) + paidListHtml(k)).trim() ? yearStripHtml(k) : kidBody(k)}</div>
       ${others.length ? `<div class="kdothers"><span>Also in your family:</span>${others.map((x) => `<button data-kid="${x.id}">${av(x)}<b>${esc(first(x))}</b><small>${esc(x.grade || '')}${isContKid(x) && !x.cont2728 && contOpen() ? ' · <em>2027–28 plans to share</em>' : ''}</small></button>`).join('')}</div>` : ''}
@@ -1819,11 +1818,11 @@ async function apprShare(d) {
 const ALL_TABS = [['home', 'Overview'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['tt', 'Timetable'], ['leave', 'Leave & HR'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['appr', 'Approvals'], ['help', 'Help & FAQs']];
 const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['home', 'dash', 'leads', 'enq', 'slots', 'rounds', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'appr', 'help'], accounts: ['home', 'fees', 'pay', 'conc', 'reports', 'students', 'classes', 'appr', 'help'], calldesk: ['home', 'dash', 'leads', 'enq', 'students', 'appr', 'help'], hr: ['rec', 'qp', 'staff', 'appr', 'help'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Overview', ['home']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes', 'tt']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['leave', 'rec', 'staff']], ['More', ['appr', 'reports', 'settings', 'viewas']], ['Help', ['help']]];
+const NAV_GROUPS = [['Overview', ['home']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes', 'tt']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['leave', 'rec', 'staff']], ['More', ['appr', 'reports', 'settings', 'viewas']]];
 // View as sits inside Settings for Management; the office and call desk see it in the menu
 const navKeep = (k, tabs) => !(k === 'viewas' && tabs.some((t) => t[0] === 'settings'));
 // pages that live inside another menu item (shown as small tabs at the top of that page)
-const SUBNAV = [['leads', 'enq'], ['students', 'add', 'old'], ['rec', 'qp'], ['reports', 'dash'], ['settings', 'viewas', 'help']];
+const SUBNAV = [['leads', 'enq'], ['students', 'add', 'old'], ['rec', 'qp'], ['reports', 'dash'], ['settings', 'viewas']];
 const navOn = (k) => S.tab === k || SUBNAV.some((g) => g[0] === k && g.includes(S.tab));
 const NAV_LABEL = { home: 'Overview', leads: 'Enquiries & calls', enq: 'Follow-up', dash: 'Admissions dashboard', add: 'Add new family', old: 'Add existing student', fees: 'Fees (student-wise)', reports: 'All reports', viewas: 'View as someone', conc: 'Concessions & approvals', paper: 'Paper forms (₹300)', qp: 'Question papers', slots: 'Interaction Slots', rounds: 'Admission rounds', rec: 'Vacancies & candidates', enq: 'Follow-up', pay: 'Payments & receipts', students: 'All students', cont: 'Continue 2027–28', classes: 'Classes & sections', add: 'Add new family', old: 'Add existing student', staff: 'Staff & logins', settings: 'Settings', help: 'Help & FAQs', appr: 'Approvals & documents' };
 const ic = (d) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -3542,8 +3541,7 @@ async function paneHome() {
   PL.length = 0;
   const tile = (go, title, big, small, f) => can(go) ? `<div class="otile" role="button" tabindex="0" data-go="${go}" ${f ? `data-f="${f}"` : ''}><span class="oth">${NAV_ICON[go] || ''}${esc(title)}</span><b>${big}</b><span class="small muted">${small}</span></div>` : '';
   const row = (go, label, a, f, kind = 'stu') => can(go) ? `<div class="orow ${a.length ? 'hot' : ''}" role="button" tabindex="0" data-go="${go}" ${f ? `data-f="${f}"` : ''}><span>${esc(label)}</span><b>${a.length ? NUM(a.length, label, kind, a) : 0}</b><i>›</i></div>` : '';
-  pane.innerHTML = `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Overview</h2><span class="small muted">${camp === 'BOTH' ? 'Both campuses' : esc(campusName(camp)) + ' Campus'} · ${esc(niceDay(td))}</span></div>
-      <p class="small muted" style="margin:4px 0 0">Tap an underlined number to see who it is · tap anywhere else on a box to open its page.</p></div>
+  pane.innerHTML = `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Overview</h2><span class="small muted">${camp === 'BOTH' ? 'Both campuses' : esc(campusName(camp)) + ' Campus'} · ${esc(niceDay(td))}</span></div></div>
     <div class="otiles">
       ${tile('rounds', 'Admissions 2027–28', NUM(pl(L_slots.length, 'slot'), 'Interaction Slots today', 'stu', L_slots) + ' today', `${NUM(L_rounds.length, 'In the admission rounds', 'stu', L_rounds)} in the rounds · ${NUM(L_offered.length, 'Admission offered or confirmed', 'stu', L_offered)} offered`, 'today')}
       ${tile('pay', 'Fees', `${NUM(rs(rToday), 'Receipts today', 'rcpt', rToday)} today`, `${NUM(rs(rMon), 'Receipts this month', 'rcpt', rMon)} this month · ${NUM(pl(rToday.length, 'receipt'), 'Receipts today', 'rcpt', rToday)} today`)}
@@ -7443,7 +7441,7 @@ async function paneReports() {
   const draw = () => {
     R = buildReport(RPT.k, D, F, H);
     $('#rrange').textContent = `${label()} · ${rangeTxt()} · data loaded ${new Date(RPT.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`;
-    $('#rbody').innerHTML = `${R.kpis.length ? `<div class="card"><div class="rkpis">${R.kpis.map(([l, v, n, c, di]) => `<${di != null ? `button class="kpi kgo" data-dr="${di}" title="Tap to see the list"` : 'div class="kpi"'}><div class="l">${esc(l)}</div><div class="v">${esc(String(v))}</div>${n ? `<div class="d ${c === 'n' ? 'n' : ''}">${esc(String(n))}</div>` : ''}${di != null ? '<span class="kgo-a">View list ›</span>' : ''}</${di != null ? 'button' : 'div'}>`).join('')}</div></div>` : ''}
+    $('#rbody').innerHTML = `${R.kpis.length ? `<div class="card"><div class="rkpis">${R.kpis.map(([l, v, n, c, di]) => `<${di != null ? `button class="kpi kgo" data-dr="${di}" title="Tap to see the list"` : 'div class="kpi"'}><div class="l">${esc(l)}</div><div class="v">${di != null ? `<span class="nlink">${esc(String(v))}</span>` : esc(String(v))}</div>${n ? `<div class="d ${c === 'n' ? 'n' : ''}">${esc(String(n))}</div>` : ''}</${di != null ? 'button' : 'div'}>`).join('')}</div></div>` : ''}
       <div class="rgrid">${R.charts.map((c) => `<div class="card ${c.wide ? 'rwide' : ''}"><h2>${esc(c.title)}</h2>${c.sub ? `<p class="small muted" style="margin:0 0 8px">${esc(c.sub)}</p>` : ''}${c.html}</div>`).join('')}</div>
       ${R.table ? rptTableHtml('t1', R.table) : ''}${R.extraTable ? rptTableHtml('t2', R.extraTable) : ''}`;
     if (R.table) rptTableBind('t1', R.table, R);
