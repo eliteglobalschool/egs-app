@@ -6346,9 +6346,10 @@ async function importFees2627(file, box, studs, done) {
   box.innerHTML = '<p class="muted small">Reading the file…</p>';
   let rows; try { rows = await readTable(file); } catch (e) { box.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
   const num = (v) => Number(String(v ?? '').replace(/[^0-9.-]/g, '')) || 0;
-  const get = (r, k) => { const h = Object.keys(r).find((x) => x.replace(/^\uFEFF/, '').trim().toLowerCase() === k); return h ? String(r[h] ?? '').trim() : ''; };
-  const H = rows.length ? Object.keys(rows[0]).map((x) => x.replace(/^\uFEFF/, '').trim().toLowerCase()) : [];
-  if (!['name', 'number', 'class', 'total due'].every((k) => H.includes(k))) { box.innerHTML = '<p class="err">This is not the pending report (columns Name, Number, Class, Total Fee, Total Paid, Total Due, Ins No …).</p>'; return; }
+  const nk = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, '');   // readTable gives headings as "totaldue", "insno" …
+  const get = (r, k) => { const h = Object.keys(r).find((x) => nk(x) === nk(k)); return h ? String(r[h] ?? '').trim() : ''; };
+  const H = rows.length ? Object.keys(rows[0]).map(nk) : [];
+  if (!['name', 'number', 'class', 'totaldue'].every((k) => H.includes(k))) { box.innerHTML = '<p class="err">This is not the pending report (columns Name, Number, Class, Total Fee, Total Paid, Total Due, Ins No …).</p>'; return; }
   const camp = /mvm|madhav|smart/i.test(file.name) ? 'SMART' : /vil|star/i.test(file.name) ? 'STAR' : '';
   if (!camp) { box.innerHTML = '<p class="err">Which campus is this file? Its name should contain “mvm” (Smart) or “vil” (Star), as SchoolBridge names it.</p>'; return; }
   const ROM = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10 };
