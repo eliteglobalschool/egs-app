@@ -338,6 +338,7 @@ onAuthStateChanged(auth, async (user) => {
   if (params.get('invite')) return viewInvite(params.get('invite'));
   if (params.get('pinreset')) return viewPinReset(params.get('pinreset'));
   if (params.has('verify')) return viewVerify(params.get('verify') || '');
+  if (params.has('onboard')) return viewOnboard(params.get('onboard') || '');
   if (params.has('join') && !user) return viewJoin();
   if (params.has('setup')) return viewSetup();
   if (!user) return viewLogin();
@@ -6453,7 +6454,7 @@ async function paneRecruit() {
       <select id="rt" style="width:auto"><option value="">Everyone (all candidates)</option><option value="active">In process</option><option value="On hold">On hold</option><option value="Rejected">Not selected (kept in the database)</option><option value="Withdrawn">Withdrawn</option><option value="Joined">Joined</option></select>
       <select id="rc" style="width:auto"><option value="">Any campus</option><option value="SMART">Smart</option><option value="STAR">Star</option><option value="BOTH">Both</option></select>
       <select id="ro" style="width:auto"><option value="new">Sort: Newest first</option><option value="old">Sort: Oldest first</option><option value="stage">Sort: Stage</option><option value="name">Sort: Name A–Z</option><option value="score">Sort: Best scores</option></select></div>
-      <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('rp')}<button class="btn small" id="addcan">+ Add candidate</button><button class="btn ghost small" id="rdl">Download</button></div><div id="rcnt" class="small muted" style="margin-top:6px"></div></div>
+      <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('rp')}<button class="btn small" id="addcan">+ Add candidate</button><button class="btn ghost small" id="rdl">Download</button></div><div id="rcnt" class="small muted" style="margin-top:6px"></div></div><div id="obbox"></div>
     <div class="card"><div class="scroll freeze"><table class="stu" id="rl"></table></div></div>`;
   foldCards(pane); freezeBar(pane);
   const avg = (c) => { const xs = ROUNDS.map(([, k]) => c[k + 'Pct']).filter((x) => x !== undefined && x !== ''); return xs.length ? Math.round(xs.reduce((a, b) => a + Number(b), 0) / xs.length) : -1; };
@@ -6475,6 +6476,7 @@ async function paneRecruit() {
   };
   ['#rq', '#rv', '#rs', '#rt', '#rc', '#ro'].forEach((k) => ($(k).oninput = $(k).onchange = draw));
   $('#addcan').onclick = () => candidateForm(null, vac, () => paneRecruit());
+  obListCard($('#obbox'));
   $('#addvac').onclick = () => vacancyForm(null, () => paneRecruit());
   if ($('#seedvac')) $('#seedvac').onclick = () => busy($('#seedvac'), async () => {
     const have = new Set(vac.map((v) => `${v.position}|${v.subject || ''}`.toLowerCase()));
@@ -7153,7 +7155,9 @@ function candidateForm(c, vac, done) {
     ${fld('cpo', 'Position * (filled from the vacancy)', c.position || '')}<div><label for="cc">Campus</label><select id="cc">${['SMART', 'STAR', 'BOTH'].map((x) => `<option value="${x}" ${c.campus === x ? 'selected' : ''}>${campusName(x)}</option>`).join('')}</select></div>
     ${fld('cq', 'Qualification', c.qualification || '')}${fld('cx', 'Experience (years)', c.experience ?? '', 'type="number" step="0.5" min="0"')}${fld('ccs', 'Current salary (₹/month)', c.currentSalary || '', 'inputmode="numeric"')}${fld('ces', 'Expected salary (₹/month)', c.expectedSalary || '', 'inputmode="numeric"')}
     ${fld('cnp', 'Notice period', c.notice || '')}<div><label for="cs">Source</label><select id="cs">${REC_SOURCES.map((x) => `<option ${c.source === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
-    ${fld('cr', 'Resume link (Google Drive)', c.resume || '')}${fld('ca', 'Applied on', c.applied || todayIso(), 'type="date"')}${fld('cno', 'Notes', c.notes || '')}</div><button class="btn" id="csave" style="margin-top:12px">Save</button>`, true);
+    ${fld('cr', 'Resume link (Google Drive)', c.resume || '')}${fld('ca', 'Applied on', c.applied || todayIso(), 'type="date"')}${fld('cno', 'Notes', c.notes || '')}</div>
+    ${c.id ? '' : '<label style="display:flex;gap:10px;align-items:flex-start;font-weight:500;margin-top:10px"><input id="cdh" type="checkbox" style="width:20px;height:20px;min-height:20px;margin-top:2px;flex-shrink:0"> <span><b>Direct hire</b> – no written test, interview or demo (service staff, drivers, attenders). Goes straight to Offer; then give the Employee ID.</span></label>'}
+    <button class="btn" id="csave" style="margin-top:12px">Save</button>`, true);
   $('#cv', m).onchange = () => { const v = vac.find((x) => x.id === $('#cv', m).value); if (v) { $('#cpo', m).value = v.position; $('#cc', m).value = v.campus; } };
   $('#csave', m).onclick = () => busy($('#csave', m), async () => {
     const x = { name: $('#cn', m).value.trim(), phone: mobile10($('#cp', m).value), email: $('#ce', m).value.trim(), vacancyId: $('#cv', m).value, position: $('#cpo', m).value.trim(), campus: $('#cc', m).value, qualification: $('#cq', m).value.trim(),
@@ -7161,10 +7165,126 @@ function candidateForm(c, vac, done) {
     if (!x.name || !x.position) return toast('Enter the name and the position.');
     if (x.phone.length !== 10) return toast('Enter a 10-digit mobile number.');
     try {
+      // one person, one record: the same mobile is never added twice, and staff already working are not re-recruited
+      const [dc, ds] = await Promise.all([getDocs(query(collection(db, 'candidates'), where('phone', '==', x.phone))), getDocs(query(collection(db, 'staff'), where('mobile', '==', x.phone)))]);
+      const twin = dc.docs.find((d) => d.id !== c.id), st = ds.docs.find((d) => d.data().active !== false);
+      if (twin && !await askConfirm(`${twin.data().name} (${twin.id}, ${twin.data().stage || 'Applied'}) already has this mobile number. Add another record anyway?`)) return;
+      if (st && !c.id && !await askConfirm(`This mobile belongs to ${st.data().name} (${st.id}), who is already on the staff. Continue?`)) return;
+      const dh = !c.id && $('#cdh', m)?.checked;
       if (c.id) await updateDoc(doc(db, 'candidates', c.id), x);
-      else { const no = await canNo(); await setDoc(doc(db, 'candidates', no), { ...x, no, stage: 'Applied', status: 'Active', hr: {}, onboarding: {}, rounds: [], created: serverTimestamp(), history: [historyEntry('Candidate added')] }); }
+      else { const no = await canNo(); await setDoc(doc(db, 'candidates', no), { ...x, no, stage: dh ? 'Offer' : 'Applied', status: 'Active', ...(dh ? { decision: 'Selected', directHire: true } : {}), hr: {}, onboarding: {}, rounds: [], created: serverTimestamp(), history: [historyEntry(dh ? 'Direct hire – no tests → Offer' : 'Candidate added')] }); }
       m.remove(); toast('Saved.'); done();
     } catch (e) { toast(niceError(e)); }
+  });
+}
+// ---------- Joining form for new staff (public: opened from a personal link HR sends; no login needed) ----------
+// The Employee ID is the key: answers go to "Joining Details (app)" and the Employee Master, documents to the HR file – all by Employee ID.
+const OB_ROWS = (pre, n, cols) => Array.from({ length: n }, (_, i) => cols.map((c) => `${pre} ${i + 1} - ${c}`));
+const OB_STEPS = [
+  ['About you', [['Date of Birth', 'date', 1], ['Gender', ['Male', 'Female'], 1], ['Blood Group', ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'], 1], ['Nationality', 'text', 0, 'Indian'], ['State'], ['Religion'], ['Caste'], ['Community', ['OC', 'BC', 'BCM', 'MBC', 'SC', 'ST', 'Other']],
+    ['Mother Tongue'], ['Languages Known'], ['Contact Number', 'tel', 1], ['Email ID', 'email'], ['Emergency Contact Number', 'tel', 1], ['Present Residential Address', 'area', 1], ['Permanent Address', 'area', 1],
+    ['Any Physical Disability', 'text', 0, 'None'], ['Any Serious Illness', 'text', 0, 'None'], ['Interested In']]],
+  ['ID numbers', [['Aadhar Number', 'num', 1, '', '12 digits'], ['PAN Number', 'up', 1, '', 'e.g. ABCDE1234F'], ['OASIS Number (if worked in CBSE school)'], ['EMIS Number (if applicable)'], ['PEN Number (if applicable)'], ['UAN Number (if applicable)'], ['ESIC Number (if applicable)']]],
+  ['Education', [{ group: 'School and college', rows: OB_ROWS('Education', 3, ['Level', 'School/College/University', 'Main Subject', 'Class or % Obtained', 'Year of Passing', 'Medium']) },
+    { group: 'Professional (B.Ed, M.Phil, Diploma…)', rows: OB_ROWS('Professional', 3, ['Qualification (B.Ed/M.Phil/Diploma)', 'College/University', 'Major Subject', 'Class or % Obtained', 'Year of Passing', 'Medium']) }]],
+  ['Bank', [['Bank - Name (as per Bank Passbook)', 'up', 1], ['Bank - Name of the Bank', 'text', 1], ['Bank - Account Number', 'num', 1], ['Bank - IFSC Code', 'up', 1, '', '11 characters, e.g. SBIN0001234']]],
+  ['Experience', [{ group: 'Previous jobs (latest first)', rows: OB_ROWS('Experience', 3, ['Designation', 'From - To', 'Total Years', 'Institution/Company Name & Contact', 'Reason for Leaving']) },
+    { group: 'Awards and achievements', rows: OB_ROWS('Achievement', 3, ['Title of Award/Achievement', 'Category', 'Year']) }]],
+  ['Family', [{ group: 'Family members', rows: OB_ROWS('Family', 5, ['Name', 'Age', 'Relationship', 'Details About Them', 'Contact Number']) }]],
+  ['Documents', 'docs'],
+  ['Submit', 'submit'],
+];
+const OB_DOCS = [['photo', 'Passport size photo', 1], ['aadhaar', 'Aadhaar card', 1], ['pan', 'PAN card', 1], ['bank', 'Bank passbook (first page)', 1], ['edu', 'Highest educational degree certificate'], ['prof', 'Highest professional degree certificate'],
+  ['ration', 'Ration card'], ['medical', 'Medical fitness certificate'], ['residence', 'Proof of residence (if Aadhaar address is different)'], ['service', 'Service certificate'], ['payslip', 'Pay slip / salary certificate (previous employer)'], ['relieving', 'Relieving letter (previous employer)'], ['other', 'Any other document']];
+async function obCall(body) {
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 90000);
+  try { const r = await fetch(APPR_URL_DEFAULT, { method: 'POST', body: JSON.stringify(body), signal: ctl.signal }); const o = await r.json(); if (!o.ok) throw new Error(o.error || 'Something went wrong.'); return o; }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'This is taking too long. Please try again.' : e.message || 'No internet connection.'); }
+  finally { clearTimeout(tm); }
+}
+function showFile(title, r) {
+  const bytes = Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0)), url = URL.createObjectURL(new Blob([bytes], { type: r.mime }));
+  modalBox(esc(title), /pdf/i.test(r.mime) ? `<iframe src="${url}" style="width:100%;height:70vh;border:1px solid #ddd;border-radius:8px;margin-top:10px"></iframe>` : `<img src="${url}" alt="" style="max-width:100%;border-radius:8px;margin-top:10px">`, true);
+}
+function viewOnboard(token) {
+  let me = null, step = 0;
+  const ans = () => me.answers || {};
+  const input = ([k, t = 'text', req, def = '', hint = '']) => {
+    const v = ans()[k] ?? (k === 'Contact Number' ? me.mobile : k === 'Email ID' ? me.email : def) ?? '', id = 'ob_' + k.replace(/\W+/g, '_'), lab = `${esc(k.replace(/^Bank - /, ''))}${req ? ' *' : ''}`;
+    if (Array.isArray(t)) return `<div><label for="${id}">${lab}</label><select id="${id}" data-ob="${esc(k)}"><option value="">Choose</option>${t.map((o) => `<option ${v === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>`;
+    if (t === 'area') return `<div style="grid-column:1/-1"><label for="${id}">${lab}</label><textarea id="${id}" data-ob="${esc(k)}" rows="2">${esc(v)}</textarea></div>`;
+    const ty = t === 'date' ? 'date' : t === 'email' ? 'email' : t === 'tel' ? 'tel' : 'text', im = t === 'num' || t === 'tel' ? 'inputmode="numeric"' : '';
+    const masked = /^••••/.test(v);
+    return `<div><label for="${id}">${lab}</label><input id="${id}" type="${ty}" ${im} data-ob="${esc(k)}" value="${masked ? '' : esc(v)}" placeholder="${masked ? 'Saved (' + esc(v) + ')' : esc(hint)}" ${t === 'up' ? 'style="text-transform:uppercase"' : ''}></div>`;
+  };
+  const group = (g) => `<div class="kid"><b class="kidh">${esc(g.group)}</b>${g.rows.map((r, i) => `<div class="small muted" style="margin:8px 0 2px">${i + 1}.</div><div class="grid2">${r.map((k) => input([k, /Year|Age|Total Years/.test(k) ? 'num' : 'text'])).join('')}</div>`).join('')}</div>`;
+  const locked = () => me.status === 'submitted' && !me.reopened;
+  const paint = () => {
+    const [title, body] = OB_STEPS[step], docs = me.docs || {};
+    const pills = `<div class="stepper" style="margin:0 0 12px">${OB_STEPS.map(([t], i) => `<span class="${i < step ? 'done' : i === step ? 'now' : ''}" data-obgo="${i}" style="cursor:pointer">${esc(t)}</span>`).join('')}</div>`;
+    let inner;
+    if (body === 'docs') inner = `<p class="small muted" style="margin:0 0 8px">A clear photo or a PDF (up to 5 MB) for each. The four marked * are needed to submit.</p>${OB_DOCS.map(([k, l, req]) => `<div class="kid" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="grow"><b>${esc(l)}${req ? ' *' : ''}</b><div class="small">${docs[k] ? `<span class="ok">✓ Uploaded</span> · ${esc(docs[k].type || '')} · <button class="linkbtn" data-obv="${k}">View</button>${locked() ? '' : ` · <button class="linkbtn" data-obrm="${k}" style="color:#B3261E">Remove</button>`}` : '<span class="muted">Not uploaded</span>'}</div></div>${locked() ? '' : `<label class="btn ghost small" style="margin:0">${docs[k] ? 'Replace' : 'Upload'}<input type="file" accept="image/*,application/pdf" data-obup="${k}" style="display:none"></label>`}</div>`).join('')}`;
+    else if (body === 'submit') {
+      const need = OB_DOCS.filter((d) => d[2] && !docs[d[0]]).map((d) => d[1]);
+      inner = me.status === 'submitted' && !me.reopened ? `<div class="note" style="border-left:4px solid #1f7a4d;background:#E6F6EC">✓ <b>Submitted</b> on ${esc(istText(me.submittedAt))}. Thank you. HR will check your details and documents. To change anything, please contact HR.</div>`
+        : `${need.length ? `<div class="note" style="border-left:4px solid #E9A13B">Still to upload: <b>${esc(need.join(', '))}</b>.</div>` : ''}
+        <label style="display:flex;gap:10px;align-items:flex-start;font-weight:500;margin-top:10px"><input id="obdec" type="checkbox" style="width:20px;height:20px;min-height:20px;margin-top:2px;flex-shrink:0"> I declare that the details and documents I have given are true and complete. I understand that wrong information can lead to my appointment being cancelled.</label>
+        <button class="btn block" id="obsub" style="margin-top:12px">Submit my joining form</button>`;
+    } else inner = body.map((x) => (x.group ? group(x) : '')).join('') + (body.some((x) => !x.group) ? `<div class="grid2">${body.filter((x) => !x.group).map(input).join('')}</div>` : '');
+    render(loginShell('Joining form', `${esc(me.name)} · ${esc(me.empId)}`, `${pills}<p class="small muted" style="margin:0 0 10px">${esc(me.position || '')}${me.campus ? ' · ' + campusName(me.campus) + ' Campus' : ''}${me.doj ? ' · joining ' + esc(dmy(me.doj)) : ''}. Your answers are saved at every step, so you can stop and continue later with the same link.</p>
+      <h2 style="margin:4px 0 10px">${esc(title)}</h2>${inner}<div class="err" id="oberr"></div>
+      <div class="navrow" style="margin-top:12px">${step ? '<button class="btn ghost" id="obback">Back</button>' : ''}${step < OB_STEPS.length - 1 ? `<button class="btn grow" id="obnext">${locked() ? 'Next' : 'Save and continue'}</button>` : ''}</div>`, '',
+      'Questions? Smart Campus <a href="tel:+919677792342">96777 92342</a> · Star Campus <a href="https://wa.me/919498070404" target="_blank" rel="noopener">94980 70404</a> (WhatsApp)'));
+    if (locked()) $$('[data-ob]').forEach((x) => (x.disabled = true));
+    const collect = () => { const o = {}; $$('[data-ob]').forEach((x) => { let v = x.value.trim(); if (x.style.textTransform === 'uppercase') v = v.toUpperCase(); if (v || !/^••••/.test(ans()[x.dataset.ob] || '')) o[x.dataset.ob] = v; }); return o; };
+    const save = async (go) => { if (!locked() && $$('[data-ob]').length) { const r = await obCall({ action: 'obsave', token, answers: collect() }); me = r.me; } step = go; paint(); scrollTo(0, 0); };
+    if ($('#obnext')) $('#obnext').onclick = () => busy($('#obnext'), () => save(step + 1).catch((e) => ($('#oberr').textContent = e.message)));
+    if ($('#obback')) $('#obback').onclick = () => busy($('#obback'), () => save(step - 1).catch((e) => ($('#oberr').textContent = e.message)));
+    $$('[data-obgo]').forEach((b) => (b.onclick = () => save(Number(b.dataset.obgo)).catch((e) => ($('#oberr').textContent = e.message))));
+    $$('[data-obup]').forEach((inp) => (inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return; const k = inp.dataset.obup; $('#oberr').textContent = ''; toast('Uploading…');
+      try { const { blob, mime } = await prepareFile(f, k === 'photo'); const r = await obCall({ action: 'obupload', token, key: k, mime, data: await readAsBase64(blob) }); me = r.me; toast('Uploaded.'); paint(); }
+      catch (e) { $('#oberr').textContent = String(e.message || e).replace("the child's photo", 'your photo'); }
+    }));
+    $$('[data-obv]').forEach((b) => (b.onclick = () => busy(b, async () => { try { showFile(OB_DOCS.find((d) => d[0] === b.dataset.obv)[1], await obCall({ action: 'obdoc', token, key: b.dataset.obv })); } catch (e) { toast(e.message); } })));
+    $$('[data-obrm]').forEach((b) => (b.onclick = () => busy(b, async () => { try { me = (await obCall({ action: 'obdoc', token, key: b.dataset.obrm, remove: true })).me; paint(); } catch (e) { toast(e.message); } })));
+    if ($('#obsub')) $('#obsub').onclick = () => busy($('#obsub'), async () => {
+      try { me = (await obCall({ action: 'obsave', token, answers: {}, submit: true, declare: $('#obdec').checked })).me; paint(); }
+      catch (e) { $('#oberr').textContent = e.message; }
+    });
+  };
+  render(loginShell('Joining form', 'Elite Global School', '<p class="muted">Opening your form…</p>'));
+  obCall({ action: 'obget', token }).then((r) => { me = r.me; if (me.status === 'submitted' && !me.reopened) step = OB_STEPS.length - 1; paint(); })
+    .catch((e) => render(loginShell('Joining form', 'Elite Global School', `<p class="err">${esc(e.message)}</p><p class="small muted">Please ask HR to send you a new link.</p>`)));
+}
+// HR: the WhatsApp message with a person's joining-form link
+const obWa = (x, token) => `https://wa.me/91${mobile10(x.mobile || x.phone)}?text=${encodeURIComponent(`Assalamu Alaikum WRWB and Warm Greetings, ${x.name},\n\nWelcome to Elite Global School. Your Employee ID is *${x.empId || x.employeeId}*.\n\nPlease fill in your joining form and upload your documents here (keep your Aadhaar, PAN and bank passbook ready):\n${appLink('onboard=' + token)}\n\nYou can save and continue later with the same link.\n\n— HR, Elite Global School`)}`;
+async function obLinkBox(body, x) {
+  const r = await callAppr({ action: 'oblink', ...body });
+  const url = appLink('onboard=' + r.token);
+  const m = modalBox('Joining form link', `<p class="small">For <b>${esc(x.name)}</b> · ${esc(r.empId)}. The link opens their own form; they can save and continue later. Status: <b>${esc(r.status)}</b>.</p>
+    <div class="row" style="gap:8px;margin-top:8px"><a class="btn small" target="_blank" rel="noopener" href="${esc(obWa({ ...x, empId: r.empId }, r.token))}">Send on WhatsApp</a><button class="btn ghost small" id="obcp">Copy link</button></div>`);
+  $('#obcp', m).onclick = () => { navigator.clipboard?.writeText(url); toast('Link copied.'); };
+}
+// HR: every joining form and where it stands
+async function obListCard(box) {
+  box.innerHTML = '<div class="card"><h2>Joining forms</h2><p class="muted small">Loading…</p></div>';
+  let list = [];
+  try { list = (await callAppr({ action: 'oblist' })).list; } catch (e) { box.innerHTML = `<div class="card"><h2>Joining forms</h2><p class="err">${esc(niceError(e))}</p></div>`; return; }
+  const st = (x) => x.status === 'submitted' ? '<span class="pill g">Submitted</span>' : x.status === 'draft' ? '<span class="pill y">Filling in</span>' : '<span class="pill">Link sent</span>';
+  box.innerHTML = `<div class="card" data-fold data-key="ob-list"><h2>Joining forms <span class="pill">${list.length}</span> <span class="fsum">${list.filter((x) => x.status === 'submitted').length} submitted</span></h2>
+    <div class="scroll"><table class="srt"><tr><th>Employee ID</th><th>Name</th><th>Position</th><th>Status</th><th>Answers</th><th>Documents</th><th>Submitted</th><th></th></tr>
+    ${list.sort((a, b) => String(a.empId).localeCompare(String(b.empId))).map((x) => `<tr><td><b>${esc(x.empId)}</b></td><td>${esc(x.name)}</td><td class="small">${esc(x.position || '')}</td><td>${st(x)}</td><td>${x.filled || 0}</td>
+      <td class="small">${x.docs.length}/13 ${x.docs.map((k) => `<button class="linkbtn" data-obhv="${esc(x.empId)}|${esc(k)}">${esc((OB_DOCS.find((d) => d[0] === k) || [, k])[1].split(' (')[0])}</button>`).join(' · ')}</td>
+      <td class="nowrap small">${esc(x.submittedAt ? dmy(x.submittedAt.slice(0, 10)) : '–')}</td>
+      <td class="nowrap"><button class="linkbtn" data-oblk="${esc(x.empId)}">Link</button>${x.status === 'submitted' ? ` · <button class="linkbtn" data-obro="${esc(x.empId)}">Re-open</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">No joining forms yet. Give a selected candidate an Employee ID, then send the link.</td></tr>'}</table></div>
+    <div class="row" style="gap:8px;margin-top:10px;align-items:end"><div><label for="obeid">Existing staff with details missing</label><input id="obeid" placeholder="Employee ID, e.g. EGS045" style="text-transform:uppercase"></div><button class="btn ghost small" id="obeg">Send joining form</button></div></div>`;
+  $$('[data-obhv]', box).forEach((b) => (b.onclick = () => busy(b, async () => { const [id, k] = b.dataset.obhv.split('|'); try { showFile(`${id} · ${(OB_DOCS.find((d) => d[0] === k) || [, k])[1]}`, await callAppr({ action: 'obdoc', empId: id, key: k })); } catch (e) { toast(niceError(e)); } })));
+  $$('[data-oblk]', box).forEach((b) => (b.onclick = () => busy(b, async () => { const x = list.find((y) => y.empId === b.dataset.oblk); try { await obLinkBox(x.cand ? { cand: x.cand } : { empId: x.empId }, x); } catch (e) { toast(niceError(e)); } })));
+  $$('[data-obro]', box).forEach((b) => (b.onclick = () => busy(b, async () => { if (!await askConfirm('Re-open this form so the person can correct it? They submit it again afterwards.')) return; try { await callAppr({ action: 'obreopen', empId: b.dataset.obro }); toast('Re-opened.'); obListCard(box); } catch (e) { toast(niceError(e)); } })));
+  $('#obeg', box).onclick = () => busy($('#obeg', box), async () => {
+    const id = $('#obeid', box).value.trim().toUpperCase(); if (!/^EGS\d{3,4}A?$/.test(id)) return toast('Enter the Employee ID, e.g. EGS045.');
+    try { const s = await getDoc(doc(db, 'staff', id)); if (!s.exists()) return toast(id + ' is not in the staff list.'); await obLinkBox({ empId: id }, { name: s.data().name, mobile: s.data().mobile }); obListCard(box); } catch (e) { toast(niceError(e)); }
   });
 }
 function candidateView(c, done) {
@@ -7187,7 +7307,11 @@ function candidateView(c, done) {
       ${!closed && idx <= 6 ? `<div class="grid2" style="margin-top:6px"><div><label>Decision</label><select id="dd"><option value="">Choose</option>${['Selected', 'On hold', 'Rejected'].map((o) => `<option ${c.decision === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>${fld('dsal', 'Offered salary (₹/month)', c.offeredSalary || '')}${fld('dj', 'Joining date', c.joiningDate || '', 'type="date"')}${fld('dr', 'Reason (if on hold / rejected)', '')}</div><button class="btn small" id="dsave" style="margin-top:6px">Save decision</button>` : ''}</div>` : ''}
     ${idx >= 6 ? `<div class="kid"><b class="kidh">Offer &amp; onboarding</b>${c.joiningDate ? ` <span class="small muted">joining ${esc(dmy(c.joiningDate))}</span>` : ''}
       ${ONBOARD.map((k) => `<label class="row" style="gap:8px;align-items:center;margin:4px 0;font-size:14px"><input type="checkbox" data-ob="${esc(k)}" ${ob[k] ? 'checked' : ''} ${closed ? 'disabled' : ''} style="width:auto;min-height:0">${esc(k)}${ob[k] ? ` <span class="small muted">${esc(dmy(ob[k]))}</span>` : ''}</label>`).join('')}
-      ${c.stage !== 'Joined' && !closed ? `<div class="grid2" style="margin-top:6px">${fld('jid', 'Employee ID (e.g. EGS112)', c.employeeId || '')}${fld('jd', 'Joined on', c.joiningDate || todayIso(), 'type="date"')}</div><button class="btn small" id="joined" style="margin-top:6px">Mark joined → add to the staff list</button>` : c.employeeId ? `<p class="small">Employee ID <b>${esc(c.employeeId)}</b> · joined ${esc(dmy(c.joinedOn))}</p>` : ''}</div>` : ''}
+      <div class="note" style="margin-top:8px">${c.employeeId ? `Employee ID <b>${esc(c.employeeId)}</b>${c.joiningForm ? ` · joining form: <b>${esc(c.joiningForm)}</b>` : ''}${c.stage === 'Joined' ? ` · joined ${esc(dmy(c.joinedOn))}` : ''} <button class="btn ghost small" id="cobl" style="margin-left:6px">Joining form link</button>`
+        : !closed ? '<button class="btn small" id="cgid">Give Employee ID</button> <span class="small muted">the next free number, checked against the Employee Master – never given twice</span>' : ''}</div>
+      ${c.stage !== 'Joined' && !closed && c.employeeId ? `<div class="grid2" style="margin-top:6px"><div><label for="jdp">Department</label><select id="jdp">${['Teaching', 'Non Teaching', 'Arabic', 'Management'].map((o) => `<option ${o === (c.department || (/TGT|PRT|PGT|teacher|PET|PE\b|coach/i.test(c.position || '') ? 'Teaching' : /arabic|quran|ustad|hifz/i.test(c.position || '') ? 'Arabic' : 'Non Teaching')) ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
+        <div><label for="jgn">Gender</label><select id="jgn"><option value="">Choose</option>${['Male', 'Female'].map((o) => `<option ${c.gender === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>${fld('jd', 'Joined on', c.joiningDate || todayIso(), 'type="date"')}</div>
+        <button class="btn small" id="joined" style="margin-top:6px">Mark joined → Employee Master, leave and payroll</button>` : ''}</div>` : ''}
     <div class="row" style="margin-top:10px;gap:8px">${!closed ? '<button class="btn ghost small" id="cedit">Edit details</button><button class="btn ghost small" id="crej" style="color:#B3261E;border-color:#B3261E">Reject</button><button class="btn ghost small" id="cwd">Withdrawn</button>' + (c.status === 'On hold' ? '<button class="btn ghost small" id="cact">Back to active</button>' : '') : '<button class="btn ghost small" id="cact">Re-open</button>'}</div>
     <div class="kid"><b class="kidh">History</b>${(c.history || []).slice().reverse().map((h) => `<div class="small">${esc(dmy(h.at))} · ${esc(h.what)}${h.by ? ' · ' + esc(h.by) : ''}</div>`).join('') || '<div class="small muted">–</div>'}</div>`, true);
   const save = async (ch, what) => { await updateDoc(doc(db, 'candidates', c.id), { ...ch, updated: serverTimestamp(), history: arrayUnion(historyEntry(what)) }); Object.assign(c, ch); m.remove(); toast('Saved.'); done(); };
@@ -7213,13 +7337,19 @@ function candidateView(c, done) {
     try { await save(ch, `Decision: ${d}${ch.statusReason ? ' – ' + ch.statusReason : ''}`); } catch (e) { toast(niceError(e)); }
   });
   $$('[data-ob]', m).forEach((cb) => (cb.onchange = async () => { const ob2 = { ...(c.onboarding || {}), [cb.dataset.ob]: cb.checked ? todayIso() : '' }; try { await updateDoc(doc(db, 'candidates', c.id), { onboarding: ob2, stage: c.stage === 'Offer' ? 'Onboarding' : c.stage, updated: serverTimestamp() }); c.onboarding = ob2; toast('Saved.'); } catch (e) { toast(niceError(e)); } }));
+  if ($('#cgid', m)) $('#cgid', m).onclick = () => busy($('#cgid', m), async () => {
+    if (!await askConfirm(`Give ${c.name} the next free Employee ID? It is reserved for them and cannot be given to anyone else.`)) return;
+    try { const r = await callAppr({ action: 'empid', cand: c.id }); await save({ employeeId: r.id, stage: c.stage === 'Offer' ? 'Onboarding' : c.stage }, `Employee ID ${r.id} given`); toast(`Employee ID ${r.id}. Now send the joining form link.`); } catch (e) { toast(niceError(e)); }
+  });
+  if ($('#cobl', m)) $('#cobl', m).onclick = () => busy($('#cobl', m), async () => { try { await obLinkBox({ cand: c.id }, { name: c.name, mobile: c.phone }); } catch (e) { toast(niceError(e)); } });
   if ($('#joined', m)) $('#joined', m).onclick = () => busy($('#joined', m), async () => {
-    const eid = $('#jid', m).value.trim(), jd = $('#jd', m).value;
-    if (!eid) return toast('Enter the Employee ID.');
+    const eid = c.employeeId, jd = $('#jd', m).value, dep = $('#jdp', m).value, gen = $('#jgn', m).value;
+    if (!eid) return toast('Give the Employee ID first.'); if (!jd) return toast('Enter the joining date.'); if (!gen) return toast('Choose the gender.');
     try {
-      await setDoc(doc(db, 'staff', eid.replace(/[^\w-]/g, '_')), { empId: eid, name: c.name, designation: c.position, campus: c.campus, mobile: c.phone, email: c.email || '', doj: jd, qualification: c.qualification || '', empType: 'Probation', active: true, access: 'none', appMaster: true, source: 'Recruitment ' + c.no, updated: serverTimestamp() }, { merge: true });
-      await save({ stage: 'Joined', employeeId: eid, joinedOn: jd, status: 'Joined', onboarding: { ...(c.onboarding || {}), 'Added to the staff list (Employee ID)': todayIso() } }, `Joined – Employee ID ${eid}`);
-      toast(`${c.name} added to Staff & logins. Give them access there to email their login.`);
+      const r = await callAppr({ action: 'objoin', cand: c.id, joinedOn: jd, department: dep, gender: gen });
+      await setDoc(doc(db, 'staff', eid), { empId: eid, name: String(c.name || '').toUpperCase(), designation: c.position, department: dep, gender: gen, campus: c.campus, mobile: c.phone, email: c.email || '', doj: jd, qualification: c.qualification || '', empType: 'Probation', active: true, access: 'none', appMaster: true, source: 'Recruitment ' + (c.no || c.id), updated: serverTimestamp() }, { merge: true });
+      await save({ stage: 'Joined', joinedOn: jd, department: dep, gender: gen, status: 'Joined', onboarding: { ...(c.onboarding || {}), 'Added to the staff list (Employee ID)': todayIso(), 'Joined on the joining date': todayIso() } }, `Joined – ${eid} ${r.isNew ? 'added to' : 'updated in'} the Employee Master`);
+      toast(`${c.name} (${eid}) is in the Employee Master and Staff & logins. Give app access there.`);
     } catch (e) { toast(niceError(e)); }
   });
   if ($('#cedit', m)) $('#cedit', m).onclick = () => { m.remove(); getDocs(collection(db, 'vacancies')).then((x) => candidateForm(c, x.docs.map((d) => ({ id: d.id, ...d.data() })), done)); };

@@ -26,7 +26,7 @@ function doPost(e) {
   try {
     const b = JSON.parse(e.postData.contents || '{}');
     const fn = ACTIONS[b.action];
-    const me = b.action === 'verify' ? null : who_(b.idToken);
+    const me = PUBLIC_[b.action] ? null : who_(b.idToken);
     if (!fn) throw new Error('Unknown request.');
     out = Object.assign({ ok: true }, fn(b, me) || {});
   } catch (err) {
@@ -35,6 +35,7 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
 
+const PUBLIC_ = { verify: 1, obget: 1, obsave: 1, obupload: 1, obdoc: 1 };   // the joining form is opened from a personal link, not a login
 const ACTIONS = {
   // ---- Management sends a PDF for approval ----
   create: function (b, me) {
@@ -284,6 +285,247 @@ const ACTIONS = {
   },
 };
 
+// =====================================================================================================
+// Joining (new staff). The Employee ID is the one key everywhere: Employee Master, Joining Details,
+// Staff Documents, the app's staff list, letters, leave and payroll all find a person by it.
+// Google Sheets stay the backend: the app writes rows here; nothing is matched by name.
+// =====================================================================================================
+const EMP_SHEET = '1lc5ZM3Qqhsau6n1onKzJ3w86Uj4HAIM7vjcB2_YC7Ns', EMP_TAB = 'Employee Master', EMP_DOCS_TAB = 'Staff Documents';
+const DETAILS_SHEET = '1JeXws9E6wqTuoiG-LnyNxckinVhv8mittTOvkRXvkEo', DETAILS_TAB = 'Joining Details (app)';
+const OB_DOCS = { photo: 'Passport Size Photo', ration: 'Ration Card', edu: 'Highest Educational Degree Certificate', prof: 'Highest Professional Degree Certificate',
+  medical: 'Medical Fitness Certificate', aadhaar: 'Aadhar Card', residence: 'Proof of Residence', pan: 'PAN Card', bank: 'Bank Passbook', service: 'Service Certificate',
+  payslip: 'Pay Slip / Salary Certificate (previous employer)', relieving: 'Relieving Letter (previous employer)', other: 'Other document' };
+const OB_SECRET = { 'Aadhar Number': 1, 'PAN Number': 1, 'Bank - Account Number': 1 };   // kept in the Sheet; only the last 4 stay in the app
+
+function mustHr_(me) { if (['admin', 'hr'].indexOf(me.role) < 0) throw new Error('Only HR or Management can do this.'); }
+function lock_(fn) { const l = LockService.getScriptLock(); l.waitLock(30000); try { return fn(); } finally { l.releaseLock(); } }
+function empSheet_() { return SpreadsheetApp.openById(EMP_SHEET).getSheetByName(EMP_TAB); }
+// Find a column by its heading (exact first, then "starts with", ignoring case and spaces)
+function colOf_(h, name) {
+  const n = function (x) { return String(x).toLowerCase().replace(/\s+/g, ' ').trim(); }, t = n(name);
+  let i = h.map(n).indexOf(t); if (i >= 0) return i;
+  for (i = 0; i < h.length; i++) if (n(h[i]).indexOf(t) === 0) return i;
+  return -1;
+}
+function rowOfId_(sh, h, id) {
+  const c = colOf_(h, 'Employee ID'); if (c < 0) throw new Error('The sheet has no "Employee ID" column.');
+  const last = sh.getLastRow(); if (last < 2) return -1;
+  const v = sh.getRange(2, c + 1, last - 1, 1).getDisplayValues();
+  for (let i = 0; i < v.length; i++) if (String(v[i][0]).trim().toUpperCase() === id) return i + 2;
+  return -1;
+}
+// Writes the given columns of one person's row (found by Employee ID; a new row if absent). Never adds columns to a live sheet unless allowed.
+function upsertById_(sh, id, obj, addCols) {
+  let h = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0];
+  if (addCols) { const miss = Object.keys(obj).filter(function (k) { return colOf_(h, k) < 0; }); if (miss.length) { sh.getRange(1, h.length + 1, 1, miss.length).setValues([miss]); h = h.concat(miss); } }
+  let r = rowOfId_(sh, h, id); const isNew = r < 0;
+  if (isNew) r = sh.getLastRow() + 1;
+  Object.keys(obj).forEach(function (k) { const c = colOf_(h, k); if (c >= 0 && obj[k] !== undefined) sh.getRange(r, c + 1).setValue(obj[k]); });
+  return { row: r, isNew: isNew };
+}
+// A value the sheet already uses (e.g. "Smart Campus"), so new rows match the old ones exactly
+function sheetValue_(sh, col, re, fallback) {
+  const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0], c = colOf_(h, col); if (c < 0 || sh.getLastRow() < 2) return fallback;
+  const v = sh.getRange(2, c + 1, sh.getLastRow() - 1, 1).getDisplayValues().map(function (x) { return String(x[0]).trim(); }).filter(function (x) { return re.test(x); });
+  if (!v.length) return fallback; const n = {}; v.forEach(function (x) { n[x] = (n[x] || 0) + 1; });
+  return Object.keys(n).sort(function (a, b) { return n[b] - n[a]; })[0];
+}
+const txt_ = function (v) { v = String(v == null ? '' : v).trim(); return /^\d{7,}$/.test(v) ? "'" + v : v; };   // long numbers stay exact (Aadhaar, account numbers)
+const dt_ = function (iso) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : ''; };
+function campusText_(sh, c) { return c === 'STAR' ? sheetValue_(sh, 'Campus', /star/i, 'Star Campus') : c === 'BOTH' ? sheetValue_(sh, 'Campus', /both/i, 'Both Campuses') : sheetValue_(sh, 'Campus', /smart/i, 'Smart Campus'); }
+function listIds_(col) {
+  const out = []; let pt = '';
+  do { const j = fsReq_('get', FS + col + '?pageSize=300&mask.fieldPaths=empId' + (pt ? '&pageToken=' + pt : '')) || {}; (j.documents || []).forEach(function (d) { out.push(d.name.split('/').pop()); }); pt = j.nextPageToken || ''; } while (pt);
+  return out;
+}
+function nextEmpId_() {
+  const sh = empSheet_(), h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0], c = colOf_(h, 'Employee ID');
+  const ids = sh.getRange(2, c + 1, Math.max(1, sh.getLastRow() - 1), 1).getDisplayValues().map(function (x) { return String(x[0]).trim().toUpperCase(); })
+    .concat(listIds_('empIds'), listIds_('staff').map(function (x) { return x.toUpperCase(); }));
+  let max = 0; ids.forEach(function (x) { const m = /^EGS(\d+)$/.exec(x); if (m) max = Math.max(max, Number(m[1])); });
+  return 'EGS' + String(max + 1).padStart(3, '0');
+}
+
+Object.assign(ACTIONS, {
+  // ---- HR gives a selected candidate the next free Employee ID (reserved at once, so it can never be given twice) ----
+  empid: function (b, me) {
+    mustHr_(me);
+    const cand = String(b.cand || ''); if (!/^[\w-]{4,40}$/.test(cand)) throw new Error('Unknown candidate.');
+    const c = fsGet_('candidates/' + cand); if (!c) throw new Error('Unknown candidate.');
+    if (c.data.employeeId) return { id: c.data.employeeId };
+    if (['Offer', 'Onboarding'].indexOf(c.data.stage) < 0) throw new Error('The Employee ID is given after the candidate is selected.');
+    return lock_(function () {
+      const id = nextEmpId_();
+      fsReq_('post', FS + 'empIds?documentId=' + id, { fields: toFields_({ empId: id, name: c.data.name || '', cand: cand, by: me.name, at: new Date().toISOString() }) });
+      fsPatch_('candidates/' + cand, { employeeId: id, empIdAt: new Date().toISOString() });
+      return { id: id };
+    });
+  },
+  // ---- Mark joined: the person's row goes into the Employee Master (the leave portal) with the same Employee ID ----
+  objoin: function (b, me) {
+    mustHr_(me);
+    const cand = String(b.cand || ''), c = /^[\w-]{4,40}$/.test(cand) && fsGet_('candidates/' + cand); if (!c) throw new Error('Unknown candidate.');
+    const x = c.data, id = String(x.employeeId || ''); if (!/^EGS\d{3,4}$/.test(id)) throw new Error('Give the Employee ID first.');
+    return lock_(function () {
+      const sh = empSheet_(), h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0], r = rowOfId_(sh, h, id);
+      if (r > 0) { const nm = String(sh.getRange(r, colOf_(h, 'Employee Name') + 1).getDisplayValue()).trim(); if (nm && nm.toLowerCase() !== String(x.name).toLowerCase()) throw new Error(id + ' is already used for ' + nm + ' in the Employee Master. Please check.'); }
+      const row = { 'Employee Name': String(x.name || '').toUpperCase(), 'Designation': x.position || '', 'Campus': campusText_(sh, x.campus), 'Department': b.department || '', 'Gender': b.gender || undefined,
+        'Employee ID': id, 'Employment Status': sheetValue_(sh, 'Employment Status', /probation/i, 'Probation'), 'Email': x.email || '', 'Mobile Number': txt_(x.phone),
+        'Date of Joining': dt_(b.joinedOn), 'Active Status': sheetValue_(sh, 'Active Status', /^active$/i, 'Active'), 'Added On': new Date(), 'Source': 'App – recruitment ' + cand };
+      const out = upsertById_(sh, id, row, false);
+      return { row: out.row, isNew: out.isNew };
+    });
+  },
+  // ---- A personal joining-form link (for a new joiner, or for existing staff whose details are missing) ----
+  oblink: function (b, me) {
+    mustHr_(me);
+    let who;
+    if (b.cand) { const c = fsGet_('candidates/' + String(b.cand)); if (!c) throw new Error('Unknown candidate.'); if (!c.data.employeeId) throw new Error('Give the Employee ID first.');
+      who = { empId: c.data.employeeId, cand: String(b.cand), name: c.data.name || '', mobile: c.data.phone || '', email: c.data.email || '', position: c.data.position || '', campus: c.data.campus || '', doj: c.data.joiningDate || '' };
+    } else {
+      const id = String(b.empId || '').toUpperCase(); if (!/^EGS\d{3,4}A?$/.test(id)) throw new Error('Unknown Employee ID.');
+      const s = fsGet_('staff/' + id); if (!s) throw new Error(id + ' is not in the staff list.');
+      who = { empId: id, cand: '', name: s.data.name || '', mobile: s.data.mobile || '', email: s.data.email || '', position: s.data.designation || '', campus: s.data.campus || '', doj: s.data.doj || '' };
+    }
+    const old = fsGet_('onboard/' + who.empId);
+    if (old && old.data.token && !b.renew) return { token: old.data.token, empId: who.empId, status: old.data.status || 'sent' };
+    const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '').slice(0, 8);
+    fsPatch_('onboard/' + who.empId, Object.assign({}, who, { token: token, tokenHash: hash_(token), status: old ? old.data.status || 'sent' : 'sent', sentBy: me.name, sentAt: new Date().toISOString(),
+      expires: new Date(Date.now() + 45 * 864e5).toISOString() }));
+    return { token: token, empId: who.empId, status: 'sent' };
+  },
+  // ---- The joiner opens their link ----
+  obget: function (b) { const o = obOf_(b); return { me: obPublic_(o.data) }; },
+  // ---- Save a step (draft), or submit the whole form ----
+  obsave: function (b) {
+    const o = obOf_(b), d = o.data; if (d.status === 'submitted' && !d.reopened) throw new Error('Your form is already submitted. Please contact HR to change anything.');
+    const ans = Object.assign({}, d.answers || {}), inp = b.answers || {};
+    Object.keys(inp).forEach(function (k) { if (/^[\w ()\/&%.,'-]{2,80}$/.test(k)) ans[k] = String(inp[k] == null ? '' : inp[k]).slice(0, 600); });
+    const ch = { answers: ans, savedAt: new Date().toISOString(), status: d.status === 'submitted' ? 'submitted' : 'draft' };
+    if (b.submit) {
+      const need = ['Date of Birth', 'Gender', 'Blood Group', 'Contact Number', 'Emergency Contact Number', 'Present Residential Address', 'Permanent Address', 'Aadhar Number', 'PAN Number', 'Bank - Name (as per Bank Passbook)', 'Bank - Name of the Bank', 'Bank - Account Number', 'Bank - IFSC Code'];
+      const miss = need.filter(function (k) { return !String(ans[k] || '').trim(); }); if (miss.length) throw new Error('Please fill in: ' + miss.join(', ') + '.');
+      if (!/^\d{12}$/.test(String(ans['Aadhar Number']).replace(/\s/g, ''))) throw new Error('The Aadhaar number must have 12 digits.');
+      if (!/^[A-Z]{5}\d{4}[A-Z]$/.test(String(ans['PAN Number']).toUpperCase())) throw new Error('Please check the PAN number (e.g. ABCDE1234F).');
+      if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(String(ans['Bank - IFSC Code']).toUpperCase())) throw new Error('Please check the IFSC code (11 characters, e.g. SBIN0001234).');
+      if (!(d.docs || {}).photo || !(d.docs || {}).aadhaar || !(d.docs || {}).pan || !(d.docs || {}).bank) throw new Error('Please upload at least your photo, Aadhaar card, PAN card and bank passbook.');
+      if (!b.declare) throw new Error('Please tick the declaration.');
+      obToSheets_(d, ans);
+      ch.status = 'submitted'; ch.submittedAt = new Date().toISOString(); ch.reopened = false;
+      Object.keys(OB_SECRET).forEach(function (k) { const v = String(ans[k] || '').replace(/\s/g, ''); ans[k] = v ? '••••' + v.slice(-4) : ''; });
+      ch.answers = ans;
+      if (d.cand) { try { const c = fsGet_('candidates/' + d.cand), ob = Object.assign({}, (c && c.data.onboarding) || {}), t = new Date().toISOString().slice(0, 10);
+        ['Certificates and ID copies collected', 'Photo, bank and PAN details'].forEach(function (k) { if (!ob[k]) ob[k] = t; });
+        fsPatch_('candidates/' + d.cand, { onboarding: ob, joiningForm: 'Submitted ' + t }); } catch (e) { /* the ticks are a convenience */ } }
+      hrNote_('Joining form submitted', d.name + ' (' + d.empId + ') filled in the joining form and documents.', d.empId);
+    }
+    fsPatch_('onboard/' + d.empId, ch);
+    return { me: obPublic_(Object.assign({}, d, ch)) };
+  },
+  // ---- One document from the joiner (a photo or a PDF; the old one goes to the Drive bin) ----
+  obupload: function (b) {
+    const o = obOf_(b), d = o.data, key = String(b.key || ''); if (!OB_DOCS[key]) throw new Error('Unknown document.');
+    if (d.status === 'submitted' && !d.reopened) throw new Error('Your form is already submitted. Please contact HR to change anything.');
+    const mime = b.mime === 'application/pdf' ? 'application/pdf' : 'image/jpeg', bytes = Utilities.base64Decode(String(b.data || ''));
+    if (bytes.length < 500) throw new Error('This file is empty.'); if (bytes.length > 6 * 1024 * 1024) throw new Error('This file is larger than 6 MB.');
+    const docs = Object.assign({}, d.docs || {});
+    if (docs[key] && docs[key].fileId) { try { DriveApp.getFileById(docs[key].fileId).setTrashed(true); } catch (e) { /* already gone */ } }
+    const name = d.empId + ' – ' + OB_DOCS[key] + (mime === 'application/pdf' ? '.pdf' : '.jpg');
+    const f = staffFolder_(d).createFile(Utilities.newBlob(bytes, mime, name));
+    docs[key] = { fileId: f.getId(), name: name, size: bytes.length, type: mime === 'application/pdf' ? 'PDF' : 'Photo', at: new Date().toISOString() };
+    fsPatch_('onboard/' + d.empId, { docs: docs, status: d.status === 'submitted' ? 'submitted' : 'draft', savedAt: new Date().toISOString() });
+    return { me: obPublic_(Object.assign({}, d, { docs: docs })) };
+  },
+  // ---- See or take off a joining document: the joiner (by their link) or HR / Management ----
+  obdoc: function (b) {
+    let d;
+    if (b.token) d = obOf_(b).data; else { const me = who_(b.idToken); mustHr_(me); const x = fsGet_('onboard/' + String(b.empId || '').toUpperCase()); if (!x) throw new Error('No joining form for this Employee ID.'); d = x.data; }
+    const m = (d.docs || {})[String(b.key || '')]; if (!m) throw new Error('This document is not uploaded.');
+    if (b.remove) {
+      if (!b.token) throw new Error('Only the joiner can take a document off.');
+      if (d.status === 'submitted' && !d.reopened) throw new Error('Your form is already submitted. Please contact HR to change anything.');
+      try { DriveApp.getFileById(m.fileId).setTrashed(true); } catch (e) { /* already gone */ }
+      const docs = Object.assign({}, d.docs); delete docs[b.key]; fsPatch_('onboard/' + d.empId, { docs: docs });
+      return { me: obPublic_(Object.assign({}, d, { docs: docs })) };
+    }
+    const bl = DriveApp.getFileById(m.fileId).getBlob();
+    return { mime: bl.getContentType(), data: Utilities.base64Encode(bl.getBytes()), name: m.name };
+  },
+  // ---- HR: status of every joining form; re-open one so the person can correct it ----
+  oblist: function (b, me) {
+    mustHr_(me);
+    const out = []; let pt = '';
+    do { const j = fsReq_('get', FS + 'onboard?pageSize=300' + (pt ? '&pageToken=' + pt : '')) || {};
+      (j.documents || []).forEach(function (x) { const d = fromFields_(x.fields || {}); out.push({ empId: d.empId, cand: d.cand, name: d.name, mobile: d.mobile, position: d.position, campus: d.campus, status: d.status, sentAt: d.sentAt, savedAt: d.savedAt, submittedAt: d.submittedAt, token: d.token,
+        docs: Object.keys(d.docs || {}), filled: Object.keys(d.answers || {}).filter(function (k) { return String(d.answers[k] || '').trim(); }).length }); });
+      pt = j.nextPageToken || ''; } while (pt);
+    return { list: out };
+  },
+  obreopen: function (b, me) {
+    mustHr_(me); const id = String(b.empId || '').toUpperCase(), x = fsGet_('onboard/' + id); if (!x) throw new Error('No joining form for this Employee ID.');
+    fsPatch_('onboard/' + id, { reopened: true, status: 'draft' }); return {};
+  },
+});
+function obOf_(b) {
+  const t = String(b.token || ''); if (!/^[a-f0-9]{40}$/.test(t)) throw new Error('This link is not valid. Please ask HR for a new one.');
+  const j = fsReq_('post', FS.slice(0, -1) + ':runQuery', { structuredQuery: { from: [{ collectionId: 'onboard' }], where: { fieldFilter: { field: { fieldPath: 'tokenHash' }, op: 'EQUAL', value: { stringValue: hash_(t) } } }, limit: 1 } });
+  const hit = (j || []).filter(function (r) { return r.document; })[0];
+  if (!hit) throw new Error('This link is not valid any more. Please ask HR for a new one.');
+  const d = fromFields_(hit.document.fields || {});
+  if (d.token !== t) throw new Error('This link is not valid any more. Please ask HR for a new one.');
+  if (d.status !== 'submitted' && d.expires && Date.parse(d.expires) < Date.now()) throw new Error('This link has expired. Please ask HR for a new one.');
+  return { data: d };
+}
+function obPublic_(d) {
+  const docs = {}; Object.keys(d.docs || {}).forEach(function (k) { const m = d.docs[k]; docs[k] = { name: m.name, type: m.type, size: m.size, at: m.at }; });
+  return { empId: d.empId, name: d.name, mobile: d.mobile, email: d.email, position: d.position, campus: d.campus, doj: d.doj, status: d.status || 'sent', submittedAt: d.submittedAt || '', reopened: !!d.reopened, answers: d.answers || {}, docs: docs };
+}
+// The person's own Drive folder: "EGS Staff Files / EGS114 – NAME"
+function staffFolder_(d) {
+  const P = PropertiesService.getScriptProperties(); let root;
+  try { root = DriveApp.getFolderById(P.getProperty('STAFF_FOLDER')); } catch (e) { root = DriveApp.createFolder('EGS Staff Files (do not edit)'); P.setProperty('STAFF_FOLDER', root.getId()); }
+  const name = d.empId + ' – ' + String(d.name || '').toUpperCase(), it = root.getFolders();
+  while (it.hasNext()) { const f = it.next(); if (f.getName().indexOf(d.empId + ' ') === 0) { if (f.getName() !== name) f.setName(name); return f; } }
+  return root.createFolder(name);
+}
+// On submit: one row in "Joining Details (app)", the matching Employee Master columns, and each document in Staff Documents – all by Employee ID
+function obToSheets_(d, ans) {
+  lock_(function () {
+    const ds = SpreadsheetApp.openById(DETAILS_SHEET); let tab = ds.getSheetByName(DETAILS_TAB);
+    if (!tab) { tab = ds.insertSheet(DETAILS_TAB); tab.getRange(1, 1, 1, 4).setValues([['Employee ID', 'Employee Name', 'Candidate No', 'Submitted On']]); tab.setFrozenRows(1); }
+    const row = { 'Employee ID': d.empId, 'Employee Name': String(d.name || '').toUpperCase(), 'Candidate No': d.cand || '', 'Submitted On': new Date() };
+    Object.keys(ans).forEach(function (k) { row[k] = txt_(ans[k]); });
+    Object.keys(OB_DOCS).forEach(function (k) { row['Doc – ' + OB_DOCS[k]] = (d.docs || {})[k] ? 'https://drive.google.com/file/d/' + d.docs[k].fileId + '/view' : ''; });
+    upsertById_(tab, d.empId, row, true);
+
+    const sh = empSheet_(), h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    if (rowOfId_(sh, h, d.empId) > 0) {
+      const A = function (k) { const v = String(ans[k] || '').trim(); return v ? txt_(v) : undefined; };
+      upsertById_(sh, d.empId, { 'Gender': A('Gender'), 'Aadhar No': A('Aadhar Number') && txt_(String(ans['Aadhar Number']).replace(/\s/g, '')), 'PAN No': A('PAN Number') && String(ans['PAN Number']).toUpperCase(),
+        'Bank Name': A('Bank - Name of the Bank'), 'Account Number': A('Bank - Account Number') && txt_(String(ans['Bank - Account Number']).replace(/\s/g, '')), 'IFSC Code': A('Bank - IFSC Code') && String(ans['Bank - IFSC Code']).toUpperCase(),
+        'Name as per': A('Bank - Name (as per Bank Passbook)'), 'UAN No': A('UAN Number (if applicable)'), 'ESIC No': A('ESIC Number (if applicable)'), 'Email': A('Email ID') }, false);
+    }
+    const dt = SpreadsheetApp.openById(EMP_SHEET).getSheetByName(EMP_DOCS_TAB);
+    if (dt) {
+      const hh = dt.getRange(1, 1, 1, dt.getLastColumn()).getValues()[0], fc = colOf_(hh, 'File ID');
+      const have = dt.getLastRow() > 1 && fc >= 0 ? dt.getRange(2, fc + 1, dt.getLastRow() - 1, 1).getDisplayValues().map(function (x) { return x[0]; }) : [];
+      Object.keys(d.docs || {}).forEach(function (k) {
+        const m = d.docs[k]; if (have.indexOf(m.fileId) >= 0) return;
+        const r = {}; r[colOf_(hh, 'Doc ID')] = 'JD-' + d.empId + '-' + k; r[colOf_(hh, 'Employee ID')] = d.empId; r[colOf_(hh, 'Employee Name')] = String(d.name || '').toUpperCase(); r[colOf_(hh, 'Type')] = OB_DOCS[k];
+        r[colOf_(hh, 'File Name')] = m.name; r[fc] = m.fileId; r[colOf_(hh, 'Letter Date')] = ''; r[colOf_(hh, 'Shown to Staff')] = 'Yes'; r[colOf_(hh, 'Added By')] = 'Joining form (app)'; r[colOf_(hh, 'Added On')] = new Date();
+        dt.appendRow(hh.map(function (x, i) { return r[i] === undefined ? '' : r[i]; }));
+      });
+    }
+  });
+}
+// A bell note to every HR and Management login
+function hrNote_(title, body, empId) {
+  try { ['admin', 'hr'].forEach(function (role) {
+    const j = fsReq_('post', FS.slice(0, -1) + ':runQuery', { structuredQuery: { from: [{ collectionId: 'users' }], where: { fieldFilter: { field: { fieldPath: 'role' }, op: 'EQUAL', value: { stringValue: role } } }, limit: 50 } });
+    (j || []).filter(function (r) { return r.document; }).forEach(function (r) { note_(r.document.name.split('/').pop(), title, body, '?tab=rec&emp=' + empId, 'hr'); });
+  }); } catch (e) { /* the bell is a convenience */ }
+}
+
 // ---------- people ----------
 function who_(idToken) {
   if (!idToken) throw new Error('Please sign in again.');
@@ -476,6 +718,7 @@ function setup() {
   const P = PropertiesService.getScriptProperties();
   if (!P.getProperty('SALT')) P.setProperty('SALT', Utilities.getUuid() + Utilities.getUuid());
   folder_();
+  SpreadsheetApp.openById(EMP_SHEET).getName(); SpreadsheetApp.openById(DETAILS_SHEET).getName();   // asks once for permission to edit the staff Sheets
   const s = fsGet_('settings/approvers');
   Logger.log('Database OK. Approvers set up in the app: ' + ((s && s.data.list) || []).length);
 }
