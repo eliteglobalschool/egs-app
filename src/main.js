@@ -370,7 +370,7 @@ const canSwitch = () => isStaffRole() && !!S.profile?.familyId;
 function route() {
   const mode = sessionStorage.getItem('egs_mode');
   if (params.has('apply') && S.profile?.familyId && !S.applyDone) { S.applyDone = true; history.replaceState(null, '', location.pathname); return openApplyLink(); }
-  if (isStaffRole() && !(canSwitch() && mode === 'parent')) { if (!vaOn()) setTimeout(() => { if (!LV_WARM) lvWarm(); }, 1200); return S.profile.role === 'teacher' ? viewTeacher() : viewAdmin(); }
+  if (isStaffRole() && !(canSwitch() && mode === 'parent')) { if (!vaOn()) setTimeout(() => { if (!LV_WARM) lvWarm(); setTimeout(() => { try { lvPrefetch(); } catch (e) { /* */ } }, 2500); }, 1200); return S.profile.role === 'teacher' ? viewTeacher() : viewAdmin(); }
   return viewParent();
 }
 // ?apply – straight to the application form: the child whose ₹500 is paid and whose form is not sent yet
@@ -6739,7 +6739,9 @@ async function lvRequests(pane) {
       <div id="lvp"></div><div id="lvrv"></div></div>
     <div id="lvme"></div>`;
   leaveCard($('#lvme'));
-  leaveCall('getAbsenceBoard', todayIso()).then((o) => { const ab = (o.campuses || []).flatMap((c) => c.absent || []); $('#lvn2').textContent = `${ab.length} out today`; }).catch(() => { $('#lvn2').textContent = 'out today: –'; });
+  const absShow = (o) => { const ab = ((o || {}).campuses || []).flatMap((c) => c.absent || []); if ($('#lvn2')) $('#lvn2').textContent = `${ab.length} out today`; };
+  if (lvGet('abs')) absShow(lvGet('abs'));
+  lvFresh('abs', () => leaveCall('getAbsenceBoard', todayIso())).then(absShow).catch(() => { $('#lvn2').textContent = 'out today: –'; });
   const cache = lvGet('pend') || {};
   let rq = (cache.requests || []).map(lvClean), rv = (cache.revokes || []).map(lvClean);
   const gone = new Set(), working = new Set();
@@ -6750,7 +6752,7 @@ async function lvRequests(pane) {
   const decide = (id, fn, msg, bell) => {
     working.add(id); draw();
     const req = rq.find((r) => r.requestId === id) || rv.find((r) => r.requestId === id);
-    fn().then((x) => { working.delete(id); gone.add(id); toast(msg || x.message || 'Done.'); draw(); if (bell && req) lvBell(req, bell[0], bell[1]); lvPut('pend', { requests: rq.filter((r) => !gone.has(r.requestId)), revokes: rv.filter((r) => !gone.has(r.requestId)) }); })
+    fn().then((x) => { working.delete(id); gone.add(id); lvForget('pend'); lvForget('rep'); toast(msg || x.message || 'Done.'); draw(); if (bell && req) lvBell(req, bell[0], bell[1]); lvPut('pend', { requests: rq.filter((r) => !gone.has(r.requestId)), revokes: rv.filter((r) => !gone.has(r.requestId)) }); })
       .catch((e) => { working.delete(id); draw(); toast(niceError(e)); });
   };
   const draw = () => {
@@ -6781,7 +6783,7 @@ async function lvRequests(pane) {
   };
   const load = async () => {
     $('#lvsy').textContent = 'Updating…';
-    try { const o = await leaveCall('getPendingRequests'); rq = (o.requests || []).map(lvClean); rv = (o.revokes || []).map(lvClean); gone.clear(); lvPut('pend', { requests: o.requests || [], revokes: o.revokes || [] }); loaded = true; $('#lvsy').textContent = ''; }
+    try { const o = await lvFresh('pend', () => leaveCall('getPendingRequests'), loaded ? 15000 : 120000); rq = (o.requests || []).map(lvClean); rv = (o.revokes || []).map(lvClean); gone.clear(); lvPut('pend', { requests: o.requests || [], revokes: o.revokes || [] }); loaded = true; $('#lvsy').textContent = ''; }
     catch (e) { $('#lvsy').textContent = '⚠ ' + niceError(e); }
     fill(); draw();
   };
@@ -6792,11 +6794,12 @@ async function lvRequests(pane) {
 // Leave & HR (Management): tabs over the Leave portal's own data
 async function paneLeave() {
   lvCss();
-  const tabs = [['req', 'Requests'], ['rep', 'Reports'], ['staff', 'Staff & HR files'], ['letters', 'Letters'], ['pay', 'Payroll & payslips'], ['ret', 'Retention']];
+  const tabs = [['req', 'Leave requests'], ['rep', 'Leave reports'], ['staff', 'Staff & HR files'], ['letters', 'Letters'], ['pay', 'Payroll & payslips'], ['ret', 'Retention']];
   const cur = S.lvTab || 'req';
   $('#pane').innerHTML = `<div class="lvtypes" style="margin:0 0 14px">${tabs.map(([k, l]) => `<button type="button" class="${k === cur ? 'on' : ''}" data-lvt="${k}">${l}</button>`).join('')}</div><div id="lvbox"></div>`;
   $$('[data-lvt]').forEach((b) => (b.onclick = () => { S.lvTab = b.dataset.lvt; paneLeave(); }));
   const box = $('#lvbox');
+  lvPrefetch();
   ({ req: lvRequests, rep: lvReports, staff: lvStaff, letters: lvLetters, pay: lvPayroll, ret: lvRetention })[cur](box);
 }
 const lvTable = (cols, rows) => `<div class="scroll"><table class="srt"><tr>${cols.map((c) => `<th${c[2] ? ` data-sort="${c[0]}" style="cursor:pointer"` : ''}>${c[1]}</th>`).join('')}</tr>${rows}</table></div>`;
@@ -6837,7 +6840,19 @@ document.addEventListener('click', (e) => {
   rows.sort((a, b) => { const x = key(a), y = key(b); return dir * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'en', { numeric: true })); }).forEach((r) => r.parentElement.appendChild(r));
   tb.dispatchEvent(new Event('tsort'));
 });
-async function lvCached(key, fn) { const c = lvGet(key); const p = fn().then((x) => { lvPut(key, x); return x; }); return { cached: c, fresh: p }; }
+// one call at a time per kind of data: a tab opened while the background load is running waits for that same call (no second 5–10 s call)
+const LV_FLY = {};
+function lvFresh(key, fn, keep = 120000) { const f = LV_FLY[key]; if (f && Date.now() - f.at < keep) return f.p; const p = fn().then((x) => { lvPut(key, x); return x; }); p.catch(() => { delete LV_FLY[key]; }); LV_FLY[key] = { p, at: Date.now() }; return p; }
+const lvForget = (key) => { delete LV_FLY[key]; };
+// Leave & HR opens: load every tab's data together in the background (3 calls at once take about as long as one)
+function lvPrefetch() {
+  if (Date.now() - (lvPrefetch.at || 0) < 120000 || !['admin', 'hr', 'accounts'].includes(myRole())) return; lvPrefetch.at = Date.now();
+  const lastMonth = (() => { const d = new Date(Date.now() + 5.5 * 3600e3); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); })();
+  [['pend', () => leaveCall('getPendingRequests')], ['rep', () => leaveCall('getLeaveReport', {})], ['dir', () => leaveCall('getStaffDirectory')], ['ret', () => leaveCall('getRetentionAdmin')], ['abs', () => leaveCall('getAbsenceBoard', todayIso())], ['payraw_' + (S.payYm || lastMonth), () => leaveCall('getPayroll', S.payYm || lastMonth)]]
+    .forEach(([k, fn]) => lvFresh(k, fn).catch(() => {}));
+  lvLettersAll().catch(() => {});
+}
+async function lvCached(key, fn) { const c = lvGet(key); const p = lvFresh(key, fn); return { cached: c, fresh: p }; }
 // Leave & HR: every number opens the people behind it; a row opens that person's HR file or payslip
 // a note in the staff member's bell (🔔) when their leave is decided – only if they have an app login (matched by mobile from the staff list)
 async function lvBell(req, title, msg) {
@@ -6911,18 +6926,24 @@ async function lvStaff(box) {
 }
 async function lvStaffFile(key) {
   const m = modalBox('Staff file', '<div class="muted" id="sffb" style="margin-top:10px">Loading…</div>', true);
-  let f; try { f = await leaveCall('getStaffFile', key); } catch (e) { $('#sffb', m).textContent = niceError(e); return; }
+  // opens at once: the last copy of this file, or the person's row from the staff list; the full file fills in when it arrives (about 5 s)
+  const ck = 'file_' + key, dirRow = ((lvGet('dir') || {}).rows || []).find((x) => x.id === key || x.name === key);
+  const paint = (f) => { if (!$('#sffb', m)) return;
   const p = f.person || {}, row = (l, v) => v || v === 0 ? `<tr><td class="muted" style="width:40%">${l}</td><td><b>${esc(String(v))}</b></td></tr>` : '';
   $('#sffb', m).innerHTML = `<h3 style="margin:0 0 6px">${esc(p.name)} <span class="small muted">${esc(p.id || '')}</span></h3>
     <div class="lvwrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px"><div><table>${row('Designation', p.designation)}${row('Campus', p.campus)}${row('Department', p.department)}${row('Status', p.status)}${row('Employment type', p.empType)}${row('Joined', p.joined ? dmy(p.joined) : '')}${row('Months of service', p.months)}${row('Probation review', p.reviewDate ? dmy(p.reviewDate) : '')}${row('Mobile', p.mobile)}${row('Official email', p.officialEmail)}${row('Personal email', p.emailPersonal)}${row('Special status', p.special)}${p.active === 'Left' ? row('Left on', p.leaving ? dmy(p.leaving) : '') + row('Last working day', p.lwd ? dmy(p.lwd) : '') + row('Exit', [p.exitType, p.exitReason].filter(Boolean).join(' – ')) : ''}</table></div>
       <div><b>Opening balance (before the portal)</b><table>${row('CL used', p.openingCl)}${row('SL used', p.openingSl)}${row('Permission hours', p.openingPerm)}</table>
       <b style="display:block;margin-top:10px">Letters (from the letter system)</b><div id="sffl" class="small muted">Loading…</div>
-      <b style="display:block;margin-top:10px">Documents in the HR file</b>${(f.docs || []).length ? (f.docs || []).map((d) => `<div class="lvrow"><div class="t"><b>${esc(d.type || d.name || 'Document')}</b><div>${esc(d.fileName || '')}${d.letterDate ? ' · ' + esc(dmy(d.letterDate)) : ''}${d.shown ? ' · shown to staff' : ''}</div></div><button class="btn ghost small" data-doc="${esc(d.id || d.docId || '')}">Open</button></div>`).join('') : '<p class="muted small" style="margin:4px 0">No documents yet.</p>'}</div></div>
+      <b style="display:block;margin-top:10px">Documents in the HR file</b>${(f.docs || []).length ? (f.docs || []).map((d) => `<div class="lvrow"><div class="t"><b>${esc(d.type || d.name || 'Document')}</b><div>${esc(d.fileName || '')}${d.letterDate ? ' · ' + esc(dmy(d.letterDate)) : ''}${d.shown ? ' · shown to staff' : ''}</div></div><button class="btn ghost small" data-doc="${esc(d.id || d.docId || '')}">Open</button></div>`).join('') : `<p class="muted small" style="margin:4px 0">${f._partial ? 'Loading…' : 'No documents yet.'}</p>`}</div></div>
     ${(() => { const lv = (((lvGet('rep') || {}).detail) || []).filter((x) => x.name === p.name); return `<b style="display:block;margin-top:12px">Leave this year (approved)</b>${lv.length ? lvTable([['d', 'Dates'], ['t', 'Type'], ['n', 'Days / hours'], ['r', 'Reason']], lv.map((x) => `<tr><td>${esc(dmy(x.from))}${x.to && x.to !== x.from ? ' – ' + esc(dmy(x.to)) : ''}</td><td>${esc(x.type)}${x.lop ? ' <span class="lvwarn" style="margin:0">LOP</span>' : ''}</td><td>${x.hours ? x.hours + ' h' : x.days}</td><td class="small">${esc(x.reason || '')}</td></tr>`).join('')) : '<p class="muted small" style="margin:4px 0">None, or open Reports once to load it.</p>'}`; })()}
-    <b style="display:block;margin-top:12px">HR changes</b>${(f.history || []).length ? lvTable([['w', 'When'], ['f', 'What'], ['c', 'Change']], (f.history || []).map((h) => `<tr><td>${esc(dmy(h.on || h.when || h.date || ''))}</td><td>${esc(h.field || h.what || '')}</td><td>${esc([h.from, h.to].filter((x) => x !== undefined && x !== '').join(' → ') || h.note || '')}</td></tr>`).join('')) : '<p class="muted small" style="margin:4px 0">No changes recorded.</p>'}`;
+    <b style="display:block;margin-top:12px">HR changes</b>${(f.history || []).length ? lvTable([['w', 'When'], ['f', 'What'], ['c', 'Change']], (f.history || []).map((h) => `<tr><td>${esc(dmy(h.on || h.when || h.date || ''))}</td><td>${esc(h.field || h.what || '')}</td><td>${esc([h.from, h.to].filter((x) => x !== undefined && x !== '').join(' → ') || h.note || '')}</td></tr>`).join('')) : `<p class="muted small" style="margin:4px 0">${f._partial ? 'Loading…' : 'No changes recorded.'}</p>`}`;
   lvLettersAll().then((L) => { const mine = L.filter((x) => lvSameName(x.Recipient, p.name, p.id)); const el = $('#sffl', m); if (!el) return; el.innerHTML = mine.length ? mine.map((x) => `<div class="lvrow"><div class="t"><b>${esc(x.Subject || x['Doc Type'] || 'Letter')}</b><div>${esc(x['Ref No'] || '')}${x['Letter Date'] ? ' · ' + esc(dmy(x['Letter Date'])) : ''} · ${esc(x.Status || '')}</div></div>${/^https?:/.test(x['PDF URL']) ? `<a class="btn ghost small" href="${esc(x['PDF URL'])}" target="_blank" rel="noopener">Open PDF</a>` : ''}</div>`).join('') : 'No letters for this person in the letter system.'; }).catch((e) => { const el = $('#sffl', m); if (el) el.textContent = niceError(e); });
   $$('[data-doc]', m).forEach((b) => (b.onclick = () => busy(b, async () => { try { const x = await leaveCall('getStaffDocFile', b.dataset.doc); const u = x.url || x.link || (x.base64 ? `data:${x.mimeType || 'application/pdf'};base64,${x.base64}` : ''); if (!u) return toast(x.message || 'Could not open the file.'); const w = window.open(); if (w) { if (/^data:/.test(u)) w.document.write(`<iframe src="${u}" style="border:0;width:100%;height:100vh"></iframe>`); else w.location = u; } } catch (e) { toast(niceError(e)); } })));
+  };
+  const c0 = lvGet(ck); if (c0) paint(c0); else if (dirRow) paint({ person: dirRow, docs: [], history: [], _partial: 1 });
+  try { const f = await lvFresh(ck, () => leaveCall('getStaffFile', key), 60000); paint(f); } catch (e) { if (!c0 && !dirRow) $('#sffb', m).textContent = niceError(e); else toast(niceError(e)); }
 }
+
 async function lvRetention(box) {
   box.innerHTML = '<div class="lv"><div class="lvtop"><h2>Retention</h2><span class="lvsync" id="rtsy">Updating…</span></div><div id="rtb" class="muted">Loading…</div></div>';
   const { cached, fresh } = await lvCached('ret', () => leaveCall('getRetentionAdmin'));
@@ -6974,10 +6995,10 @@ async function lvPayroll(box) {
   const load = async () => {
     ym = S.payYm = $('#pym').value; $('#pysy').textContent = 'Updating…';
     const c0 = lvGet('pay_' + ym); if (c0 && c0.lines) { r = c0; draw(); $('#pysy').textContent = 'Updating…'; }
-    try { const [x, ck] = await Promise.all([leaveCall('getPayroll', ym), getDoc(doc(db, 'payrollChecks', ym)).catch(() => null)]); r = x; r.checks = (ck && ck.exists() && ck.data()) || {}; lvPut('pay_' + ym, r); $('#pysy').textContent = ''; } catch (e) { $('#pysy').textContent = ''; $('#pyb').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; return; }
+    try { const [x, ck] = await Promise.all([lvFresh('payraw_' + ym, () => leaveCall('getPayroll', ym), 60000), getDoc(doc(db, 'payrollChecks', ym)).catch(() => null)]); r = x; r.checks = (ck && ck.exists() && ck.data()) || {}; lvPut('pay_' + ym, r); $('#pysy').textContent = ''; } catch (e) { $('#pysy').textContent = ''; $('#pyb').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; return; }
     draw();
   };
-  const act = (b, fn, ok) => busy(b, async () => { try { const x = await fn(); toast(x.message || ok); await load(); } catch (e) { toast(niceError(e)); } });
+  const act = (b, fn, ok) => busy(b, async () => { try { const x = await fn(); lvForget('payraw_' + ym); toast(x.message || ok); await load(); } catch (e) { toast(niceError(e)); } });
   const draw = () => {
     const run = r.run, t = r.totals || {}, lines = r.lines || [], q = $('#pyq') ? $('#pyq').value.trim().toLowerCase() : '';
     const st = run ? run.status : 'Not prepared';
@@ -7075,7 +7096,7 @@ async function lvPayslip(ym, id, canEdit, reload, line, issued) {
   if (html) show(html);
   else { const t0 = Date.now(), tick = setInterval(() => { const el = $('#psb', m); if (!el || !el.isConnected) return clearInterval(tick); el.textContent = `Loading the payslip from the leave system… ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
     try { const x = await leaveCall('payrollPayslipView', ym, id); clearInterval(tick); html = x.html || ''; PS_MEM.set(ckey, html); try { localStorage.setItem(ckey, html); } catch (e) { /* storage full */ } show(html); } catch (e) { clearInterval(tick); $('#psb', m).textContent = niceError(e); } }
-  if ($('#pssave', m)) $('#pssave', m).onclick = () => busy($('#pssave', m), async () => { if ((Number($('#pslop', m).value) > 0 || Number($('#pslate', m).value) > 0 || Number($('#psadv', m).value) > 0 || Number($('#psoth', m).value) > 0) && !$('#psrem', m).value.trim()) return toast('Please write the reason for the LOP, late days or deduction.'); try { const x = await leaveCall('payrollEditLine', ym, id, { lop: $('#pslop', m).value, late: $('#pslate', m).value, advance: $('#psadv', m).value, other: $('#psoth', m).value, special: $('#psspl', m).value, remarks: $('#psrem', m).value }); toast(x.message || 'Saved.'); m.remove(); reload(); } catch (e) { toast(niceError(e)); } });
+  if ($('#pssave', m)) $('#pssave', m).onclick = () => busy($('#pssave', m), async () => { if ((Number($('#pslop', m).value) > 0 || Number($('#pslate', m).value) > 0 || Number($('#psadv', m).value) > 0 || Number($('#psoth', m).value) > 0) && !$('#psrem', m).value.trim()) return toast('Please write the reason for the LOP, late days or deduction.'); try { const x = await leaveCall('payrollEditLine', ym, id, { lop: $('#pslop', m).value, late: $('#pslate', m).value, advance: $('#psadv', m).value, other: $('#psoth', m).value, special: $('#psspl', m).value, remarks: $('#psrem', m).value }); toast(x.message || 'Saved.'); m.remove(); lvForget('payraw_' + ym); reload(); } catch (e) { toast(niceError(e)); } });
 }
 function modalBox(title, inner, wide) {
   const m = document.createElement('div'); m.className = 'modal';
