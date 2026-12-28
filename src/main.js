@@ -3571,7 +3571,7 @@ async function paneHome() {
   const sum = (l) => l.reduce((a, r) => a + (Number(r.amount) || 0), 0), mon = td.slice(0, 7);
   const rToday = rcs.filter((r) => String(r.at || '').slice(0, 10) === td), rMon = rcs.filter((r) => String(r.at || '').slice(0, 7) === mon);
   const L_conc = conc.filter((c) => !['approved', 'rejected', 'cancelled'].includes(String(c.status || '').toLowerCase()));
-  const L_due = leads.filter((l) => { const n = String(l.nextCall || l.againOn || '').slice(0, 10); return n && n <= td && !['Applied', 'Closed', 'Not interested'].includes(l.stage); });
+  const L_due = leads.filter((l) => { const n = String(l.nextCall || l.againOn || '').slice(0, 10); return n && n <= td && !['Applied', 'Lost', 'Junk'].includes(l.stage); });
   const wk = addDaysIso(td, -6), L_week = leads.filter((l) => String(l.leadDate || '').slice(0, 10) >= wk);
   const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, rs = (a) => `₹${sum(a).toLocaleString('en-IN')}`;
   PL.length = 0;
