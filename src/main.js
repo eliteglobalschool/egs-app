@@ -6981,7 +6981,7 @@ const PS_MEM = new Map();
 async function psVerifyBox(fr, ym, id, line, issued) {
   try {
     const d = fr.contentDocument; if (!d || !issued || !line) return;
-    const box = [...d.querySelectorAll('div,section,td,table')].filter((e) => /Digitally verifiable salary slip/i.test(e.textContent)).sort((a, b) => a.textContent.length - b.textContent.length)[0]; if (!box) return;
+    const box = [...d.querySelectorAll('div,section,td,table')].filter((e) => /Digitally verifiable salary slip/i.test(e.textContent) && /Verification Code/i.test(e.textContent)).sort((a, b) => a.textContent.length - b.textContent.length)[0]; if (!box) return;
     const slip = `EGS-${ym}-${id}`.toUpperCase(), key = 'egs_psv_' + slip + '_' + Math.round(Number(line['Net Pay']) || 0);
     let code = ''; try { code = localStorage.getItem(key) || ''; } catch (e) { /* */ }
     if (!code) { const r = await callAppr({ action: 'payslipissue', slip, name: line['Employee Name'], empId: id, designation: line.Designation || '', month: new Date(ym + '-01T12:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), net: line['Net Pay'], gross: line['Total Earnings'], paidDays: line['Paid Days'] }); code = r.code; try { localStorage.setItem(key, code); } catch (e) { /* */ } }
