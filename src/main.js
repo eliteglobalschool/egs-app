@@ -1510,10 +1510,7 @@ async function viewFamily() {
 function viewParentHelp() {
   document.body.dataset.view = 'parent';
   render(`<div class="wrap">${topBar('Help', 'Elite Global School')}<div class="body">
-    <section class="card"><h2>Talk to us</h2>
-      <div class="helprow"><b>Smart Campus, Madhavaram</b><span>Pre-KG to Grade 9</span><div class="row" style="gap:8px;margin-top:6px"><a class="btn small" href="tel:+919677792342">Call 96777 92342</a><a class="btn ghost small" href="https://wa.me/919677792342" target="_blank" rel="noopener">WhatsApp</a></div></div>
-      <div class="helprow"><b>Star Campus, Villivakkam</b><span>Pre-KG to Grade 5</span><div class="row" style="gap:8px;margin-top:6px"><a class="btn small" href="tel:+919498070404">Call 94980 70404</a><a class="btn ghost small" href="https://wa.me/919498070404" target="_blank" rel="noopener">WhatsApp</a></div></div>
-      <div class="helprow"><b>Email</b><span>Admissions: <a href="mailto:info@eliteglobalschools.com">info@eliteglobalschools.com</a><br>Fees and refunds: <a href="mailto:accounts@eliteglobalschools.com">accounts@eliteglobalschools.com</a></span></div></section>
+    <section class="card"><h2>Talk to us</h2>${HELP_CONTACTS}</section>
     <section class="card"><h2>Common questions</h2>${faqHtml(PARENT_FAQ())}</section>
     <section class="card"><h2>School policies</h2><p style="margin:0"><a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a> · <a href="refunds.html" target="_blank" rel="noopener">Refunds &amp; Cancellations</a> · <a href="contact.html" target="_blank" rel="noopener">Contact Us</a></p></section>
   </div></div>`);
