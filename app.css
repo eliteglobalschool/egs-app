@@ -984,7 +984,7 @@ body.navmini .side .navtog{margin:-8px -6px 4px;padding:10px 0 8px;justify-conte
 .otile .small{font-size:11.5px!important}
 }
 
-.lv .lvnums{grid-template-columns:repeat(auto-fit,minmax(118px,1fr))!important}
+.lv .lvnums{grid-template-columns:repeat(auto-fit,minmax(104px,1fr))!important}
 .lvpay .lvwarn,.lvpay .pill{white-space:nowrap;display:inline-block}
 @media (max-width:900px){
 .lvpay th:nth-child(4),.lvpay td:nth-child(4),.lvpay th:nth-child(7),.lvpay td:nth-child(7){display:none}
