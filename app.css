@@ -1003,3 +1003,13 @@ body.navmini .side .navtog{margin:-8px -6px 4px;padding:10px 0 8px;justify-conte
 .lv .lvnum span{font-size:11px}
 }
 @media (max-width:520px){.ovhead h2{display:none}}
+
+/* 28 Dec: every table – frozen header row inside its box, compact search / pages bar */
+.scroll.tfz{max-height:72vh;overflow:auto}
+.scroll.tfz table tr:first-child th,.scroll table.rtab tr:first-child th{position:sticky;top:0;z-index:2;background:#F4F6FB;box-shadow:0 1px 0 #E2E6EF}
+.modal .scroll.tfz{max-height:60vh}
+.tbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 8px}
+.tbar input{flex:1 1 200px;max-width:300px;height:34px;padding:6px 10px;font-size:13.5px;border-width:1px;border-radius:9px}
+.tbar select{width:auto;height:34px;padding:4px 28px 4px 10px;font-size:13.5px;border-width:1px;border-radius:9px}
+.tbar .btn.small{min-height:34px;min-width:34px;padding:0 10px}
+.tbar .tpg{color:var(--muted)}

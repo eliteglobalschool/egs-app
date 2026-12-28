@@ -1995,7 +1995,7 @@ async function paneClasses() {
       const ncol = edit ? 6 : 5; let body = '', last = '';
       cls[c].forEach((k, i) => { const g = clsGroup(k.g); if (g !== last) { const x = gsum[g], open = FOLD_MEM.get(`cls-${c}-${g}`) === true; body += `<tr class="cgh${open ? ' on' : ''}" data-cg="${c}|${g}"><td colspan="${ncol}"><span class="cga">${open ? '▾' : '▸'}</span> <b>${g}</b> <span class="small muted">· ${x.cls} class${x.cls > 1 ? 'es' : ''} · ${x.n} studying · ${x.seats} places</span></td></tr>`; last = g; } body += rows[i].replace('<tr data-g=', `<tr${FOLD_MEM.get(`cls-${c}-${g}`) === true ? '' : ' hidden'} data-g=`); });
       const missing = GRADES.filter((g) => !cls[c].some((k) => k.g === g));
-      return `<div class="card" data-fold="open" data-key="cls-${c}"><h2>${esc(CAMPUSES[c])} <span class="fsum" style="display:inline">${tot} studying · ${totOff} in progress · ${totCap} places</span></h2>
+      return `<div class="card" data-fold="open" data-key="cls-${c}" data-tbl-own><h2>${esc(CAMPUSES[c])} <span class="fsum" style="display:inline">${tot} studying · ${totOff} in progress · ${totCap} places</span></h2>
         <div class="scroll"><table><tr><th>Class</th><th>Sections (studying / places)</th><th>Places per section</th><th>Offered, not confirmed</th><th>Seats left</th>${edit ? '<th></th>' : ''}</tr>${body}</table></div>
         ${edit && missing.length ? `<div class="row" style="margin-top:10px"><select data-newg="${c}" style="width:auto">${missing.map((g) => `<option>${g}</option>`).join('')}</select><button class="btn ghost small" data-addg="${c}">+ Add class</button></div>` : ''}</div>`;
     }).join('') + (edit ? `<div class="card"><button class="btn" id="savecl">Save classes & sections</button> <span class="small muted">Sections and places are used for admissions, class lists and seats left. Students already studying are counted under the class and section saved on their record.</span></div>` : '');
@@ -6800,16 +6800,42 @@ async function paneLeave() {
   ({ req: lvRequests, rep: lvReports, staff: lvStaff, letters: lvLetters, pay: lvPayroll, ret: lvRetention })[cur](box);
 }
 const lvTable = (cols, rows) => `<div class="scroll"><table class="srt"><tr>${cols.map((c) => `<th${c[2] ? ` data-sort="${c[0]}" style="cursor:pointer"` : ''}>${c[1]}</th>`).join('')}</tr>${rows}</table></div>`;
+// ---------- One table behaviour for the whole app (28 Dec): frozen header row, tap a title to sort,
+// search + 25 / 50 / All pages on long lists. Tables that already manage this themselves (reports, payroll, students list) keep their own.
+const TBL_OWN = (t) => t.id === 'list' || t.classList.contains('rtab') || t.closest('.lvpay') || t.closest('[data-tbl-own]');
+function tblRows(t) { const hr = t.querySelector('tr'); return [...t.querySelectorAll('tr')].filter((r) => r !== hr && r.children.length === hr.children.length && !r.classList.contains('cgh')); }
+function tblEnhance(t) {
+  if (t.dataset.tbl || !t.querySelector('tr > th') || t.ownerDocument !== document) return; t.dataset.tbl = '1';
+  let box = t.parentElement; if (!box.classList.contains('scroll')) { const w = document.createElement('div'); w.className = 'scroll'; t.parentNode.insertBefore(w, t); w.appendChild(t); box = w; }
+  if (!box.classList.contains('freeze')) box.classList.add('tfz');
+  if (TBL_OWN(t)) return;
+  t.classList.add('srt');
+  const rows = tblRows(t); if (rows.length <= 25) return;
+  const bar = document.createElement('div'); bar.className = 'tbar';
+  bar.innerHTML = `<input type="search" placeholder="🔍 Search this list" aria-label="Search this list"><select aria-label="Rows per page"><option value="25">25 per page</option><option value="50">50 per page</option><option value="all">All</option></select><button type="button" class="btn ghost small" data-p="-1" aria-label="Previous page">‹</button><span class="small tpg"></span><button type="button" class="btn ghost small" data-p="1" aria-label="Next page">›</button>`;
+  box.parentNode.insertBefore(bar, box);
+  const st = { q: '', per: 25, pg: 0 }, q = bar.querySelector('input'), sel = bar.querySelector('select');
+  const apply = () => { const all = tblRows(t), hit = all.filter((r) => !st.q || r.innerText.toLowerCase().includes(st.q)), per = st.per === 'all' ? hit.length || 1 : st.per, pages = Math.max(1, Math.ceil(hit.length / per)); st.pg = Math.min(st.pg, pages - 1);
+    all.forEach((r) => (r.style.display = 'none')); hit.slice(st.pg * per, st.pg * per + per).forEach((r) => (r.style.display = ''));
+    bar.querySelector('.tpg').textContent = `${hit.length} ${hit.length === 1 ? 'row' : 'rows'}${pages > 1 ? ` · page ${st.pg + 1} of ${pages}` : ''}`;
+    bar.querySelectorAll('[data-p]').forEach((b) => { b.disabled = b.dataset.p === '-1' ? st.pg === 0 : st.pg >= pages - 1; b.style.display = pages < 2 ? 'none' : ''; }); };
+  q.oninput = () => { st.q = q.value.trim().toLowerCase(); st.pg = 0; apply(); };
+  sel.onchange = () => { st.per = sel.value === 'all' ? 'all' : Number(sel.value); st.pg = 0; apply(); };
+  bar.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { st.pg += Number(b.dataset.p); apply(); }));
+  t.addEventListener('tsort', apply); apply();
+}
+new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue; if (n.tagName === 'TABLE') tblEnhance(n); else if (n.querySelectorAll) n.querySelectorAll('table').forEach(tblEnhance); } }).observe(document.documentElement, { childList: true, subtree: true });
 // tap any column title of a Leave & HR table to sort by it (again to reverse); numbers, ₹ amounts and dates sort as such
 document.addEventListener('click', (e) => {
-  const th = e.target.closest && e.target.closest('table.srt th'); if (!th || th.dataset.sort !== undefined || !th.textContent.trim() || th.closest('.lvpay')) return;
-  const tb = th.closest('table'), hr = th.parentElement, col = [...hr.children].indexOf(th), rows = [...tb.querySelectorAll('tr')].filter((r) => r !== hr && r.children.length === hr.children.length);
+  const th = e.target.closest && e.target.closest('table.srt th'); if (!th || th.dataset.sort !== undefined || th.dataset.s !== undefined || !th.textContent.trim() || th.querySelector('input') || th.closest('.lvpay')) return;
+  const tb = th.closest('table'), hr = th.parentElement, col = [...hr.children].indexOf(th), rows = tblRows(tb);
   if (rows.length < 2) return;
   const key = (r) => { const t = (r.children[col]?.innerText || '').trim().split('\n')[0]; const d = t.match(/^(\d{1,2})[ -]([A-Za-z]{3})[a-z]*[ -](\d{4})/); if (d) return new Date(`${d[2]} ${d[1]} ${d[3]}`).getTime() || t;
     const n = t.replace(/[₹,\s]/g, '').match(/^-?\d+(\.\d+)?/); return n && /^[-₹\d.,\s]+(h|%|days?|LOP)?\b/i.test(t) ? Number(n[0]) : t.toLowerCase(); };
   const dir = th.dataset.dir === '1' ? -1 : 1; [...hr.children].forEach((x) => { delete x.dataset.dir; x.classList.remove('s-up', 's-dn'); });
   th.dataset.dir = dir === 1 ? '1' : '-1'; th.classList.add(dir === 1 ? 's-up' : 's-dn');
   rows.sort((a, b) => { const x = key(a), y = key(b); return dir * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'en', { numeric: true })); }).forEach((r) => r.parentElement.appendChild(r));
+  tb.dispatchEvent(new Event('tsort'));
 });
 async function lvCached(key, fn) { const c = lvGet(key); const p = fn().then((x) => { lvPut(key, x); return x; }); return { cached: c, fresh: p }; }
 // Leave & HR: every number opens the people behind it; a row opens that person's HR file or payslip
