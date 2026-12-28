@@ -3600,7 +3600,7 @@ async function paneHome() {
   PL.length = 0;
   const tile = (go, title, big, small, f) => can(go) ? `<div class="otile" role="button" tabindex="0" data-go="${go}" ${f ? `data-f="${f}"` : ''}><span class="oth">${NAV_ICON[go] || ''}${esc(title)}</span><b>${big}</b><span class="small muted">${small}</span></div>` : '';
   const row = (go, label, a, f, kind = 'stu') => can(go) ? `<div class="orow ${a.length ? 'hot' : ''}" role="button" tabindex="0" data-go="${go}" ${f ? `data-f="${f}"` : ''}><span>${esc(label)}</span><b>${a.length ? NUM(a.length, label, kind, a) : 0}</b><i>›</i></div>` : '';
-  pane.innerHTML = `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Overview</h2><span class="small muted">${camp === 'BOTH' ? 'Both campuses' : esc(campusName(camp)) + ' Campus'} · ${esc(niceDay(td))}</span></div></div>
+  pane.innerHTML = `<div class="card ovhead"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Overview</h2><span class="small muted">${camp === 'BOTH' ? 'Both campuses' : esc(campusName(camp)) + ' Campus'} · ${esc(niceDay(td))}</span></div></div>
     <div class="otiles">
       ${tile('rounds', 'Admissions 2027–28', NUM(pl(L_slots.length, 'slot'), 'Interaction Slots today', 'stu', L_slots) + ' today', `${NUM(L_rounds.length, 'In the admission rounds', 'stu', L_rounds)} in the rounds · ${NUM(L_offered.length, 'Admission offered or confirmed', 'stu', L_offered)} offered`, 'today')}
       ${tile('pay', 'Fees', `${NUM(rs(rToday), 'Receipts today', 'rcpt', rToday)} today`, `${NUM(rs(rMon), 'Receipts this month', 'rcpt', rMon)} this month · ${NUM(pl(rToday.length, 'receipt'), 'Receipts today', 'rcpt', rToday)} today`)}
