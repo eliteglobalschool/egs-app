@@ -252,6 +252,8 @@ service cloud.firestore {
     }
 
     // Fee receipts – one per payment. Parents see their own; the office / accounts make them; Management can mark one cancelled.
+    // payslip checks: who checked each payslip, per month (HR, accounts, Management)
+    match /payrollChecks/{ym} { allow read, write: if isAdmin() || hasRole('hr') || hasRole('accounts'); }
     match /receipts/{id} {
       allow read: if isStaff() || (signedIn() && resource.data.familyId == myFamily());
       allow create: if isMoney() || isBackup();

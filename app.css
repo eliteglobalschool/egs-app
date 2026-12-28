@@ -911,3 +911,4 @@ svg g[data-dr]:hover rect:not([fill="transparent"]){opacity:.8}
 .nlink{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:#9DB4E8;text-decoration-thickness:2px;text-underline-offset:3px}
 .nlink:hover{color:#1f5fbf}
 .otile[role=button],.orow[role=button]{cursor:pointer}
+.cgh td{background:#F4F6FB;cursor:pointer;padding:10px 12px}.cgh:hover td{background:#EBF0FA}.cga{display:inline-block;width:14px;color:#55607A}
