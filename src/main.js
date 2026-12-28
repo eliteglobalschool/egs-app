@@ -6802,7 +6802,7 @@ async function paneLeave() {
 const lvTable = (cols, rows) => `<div class="scroll"><table class="srt"><tr>${cols.map((c) => `<th${c[2] ? ` data-sort="${c[0]}" style="cursor:pointer"` : ''}>${c[1]}</th>`).join('')}</tr>${rows}</table></div>`;
 // ---------- One table behaviour for the whole app (28 Dec): frozen header row, tap a title to sort,
 // search + 25 / 50 / All pages on long lists. Tables that already manage this themselves (reports, payroll, students list) keep their own.
-const TBL_OWN = (t) => t.id === 'list' || t.classList.contains('rtab') || t.closest('.lvpay') || t.closest('[data-tbl-own]');
+const TBL_OWN = (t) => t.id === 'list' || t.classList.contains('rtab') || t.closest('.lvpay') || t.closest('#sfb') || t.closest('[data-tbl-own]');
 function tblRows(t) { const hr = t.querySelector('tr'); return [...t.querySelectorAll('tr')].filter((r) => r !== hr && r.children.length === hr.children.length && !r.classList.contains('cgh')); }
 function tblEnhance(t) {
   if (t.dataset.tbl || !t.querySelector('tr > th') || t.ownerDocument !== document) return; t.dataset.tbl = '1';
