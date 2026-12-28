@@ -5019,7 +5019,7 @@ function refCardHtml(kids) {
   const step = (n, ic, t, d) => `<li><span class="rs-n">${n}</span><i>${ic}</i><b>${t}</b><small>${d}</small></li>`;
   return `<section class="pl-ref"><div class="pl-reftop"><div class="pl-refl"><div class="pl-refamt"><span class="pl-gift">🎁</span><span>₹5,000 off</span></div><div class="pl-refsub">your child's tuition fee</div></div>
     <div class="pl-refr"><div class="pl-k">Elite Family Referral · 2027–28</div><h3>Would you like to gain more discount on your child's tuition fee?</h3>
-      <p>Bring a family you trust to Elite. For every new child who joins, you get ₹5,000 off your child's 2027–28 tuition fee – up to ₹15,000.</p>
+      <p>Bring a family you trust to Elite. For every new family who joins, you get ₹5,000 off your child's 2027–28 tuition fee – up to ₹15,000.</p>
       <ol class="rsteps">${step(1, '🤝', 'Refer a family', 'They give your name and registered mobile at the admissions office')}${step(2, '✅', 'Their child joins', 'They pay the Term 1 fee')}${step(3, '📲', 'They get a code', 'Sent to them on WhatsApp – they pass it to you')}${step(4, '🎁', 'Enter it here', '₹5,000 off your child\'s tuition fee')}</ol>
       ${own.length ? `<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="rc_topay">Received a code? Enter it on the Payments page →</button></div>` : ''}
       </div></div>
