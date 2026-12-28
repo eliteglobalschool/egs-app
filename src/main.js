@@ -7610,8 +7610,8 @@ function rptStaffData(k, redraw) {
   need.forEach((n) => lvFresh(n, calls[n]).then((x) => { if (RPT.k === k && JSON.stringify(x).length !== JSON.stringify(lv[n] || {}).length) redraw(); }).catch(() => {}));
   if (k === 'hr' && !lv.letters) lvLettersAll().then(() => RPT.k === k && redraw()).catch(() => {});
   if (k === 'payroll') {
-    const now = new Date(Date.now() + 5.5 * 3600e3), yms = []; for (let i = 6; i >= 1; i--) yms.push(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)).toISOString().slice(0, 7));
-    lv.pays = yms.map((ym) => { const c = lvGet('payraw_' + ym) || lvGet('pay_' + ym); return c ? { ym, label: c.label || ym, lines: c.lines || [] } : null; });
+    const now = new Date(Date.now() + 5.5 * 3600e3), yms = []; for (let i = 6; i >= 0; i--) yms.push(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)).toISOString().slice(0, 7));
+    lv.pays = yms.map((ym) => { const c = lvGet('payraw_' + ym) || lvGet('pay_' + ym); if (!c) return null; const u = new Map(); (c.lines || []).forEach((l) => u.set(String(l['Employee ID'] || l['Employee Name']), l)); const st = (c.run || {}).status; return { ym, label: (c.label || ym) + (st && st !== 'Sent' ? ` (${st})` : ''), lines: [...u.values()], dup: (c.lines || []).length - u.size }; });
     const miss = yms.filter((ym, i) => !lv.pays[i]); lv.paysLoading = miss.length > 0;
     if (miss.length && !rptStaffData.busy) { rptStaffData.busy = 1; Promise.allSettled(miss.map((ym) => lvFresh('payraw_' + ym, () => leaveCall('getPayroll', ym)))).then(() => { rptStaffData.busy = 0; if (RPT.k === 'payroll') redraw(); }); }
   }

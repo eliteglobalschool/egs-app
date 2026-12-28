@@ -365,6 +365,7 @@ export function buildReport(k, D, F, H) {
   if (k === 'payroll') {
     const pays = (LV.pays || []).filter((p) => p && (p.lines || []).length).sort((a, b) => a.ym.localeCompare(b.ym));
     if (!pays.length) { out.loading = LV.paysLoading ? 'Loading the payroll months…' : 'No payroll has been prepared yet.'; return out; }
+    const dupM = pays.filter((p) => p.dup > 0);
     const lineOk = (l) => campM(l.Campus), last = pays[pays.length - 1], L0 = last.lines.filter(lineOk), sm2 = (a, f) => a.reduce((s2, l) => s2 + (Number(l[f]) || 0), 0);
     const plt = (a) => ({ cols: ['ID', 'Name', 'Designation', 'Campus', 'Paid days', 'LOP days', 'Earnings', 'Deductions', 'Net pay', 'Reason / remarks'], rows: a.map((l) => [l['Employee ID'], l['Employee Name'], l.Designation || '', l.Campus || '', l['Paid Days'], l['LOP Days'] || 0, Number(l['Total Earnings']) || 0, Number(l['Total Deductions']) || 0, Number(l['Net Pay']) || 0, l.Remarks || '']) });
     const PP = (t, a) => dr(t + ' · ' + last.label, 'raw', plt(a)), lopL = L0.filter((l) => Number(l['LOP Days']) > 0);
@@ -379,6 +380,7 @@ export function buildReport(k, D, F, H) {
     out.charts.push({ title: 'Most loss of pay days', sub: last.label + ' · top 10', html: hbars(lopL.sort((a, b) => b['LOP Days'] - a['LOP Days']).slice(0, 10).map((l) => [l['Employee Name'], Number(l['LOP Days']), l.Remarks ? '' : 'no reason', PP(l['Employee Name'], [l])]), { lw: 170, color: ORANGE }) });
     out.charts.push({ title: 'Staff type', sub: last.label, html: split(Object.entries(countBy(L0, (l) => l['Staff Type'] || 'Not set')).sort((a, b) => b[1] - a[1]).map(([s2, n], i) => [s2, n, [BLUE, ORANGE, AQUA, '#B8C0D3'][Math.min(i, 3)]])) });
     const L1 = plt(L0); T('Payroll · ' + last.label, L1.cols, L1.rows);
+    if (dupM.length) out.charts.unshift({ title: '⚠ Repeated lines in the payroll sheet', wide: true, sub: '', html: `<p class="small" style="margin:0">${dupM.map((p) => `${e(p.label)}: ${p.dup} extra lines (each person counted once here)`).join(' · ')}. Please prepare that month again or remove the repeated rows in the payroll sheet, so the payroll screen and payslips are right.</p>` });
   }
   return out;
 }
