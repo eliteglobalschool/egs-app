@@ -392,7 +392,8 @@ const campusChips = () => `<div class="campuses"><a class="campus" href="https:/
 function heroHtml(title, sub, kicker = '', extra = '') {
   return `<div class="hero"><div class="in"><span class="logo"><img src="logo-full.png" alt="Elite Global School" width="110" height="64"></span>${kicker ? `<span class="kicker">${kicker}</span>` : '<div style="height:16px"></div>'}<h1>${title}</h1><p>${sub}</p>${extra}</div></div>`;
 }
-function loginShell(title, sub, inner, kicker = '') {
+function loginShell(title, sub, inner, kicker = '', foot = '') {
+  if (foot) return `<div class="wrap">${heroHtml(title, sub, kicker)}<div class="form"><div class="card">${inner}</div></div><div class="foot">${foot}</div></div>`;
   return `<div class="wrap">${heroHtml(title, sub, kicker)}<div class="form"><div class="card">${inner}</div></div>
   ${isStandalone() ? '' : `<div class="foot"><button id="inst" class="linkbtn" style="${window.__inst || isIOS() ? '' : 'display:none'}">📲 Install the Elite Global app on this phone</button></div>`}
   <div class="foot">Elite Global School is run by V.M. Yoosuf Educational &amp; Charitable Trust.<br>${POLICY_LINKS}</div></div>`;
@@ -531,7 +532,7 @@ function viewVerify(ref0) {
     <label for="vfile" style="margin-top:14px">Check a PDF copy (optional)</label>
     <input id="vfile" type="file" accept="application/pdf">
     <p class="small muted" style="margin:4px 0 0">The file is checked on this device – it is not uploaded.</p>
-    <div id="vout" style="margin-top:14px"></div>`));
+    <div id="vout" style="margin-top:14px"></div>`, '', 'Questions about a document or payslip? Smart Campus <a href="tel:+919677792342">96777 92342</a> · Star Campus <a href="https://wa.me/919498070404" target="_blank" rel="noopener">94980 70404</a> (WhatsApp)'));
   const out = $('#vout');
   const show = (r, fileMsg) => {
     if (r.kind === 'payslip') {
