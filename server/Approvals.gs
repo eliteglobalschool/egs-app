@@ -324,7 +324,12 @@ function upsertById_(sh, id, obj, addCols) {
   return { row: r, isNew: isNew };
 }
 // A value the sheet already uses (e.g. "Smart Campus"), so new rows match the old ones exactly
+const SV_MEMO = {};
 function sheetValue_(sh, col, re, fallback) {
+  const mk = sh.getSheetId() + '|' + col + '|' + re + '|' + fallback; if (mk in SV_MEMO) return SV_MEMO[mk];
+  return (SV_MEMO[mk] = sheetValue0_(sh, col, re, fallback));
+}
+function sheetValue0_(sh, col, re, fallback) {
   const h = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0], c = colOf_(h, col); if (c < 0 || sh.getLastRow() < 2) return fallback;
   const v = sh.getRange(2, c + 1, sh.getLastRow() - 1, 1).getDisplayValues().map(function (x) { return String(x[0]).trim(); }).filter(function (x) { return re.test(x); });
   if (!v.length) return fallback; const n = {}; v.forEach(function (x) { n[x] = (n[x] || 0) + 1; });
@@ -354,6 +359,10 @@ Object.assign(ACTIONS, {
     const c = fsGet_('candidates/' + cand); if (!c) throw new Error('Unknown candidate.');
     if (c.data.employeeId) return { id: c.data.employeeId };
     if (['Offer', 'Onboarding'].indexOf(c.data.stage) < 0) throw new Error('The Employee ID is given after the candidate is selected.');
+    // already on the staff (same mobile)? Then they keep that Employee ID – never a second one
+    const mob = String(c.data.phone || '').replace(/\D/g, '').slice(-10), same = mob.length === 10 ? staffAll_().filter(function (s) { return s.mobile === mob; }) : [];
+    if (same.length === 1) { fsPatch_('candidates/' + cand, { employeeId: same[0].id, empIdAt: new Date().toISOString(), empIdNote: 'already on the staff' }); return { id: same[0].id, existing: same[0].name }; }
+    if (same.length > 1) throw new Error('This mobile number belongs to ' + same.map(function (s) { return s.name + ' (' + s.id + ')'; }).join(' and ') + ' on the staff. Please sort that out first.');
     return lock_(function () {
       const id = nextEmpId_();
       fsReq_('post', FS + 'empIds?documentId=' + id, { fields: toFields_({ empId: id, name: c.data.name || '', cand: cand, by: me.name, at: new Date().toISOString() }) });

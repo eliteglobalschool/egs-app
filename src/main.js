@@ -7447,7 +7447,7 @@ function candidateView(c, done) {
   }).catch(() => {});
   if ($('#cgid', m)) $('#cgid', m).onclick = () => busy($('#cgid', m), async () => {
     if (!await askConfirm(`Give ${c.name} the next free Employee ID? It is reserved for them and cannot be given to anyone else.`)) return;
-    try { const r = await callAppr({ action: 'empid', cand: c.id }); await save({ employeeId: r.id, stage: c.stage === 'Offer' ? 'Onboarding' : c.stage }, `Employee ID ${r.id} given`); toast(`Employee ID ${r.id}. Now send the joining form link.`); } catch (e) { toast(niceError(e)); }
+    try { const r = await callAppr({ action: 'empid', cand: c.id }); await save({ employeeId: r.id, stage: c.stage === 'Offer' ? 'Onboarding' : c.stage }, r.existing ? `Already on the staff as ${r.id} – same Employee ID kept` : `Employee ID ${r.id} given`); toast(r.existing ? `${c.name} is already on the staff as ${r.id}. The same ID is kept – no new number.` : `Employee ID ${r.id}. Now send the joining form link.`); } catch (e) { toast(niceError(e)); }
   });
   if ($('#cobl', m)) $('#cobl', m).onclick = () => busy($('#cobl', m), async () => { try { await obLinkBox({ cand: c.id }, { name: c.name, mobile: c.phone }); } catch (e) { toast(niceError(e)); } });
   if ($('#joined', m)) $('#joined', m).onclick = () => busy($('#joined', m), async () => {
