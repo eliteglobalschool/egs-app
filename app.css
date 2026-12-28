@@ -902,3 +902,9 @@ details.rnd{border:1px solid #E3E7F2;border-radius:12px;padding:10px 12px;margin
 .pinwrap{position:relative}.pinwrap input{padding-right:70px}
 .pinshow{position:absolute;right:8px;top:50%;transform:translateY(-50%);height:34px;min-height:0;padding:0 12px;border-radius:10px;border:1px solid #D5DAE8;background:#F6F7FB;color:#24357a;font-weight:600;font-size:13px;cursor:pointer}
 .cf-talk{background:#F6F8FD;border:1px solid #DCE3F5;border-radius:14px;padding:12px 14px}.cf-talk b{color:#152048;font-size:15px}.cf-talk p{margin:6px 0 10px;font-size:13.5px;color:#4A5272}
+
+.rkpis .kgo{font:inherit;text-align:left;background:#fff;cursor:pointer;position:relative;transition:border-color .15s,box-shadow .15s}
+.rkpis .kgo:hover{border-color:#9DB4E8;box-shadow:0 2px 10px rgba(36,51,106,.08)}
+.rkpis .kgo-a{display:block;margin-top:4px;font-size:11.5px;color:#1f5fbf;font-weight:600}
+.rtab tr.rgo{cursor:pointer}.rtab tr.rgo:hover td{background:#F1F5FD}
+svg g[data-dr]:hover rect:not([fill="transparent"]){opacity:.8}

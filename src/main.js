@@ -397,7 +397,7 @@ function loginShell(title, sub, inner, kicker = '') {
   ${isStandalone() ? '' : `<div class="foot"><button id="inst" class="linkbtn" style="${window.__inst || isIOS() ? '' : 'display:none'}">📲 Install the Elite Global app on this phone</button></div>`}
   <div class="foot">Elite Global School is run by V.M. Yoosuf Educational &amp; Charitable Trust.<br>${POLICY_LINKS}</div></div>`;
 }
-const POLICY_LINKS = '<a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a> · <a href="refunds.html" target="_blank" rel="noopener">Refunds &amp; Cancellations</a> · <a href="contact.html" target="_blank" rel="noopener">Contact Us</a>';
+const POLICY_LINKS = '<button type="button" class="linkbtn" data-pubhelp>Help &amp; FAQs</button> · <a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a> · <a href="refunds.html" target="_blank" rel="noopener">Refunds &amp; Cancellations</a> · <a href="contact.html" target="_blank" rel="noopener">Contact Us</a>';
 const pinField = (id, label) => `<label for="${id}">${label}</label>
   <div class="pinwrap"><input id="${id}" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="current-password" placeholder="••••"><button type="button" class="pinshow" data-pinshow="${id}" aria-label="Show PIN">Show</button></div>`;
 // Show / hide a PIN so people can check what they typed
@@ -744,7 +744,7 @@ function bindOut() {
     const bb = document.createElement('button'); bb.id = 'backb'; bb.title = 'Back to Home'; bb.innerHTML = '← Back';
     bb.title = 'Back'; $('#helpb').before(bb); bb.onclick = () => { window.scrollTo(0, 0); if (S.preview) return viewParent(S.preview); const f = S.pBack; if (f) return f(); S.ptab = 'home'; viewParent(); };
   }
-  const hb = $('#helpb'); if (hb) hb.onclick = () => { if (document.body.dataset.view === 'parent') return parentTab('help'); S.tab = 'help'; viewAdmin(); window.scrollTo(0, 0); };
+  const hb = $('#helpb'); if (hb) hb.onclick = () => { if (document.body.dataset.view === 'parent') return parentTab('help'); if (myRole() === 'teacher') return viewTeacherHelp(); S.tab = 'help'; viewAdmin(); window.scrollTo(0, 0); };
   const hm = $('#home'); if (hm) hm.onclick = (e) => { e.preventDefault(); window.scrollTo(0, 0); route(); }; // logo = home
   // keep the step bar of the form just under the fixed header
   const top = $('.top'); if (top) document.documentElement.style.setProperty('--toph', top.offsetHeight + 'px');
@@ -1329,9 +1329,62 @@ function bindFaq() {
 function paneHelp() {
   const pane = $('#pane');
   const r = myRole(), groups = STAFF_FAQ().filter(([, roles]) => r === 'admin' || roles.includes(r)).map(([g, , qs]) => [g, qs]);
-  pane.innerHTML = `<div class="card"><h2 style="margin:0">Help &amp; FAQs</h2><p class="muted small" style="margin:4px 0 6px">How to do the common jobs in this app. Parents see their own FAQ in the Help tab.</p>${faqHtml(groups)}</div>`;
+  pane.innerHTML = `<div class="card"><h2 style="margin:0">Help &amp; FAQs</h2><p class="muted small" style="margin:4px 0 6px">How to do the common jobs in this app. Parents see their own FAQ in the Help tab.</p>${faqHtml(groups)}</div>${STAFF_HELP_CARDS()}`;
   bindFaq();
 }
+// ---------- the same help for everyone: contacts, policies and the staff terms of use ----------
+const HELP_CONTACTS = `<div class="helprow"><b>Smart Campus, Madhavaram</b><span>Pre-KG to Grade 9</span><div class="row" style="gap:8px;margin-top:6px"><a class="btn small" href="tel:+919677792342">Call 96777 92342</a><a class="btn ghost small" href="https://wa.me/919677792342" target="_blank" rel="noopener">WhatsApp</a></div></div>
+  <div class="helprow"><b>Star Campus, Villivakkam</b><span>Pre-KG to Grade 5</span><div class="row" style="gap:8px;margin-top:6px"><a class="btn ghost small" href="https://wa.me/919498070404" target="_blank" rel="noopener">WhatsApp 94980 70404</a></div></div>
+  <div class="helprow"><b>Email</b><span>Admissions: <a href="mailto:info@eliteglobalschools.com">info@eliteglobalschools.com</a><br>Fees and refunds: <a href="mailto:accounts@eliteglobalschools.com">accounts@eliteglobalschools.com</a></span></div>`;
+const POLICY_CARD = '<section class="card"><h2>School policies</h2><p style="margin:0"><a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a> · <a href="refunds.html" target="_blank" rel="noopener">Refunds &amp; Cancellations</a> · <a href="contact.html" target="_blank" rel="noopener">Contact Us</a></p></section>';
+const STAFF_TERMS = [
+  'Your login is only for you. Never share your PIN or password – the school will never ask for it.',
+  'Use children\'s and parents\' details only for school work. Do not copy, forward or post them (WhatsApp groups, social media, personal files).',
+  'Do not share screenshots of fees, Aadhaar numbers, documents or payslips outside the school.',
+  'Tell parents only what the app and the approved Fee Details say. A concession is given only after it is approved in the app.',
+  'Children\'s photos are used only with the parents\' consent.',
+  'Every change in the app is saved with your name and the time.',
+  'When you leave the school, your login is closed. Any misuse is handled under the school\'s staff rules.',
+];
+const STAFF_HELP_CARDS = () => `<section class="card"><h2>Terms of use for staff</h2><ol style="margin:6px 0 0;padding-left:20px">${STAFF_TERMS.map((t) => `<li style="margin:4px 0">${esc(t)}</li>`).join('')}</ol></section>${POLICY_CARD}`;
+const TEACHER_FAQ = () => [
+  ['Leave', [
+    ['How do I apply for leave or a permission?', 'On your Home page, <b>My leave</b> → <b>Apply for leave</b>. Choose the type, the dates (or the time for a permission), write the reason and press <b>Send</b>. A medical certificate can be added for sick leave.'],
+    ['How do I know it is approved?', 'The leave shows in <b>My leave</b> with a green dot when approved, red when not approved. If the school asks for details, reply from the same card.'],
+    ['How many leaves do I have left?', 'The three boxes at the top of <b>My leave</b> show Casual, Sick and Permissions left this month.'],
+    ['I want to cancel a leave.', 'Open the leave in <b>My leave</b> and press <b>Cancel this leave</b>. The school is told at once.'],
+  ]],
+  ['Timetable and classes', [
+    ['Where is my timetable and substitution?', 'Open the timetable link the school shared and sign in once – it stays signed in on your phone for 30 days.'],
+    ['Where are my class lists?', 'On your Home page, <b>Class lists</b>: choose the campus, class and section.'],
+  ]],
+  ['Login', [
+    ['I forgot my PIN.', 'Please ask the campus office to send you a new login link. Never share your PIN with anyone.'],
+    ['How do I install the app?', '<b>Android:</b> open the link in Chrome and tap <b>Install app</b>. <b>iPhone:</b> open it in Safari, tap <b>Share</b> → <b>Add to Home Screen</b>.'],
+  ]],
+];
+function viewTeacherHelp() {
+  document.body.dataset.view = 'staff';
+  render(`<div class="wrap">${vaBar()}${topBar('Help', 'Elite Global School')}<div class="body">
+    <div><button class="btn ghost small" id="thback">← Back</button></div>
+    <section class="card"><h2>Common questions</h2>${faqHtml(TEACHER_FAQ())}</section>
+    <section class="card"><h2>Talk to us</h2>${HELP_CONTACTS}</section>${STAFF_HELP_CARDS()}</div></div>`);
+  bindOut(); bindFaq(); window.scrollTo(0, 0);
+  $('#thback').onclick = () => viewTeacher();
+}
+// sign-in screens: help before signing in
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-pubhelp]'); if (!b) return;
+  const login = [['Signing in', [
+    ['How do I sign in?', 'Type your mobile number and your 4-digit PIN, then press <b>Sign in</b>. Management can also use <b>Administrator? Sign in with email and password</b>.'],
+    ['This is my first time.', 'Use <b>Set up your login here</b> with the mobile number you gave the school. You choose your own 4-digit PIN.'],
+    ['I forgot my PIN.', 'Please call or WhatsApp your campus office. They will send you a link to set a new PIN. Never share your PIN with anyone.'],
+    ['It says my number is not found.', 'Your number may be saved differently at the school. Please call the campus office and they will check it.'],
+  ]]];
+  let par = []; try { par = PARENT_FAQ(); } catch (x) { /* shown after sign-in */ }
+  const m = modalBox('Help &amp; FAQs', `<section style="margin-top:10px">${HELP_CONTACTS}</section><h2 style="margin:16px 0 0;font-size:17px">Common questions</h2>${faqHtml(login.concat(par))}<p class="small" style="margin:14px 0 0">${POLICY_LINKS.replace(/<button[^>]*data-pubhelp[^>]*>.*?<\/button> · /, '')}</p>`, true);
+  bindFaq(); return m;
+});
 
 // ---------- Parent: Payments & receipts (all children) and My family ----------
 async function parentKids() {
@@ -7329,7 +7382,7 @@ async function rptLoad(force) {
   return RPT.data;
 }
 const RPT_ROLE = { admin: null, office: ['summary', 'leads', 'calls', 'funnel', 'logins', 'apps', 'slots', 'decisions', 'fees', 'conc', 'parents'], accounts: ['fees', 'conc', 'decisions'], calldesk: ['calls', 'leads'], hr: ['recruit', 'staff'] };
-const rptHelpers = () => ({ today: todayIso, STATUS, GRADES, DOC_LIST, feeInfo, classList, ageScore: (st) => scAgeScore(st), cshort: (c) => (c === 'STAR' ? 'Star' : c === 'SMART' ? 'Smart' : ''), target: () => 700, roleName: (r) => ROLE_NAME[r] || r,
+const rptHelpers = () => ({ today: todayIso, STATUS, GRADES, DOC_LIST, feeInfo, classList, ageScore: (st) => scAgeScore(st), cshort: (c) => (c === 'STAR' ? 'Star' : c === 'SMART' ? 'Smart' : ''), target: () => 700, next: (st) => contPlan(st), roleName: (r) => ROLE_NAME[r] || r,
   sourceName: (x) => { const t = String(x || '').trim(); return /meta|facebook|insta|fb/i.test(t) ? 'Meta / Instagram ads' : /you ?tube/i.test(t) ? 'YouTube ads' : /walk/i.test(t) ? 'Walk-in' : /refer/i.test(t) ? 'Referral' : /paper/i.test(t) ? 'Paper form (₹300)' : /online|website|form/i.test(t) ? 'Online enquiry form' : /phone|call/i.test(t) ? 'Phone call' : t || 'Not recorded'; } });
 async function paneReports() {
   const pane = $('#pane'); pane.innerHTML = '<p class="muted">Loading the reports…</p>';
@@ -7372,11 +7425,12 @@ async function paneReports() {
   const draw = () => {
     R = buildReport(RPT.k, D, F, H);
     $('#rrange').textContent = `${label()} · ${rangeTxt()} · data loaded ${new Date(RPT.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`;
-    $('#rbody').innerHTML = `${R.kpis.length ? `<div class="card"><div class="rkpis">${R.kpis.map(([l, v, n, c]) => `<div class="kpi"><div class="l">${esc(l)}</div><div class="v">${esc(String(v))}</div>${n ? `<div class="d ${c === 'n' ? 'n' : ''}">${esc(String(n))}</div>` : ''}</div>`).join('')}</div></div>` : ''}
+    $('#rbody').innerHTML = `${R.kpis.length ? `<div class="card"><div class="rkpis">${R.kpis.map(([l, v, n, c, di]) => `<${di != null ? `button class="kpi kgo" data-dr="${di}" title="Tap to see the list"` : 'div class="kpi"'}><div class="l">${esc(l)}</div><div class="v">${esc(String(v))}</div>${n ? `<div class="d ${c === 'n' ? 'n' : ''}">${esc(String(n))}</div>` : ''}${di != null ? '<span class="kgo-a">View list ›</span>' : ''}</${di != null ? 'button' : 'div'}>`).join('')}</div></div>` : ''}
       <div class="rgrid">${R.charts.map((c) => `<div class="card ${c.wide ? 'rwide' : ''}"><h2>${esc(c.title)}</h2>${c.sub ? `<p class="small muted" style="margin:0 0 8px">${esc(c.sub)}</p>` : ''}${c.html}</div>`).join('')}</div>
       ${R.table ? rptTableHtml('t1', R.table) : ''}${R.extraTable ? rptTableHtml('t2', R.extraTable) : ''}`;
-    if (R.table) rptTableBind('t1', R.table);
-    if (R.extraTable) rptTableBind('t2', R.extraTable);
+    if (R.table) rptTableBind('t1', R.table, R);
+    if (R.extraTable) rptTableBind('t2', R.extraTable, R);
+    $$('#rbody [data-dr]').forEach((g) => (g.onclick = () => rptDrill(R, Number(g.dataset.dr))));
   };
   $('#rxl').onclick = () => { if (!R || !R.table) return toast('Nothing to download.'); const tb = [R.table, R.extraTable].filter(Boolean); downloadCsv(`EGS ${label()} ${F.from || 'all'} to ${F.to || todayIso()}.csv`, [[label(), rangeTxt()], [], ...R.kpis.map((k) => [k[0], k[1], k[2] || '']), [], ...tb.flatMap((x) => [[x.title], x.cols, ...x.rows, []])]); };
   $('#rpdf').onclick = () => rptPrint(label(), rangeTxt(), R);
@@ -7393,7 +7447,22 @@ function rptTableHtml(id, t) {
     ${t.chips ? `<span class="chips" id="${id}c"><button class="chip on" data-ch="">All</button>${t.chips.values.map((v) => `<button class="chip" data-ch="${esc(v)}">${esc(v)}</button>`).join('')}</span>` : ''}</div>
     <div class="scroll"><table class="rtab" id="${id}t"></table></div><div class="row small muted" id="${id}p" style="margin-top:8px;gap:8px;align-items:center"></div></div>`;
 }
-function rptTableBind(id, t) {
+// open what a report row stands for: a child, a lead, or another list
+function rptOpen(R, row) {
+  if (!row || row.id == null || row.id === '') return;
+  if (row.k === 'dr') return rptDrill(R, row.id);
+  $$('.modal').forEach((m) => m.remove());
+  if (row.k === 'stu') { const st = (RPT.data.students || []).find((x) => x.id === row.id); return st ? studentDetail(st) : toast('This child is not in the list any more.'); }
+  if (row.k === 'lead') { const l = (RPT.data.leads || []).find((x) => x.id === row.id); return l ? leadDetail(l, () => paneReports()) : toast('This lead is not in the list any more.'); }
+}
+function rptDrill(R, i) {
+  const d = R.drills[i]; if (!d) return;
+  $$('.modal').forEach((m) => m.remove()); delete RPT.tbl.dq;
+  const t = { title: d.title, cols: d.cols, rows: d.rows }, m = modalBox(esc(d.title), `<p class="small muted" style="margin:4px 0 0">${d.rows.length} in this list${d.rows.some((r) => r.id) ? ' · tap a row to open it' : ''}</p>${rptTableHtml('dq', t)}`, true);
+  m.querySelector('.mbox > .card') && (m.querySelector('.mbox > .card').style.border = '0');
+  rptTableBind('dq', t, R);
+}
+function rptTableBind(id, t, R) {
   const st = (RPT.tbl[id] = RPT.tbl[id] || { q: '', sort: -1, dir: 1, page: 0, chip: '' });
   const draw = () => {
     const q = st.q.toLowerCase();
@@ -7401,10 +7470,11 @@ function rptTableBind(id, t) {
     if (st.sort >= 0) rows = rows.slice().sort((a, b) => { const x = a[st.sort], y = b[st.sort]; return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x ?? '').localeCompare(String(y ?? ''), 'en', { numeric: true })) * st.dir; });
     const pages = Math.max(1, Math.ceil(rows.length / 50)); st.page = Math.min(st.page, pages - 1);
     const view = rows.slice(st.page * 50, st.page * 50 + 50);
-    $(`#${id}t`).innerHTML = `<tr>${t.cols.map((c, i) => `<th data-s="${i}" style="cursor:pointer">${esc(c)}${st.sort === i ? (st.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr>${view.map((r) => `<tr>${r.map((c) => `<td>${esc(typeof c === 'number' && /amount|balance|about|₹/i.test(t.cols[r.indexOf(c)] || '') ? rInr(c) : c ?? '')}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${t.cols.length}" class="muted">Nothing matches.</td></tr>`}`;
+    $(`#${id}t`).innerHTML = `<tr>${t.cols.map((c, i) => `<th data-s="${i}" style="cursor:pointer">${esc(c)}${st.sort === i ? (st.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr>${view.map((r, vi) => `<tr ${r.id != null && r.id !== '' ? `data-ri="${vi}" class="rgo"` : ''}>${r.map((c) => `<td>${esc(typeof c === 'number' && /amount|balance|about|₹/i.test(t.cols[r.indexOf(c)] || '') ? rInr(c) : c ?? '')}</td>`).join('')}</tr>`).join('') || `<tr><td colspan="${t.cols.length}" class="muted">Nothing matches.</td></tr>`}`;
     $(`#${id}p`).innerHTML = `Showing ${view.length} of ${rows.length}${pages > 1 ? ` · page ${st.page + 1} of ${pages} <button class="btn ghost small" data-pg="-1" ${st.page ? '' : 'disabled'}>‹</button><button class="btn ghost small" data-pg="1" ${st.page < pages - 1 ? '' : 'disabled'}>›</button>` : ''}`;
     $$(`#${id}t th`).forEach((h) => (h.onclick = () => { const i = Number(h.dataset.s); st.dir = st.sort === i ? -st.dir : 1; st.sort = i; draw(); }));
     $$(`#${id}p [data-pg]`).forEach((b) => (b.onclick = () => { st.page += Number(b.dataset.pg); draw(); }));
+    if (R) $$(`#${id}t tr[data-ri]`).forEach((tr) => (tr.onclick = () => rptOpen(R, view[Number(tr.dataset.ri)])));
   };
   $(`#${id}q`).value = st.q; $(`#${id}q`).oninput = () => { st.q = $(`#${id}q`).value; st.page = 0; draw(); };
   $$(`#${id}c .chip`).forEach((c) => { c.classList.toggle('on', c.dataset.ch === st.chip); c.onclick = () => { st.chip = c.dataset.ch; st.page = 0; $$(`#${id}c .chip`).forEach((x) => x.classList.toggle('on', x === c)); draw(); }; });
