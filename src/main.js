@@ -733,7 +733,7 @@ async function doInstall(b) {
 }
 function topBar(title, sub, switchLabel = '') {
   const sw = canSwitch() && switchLabel ? `<button id="sw">${esc(switchLabel)}</button>` : '';
-  return `${vaOn() && S.profile.role === 'parent' ? vaBar() : ''}<div class="top"><div class="in"><a href="#" id="home" class="homelink" title="Home"><img class="mark" src="logo-mark.png" alt="Home"></a><div class="t"><small>${esc(sub)}</small><h1>${esc(title)}</h1></div>${sw}${installBtn()}${S.profile && !['parent', 'teacher'].includes(S.profile.role) && document.body.dataset.view !== 'parent' ? '' : '<button id="helpb" title="Help and FAQs">Help</button>'}<button id="bell" title="Notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><b id="belln" class="bn" hidden></b></button><button id="rf" title="Refresh" aria-label="Refresh">↻</button><button id="out" title="Sign out" aria-label="Sign out"><span class="lbl">Sign out</span><svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button></div></div><div id="pushbar"></div>`;
+  return `${vaOn() && S.profile.role === 'parent' ? vaBar() : ''}<div class="top"><div class="in"><a href="#" id="home" class="homelink" title="Home"><img class="mark" src="logo-mark.png" alt="Home"></a><div class="t"><small>${esc(sub)}${S.profile && S.profile.employeeId && document.body.dataset.view !== 'parent' ? ' · ' + esc(S.profile.employeeId) : ''}</small><h1>${esc(title)}</h1></div>${sw}${installBtn()}${S.profile && !['parent', 'teacher'].includes(S.profile.role) && document.body.dataset.view !== 'parent' ? '' : '<button id="helpb" title="Help and FAQs">Help</button>'}<button id="bell" title="Notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><b id="belln" class="bn" hidden></b></button><button id="rf" title="Refresh" aria-label="Refresh">↻</button><button id="out" title="Sign out" aria-label="Sign out"><span class="lbl">Sign out</span><svg class="ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button></div></div><div id="pushbar"></div>`;
 }
 function bindOut() {
   if ($('#vaback')) $('#vaback').onclick = endViewAs;
@@ -2442,8 +2442,10 @@ async function syncLogin(x, u) {
   try {
     if (!x || !x.mobile || x.active === false) return false;
     if (u === undefined) { const q = await getDocs(query(collection(db, 'users'), where('mobile', '==', mobile10(x.mobile)), limit(1))); if (q.empty) return false; u = { ...q.docs[0].data(), _id: q.docs[0].id }; }
-    if (!u || !u._id || !STAFF_ROLES.includes(u.role) || u.role === 'admin') return false;
-    const ch = {};
+    if (!u || !u._id || !STAFF_ROLES.includes(u.role)) return false;
+    const ch = {}, eid = x.empId || (/^EGS\d+$/i.test(x.id || '') ? x.id : '');
+    if (eid && u.employeeId !== eid) ch.employeeId = eid;   // the login carries the Employee ID (shown under the name)
+    if (u.role === 'admin') { if (!ch.employeeId) return false; await updateDoc(doc(db, 'users', u._id), ch); Object.assign(u, ch); return true; }
     if (x.campus && u.campus !== x.campus) ch.campus = x.campus;
     if (x.access && x.access !== 'none' && STAFF_ROLES.includes(x.access) && x.access !== 'admin' && u.role !== x.access) ch.role = x.access;
     if (!Object.keys(ch).length) return false;
@@ -6732,9 +6734,10 @@ async function lvRequests(pane) {
   const KEYS = ['campus', 'department', 'name', 'leaveType'], LBL = ['All campuses', 'All departments', 'All staff', 'All types'];
   const fill = () => KEYS.forEach((k, i) => { const el = $('#lvf' + i), v = el.value, o = [...new Set(rq.map((r) => r[k]).filter(Boolean))].sort(); el.innerHTML = `<option value="">${LBL[i]}</option>` + o.map((x) => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join(''); });
   const ini = (n) => String(n || '').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
-  const decide = (id, fn, msg) => {
+  const decide = (id, fn, msg, bell) => {
     working.add(id); draw();
-    fn().then((x) => { working.delete(id); gone.add(id); toast(msg || x.message || 'Done.'); draw(); lvPut('pend', { requests: rq.filter((r) => !gone.has(r.requestId)), revokes: rv.filter((r) => !gone.has(r.requestId)) }); })
+    const req = rq.find((r) => r.requestId === id) || rv.find((r) => r.requestId === id);
+    fn().then((x) => { working.delete(id); gone.add(id); toast(msg || x.message || 'Done.'); draw(); if (bell && req) lvBell(req, bell[0], bell[1]); lvPut('pend', { requests: rq.filter((r) => !gone.has(r.requestId)), revokes: rv.filter((r) => !gone.has(r.requestId)) }); })
       .catch((e) => { working.delete(id); draw(); toast(niceError(e)); });
   };
   const draw = () => {
@@ -6756,10 +6759,10 @@ async function lvRequests(pane) {
       <div class="lvact"><button class="ok" data-lvok="${esc(id)}" title="Approve">✓ Approve</button><button class="no" data-lvno="${esc(id)}" title="Reject">✕</button><button data-lvq="${esc(id)}" title="Ask for info">?</button><button data-lvop="${esc(id)}" title="Ask someone's opinion">💬</button></div></div>`; }).join('') : `<p class="muted" style="margin:6px 0 0">${!loaded ? 'Loading requests…' : live.length ? 'Nothing matches these filters.' : 'No requests waiting. ✓'}</p>`;
     const rvl = rv.filter((r) => !gone.has(r.requestId));
     $('#lvrv').innerHTML = rvl.length ? `<h3 style="margin:16px 0 4px;font-size:16px">Cancellation requests</h3>${rvl.map((r) => `<div class="lvreq ${working.has(r.requestId) ? 'busy' : ''}"><span class="lvav">${esc(ini(r.name))}</span><div class="t"><div class="h"><b>${esc(r.name || '')}</b></div><div class="w">${esc(r.leaveType || '')} · ${lvWhen(r)}</div>${r.revokeReason || r.reason ? `<div class="r">${esc(r.revokeReason || r.reason)}</div>` : ''}</div><div class="lvact"><button class="ok" data-rvok="${esc(r.requestId)}">Allow</button><button data-rvno="${esc(r.requestId)}">Keep</button></div></div>`).join('')}` : '';
-    $$('[data-lvok]').forEach((b) => (b.onclick = () => { lvAsk('Approve', 'Message to the staff member (optional)', '✓ Approve', async (t) => decide(b.dataset.lvok, () => leaveCall('decideLinked', b.dataset.lvok, 'Approved', '', '', '', t), 'Approved ✓'), true, LV_PICK.ok); }));
-    $$('[data-lvno]').forEach((b) => (b.onclick = () => lvAsk('Reject', 'Reason for rejecting', 'Reject', async (t) => decide(b.dataset.lvno, () => leaveCall('decideLinked', b.dataset.lvno, 'Rejected', t, '', '', ''), 'Rejected.'), false, LV_PICK.no)));
+    $$('[data-lvok]').forEach((b) => (b.onclick = () => { lvAsk('Approve', 'Message to the staff member (optional)', '✓ Approve', async (t) => decide(b.dataset.lvok, () => leaveCall('decideLinked', b.dataset.lvok, 'Approved', '', '', '', t), 'Approved ✓', ['Leave approved ✓', t]), true, LV_PICK.ok); }));
+    $$('[data-lvno]').forEach((b) => (b.onclick = () => lvAsk('Reject', 'Reason for rejecting', 'Reject', async (t) => decide(b.dataset.lvno, () => leaveCall('decideLinked', b.dataset.lvno, 'Rejected', t, '', '', ''), 'Rejected.', ['Leave not approved', t]), false, LV_PICK.no)));
     $$('[data-lvop]').forEach((b) => (b.onclick = () => lvOpinion(b.dataset.lvop)));
-    $$('[data-lvq]').forEach((b) => (b.onclick = () => lvAsk('Ask for info', 'Your question', 'Send', async (t) => { working.add(b.dataset.lvq); draw(); leaveCall('requestMoreInfoSimple', b.dataset.lvq, t, '').then(() => { working.delete(b.dataset.lvq); toast('Question sent.'); load(); }).catch((e) => { working.delete(b.dataset.lvq); draw(); toast(niceError(e)); }); }, false, LV_PICK.ask)));
+    $$('[data-lvq]').forEach((b) => (b.onclick = () => lvAsk('Ask for info', 'Your question', 'Send', async (t) => { working.add(b.dataset.lvq); draw(); leaveCall('requestMoreInfoSimple', b.dataset.lvq, t, '').then(() => { const rq0 = rq.find((r) => r.requestId === b.dataset.lvq); if (rq0) lvBell(rq0, 'The school asked about your leave', t + ' – please reply in My leave.'); working.delete(b.dataset.lvq); toast('Question sent.'); load(); }).catch((e) => { working.delete(b.dataset.lvq); draw(); toast(niceError(e)); }); }, false, LV_PICK.ask)));
     $$('[data-rvok]').forEach((b) => (b.onclick = () => decide(b.dataset.rvok, () => leaveCall('decideRevoke', b.dataset.rvok, 'Approved', ''), 'Cancellation allowed.')));
     $$('[data-rvno]').forEach((b) => (b.onclick = () => decide(b.dataset.rvno, () => leaveCall('decideRevoke', b.dataset.rvno, 'Rejected', ''), 'Leave kept.')));
   };
@@ -6786,6 +6789,15 @@ async function paneLeave() {
 const lvTable = (cols, rows) => `<div class="scroll"><table><tr>${cols.map((c) => `<th${c[2] ? ` data-sort="${c[0]}" style="cursor:pointer"` : ''}>${c[1]}</th>`).join('')}</tr>${rows}</table></div>`;
 async function lvCached(key, fn) { const c = lvGet(key); const p = fn().then((x) => { lvPut(key, x); return x; }); return { cached: c, fresh: p }; }
 // Leave & HR: every number opens the people behind it; a row opens that person's HR file or payslip
+// a note in the staff member's bell (🔔) when their leave is decided – only if they have an app login (matched by mobile from the staff list)
+async function lvBell(req, title, msg) {
+  try {
+    const row = ((lvGet('dir') || {}).rows || []).find((x) => x.name === req.name || (req.employeeId && x.id === req.employeeId)); const m = row && mobile10(row.mobile); if (!m) return;
+    const q = await getDocs(query(collection(db, 'users'), where('mobile', '==', m), limit(1))); if (q.empty) return;
+    const what = `${req.leaveType || 'Leave'} · ${lvWhen(req)}`;
+    await setDoc(doc(collection(db, 'notes')), { uid: q.docs[0].id, title, body: [what, msg].filter(Boolean).join(' – ').slice(0, 300), link: '', tag: 'leave', at: new Date().toISOString(), read: false });
+  } catch (e) { /* the bell is a convenience */ }
+}
 const lvOpenF = (key) => ({ _open: () => lvStaffFile(key) });
 const lvLeaveT = (a) => ({ cols: ['Name', 'Campus', 'Type', 'From', 'To', 'Days / hours', 'LOP', 'Reason'], rows: a.map((x) => plTag([x.name, String(x.campus || '').replace(/ Campus$/, ''), x.type, x.from ? dmy(x.from) : '', x.to && x.to !== x.from ? dmy(x.to) : '', x.hours ? x.hours + ' h' : x.days, x.lop ? 'LOP' : '', x.reason || ''], lvOpenF(x.name), 'x')) });
 const lvPeopleT = (a) => ({ cols: ['ID', 'Name', 'Designation', 'Campus', 'Status', 'Review', 'Mobile'], rows: a.map((x) => plTag([x.id || '', x.name || '', x.designation || '', String(x.campus || '').replace(/ Campus$/, ''), x.status || '', x.review || (x.missing || []).join(', '), x.mobile || ''], lvOpenF(x.id || x.name), 'x')) });
