@@ -1,6 +1,6 @@
 // Elite Global School app – v0.1
 // Static app on GitHub Pages; data and logins in Firebase (project elite-global-school-egs).
-import { RPT_LIST, buildReport, inr as rInr } from './reports.js';
+import { RPT_LIST, buildReport, stTxt, inr as rInr } from './reports.js';
 import { initializeApp } from 'firebase/app';
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
@@ -1819,7 +1819,7 @@ async function apprShare(d) {
 const ALL_TABS = [['home', 'Overview'], ['dash', 'Admissions dashboard'], ['leads', 'Enquiries & calls'], ['enq', 'Follow-up'], ['slots', 'Interaction Slots'], ['rounds', 'Admission rounds'], ['paper', 'Paper forms (₹300)'], ['fees', 'Fees'], ['pay', 'Payments'], ['conc', 'Concessions'], ['reports', 'Reports'], ['viewas', 'View as someone'], ['rec', 'Recruitment'], ['qp', 'Question papers'], ['students', 'Students'], ['cont', 'Continue 2027–28'], ['classes', 'Classes'], ['tt', 'Timetable'], ['leave', 'Leave & HR'], ['add', 'Add family'], ['old', 'Add existing student'], ['staff', 'Staff'], ['settings', 'Settings'], ['appr', 'Approvals'], ['help', 'Help & FAQs']];
 const TABS_FOR = { admin: ALL_TABS.map((t) => t[0]), office: ['home', 'dash', 'leads', 'enq', 'slots', 'rounds', 'paper', 'fees', 'pay', 'conc', 'reports', 'students', 'cont', 'classes', 'add', 'old', 'appr', 'help'], accounts: ['home', 'fees', 'pay', 'conc', 'reports', 'students', 'classes', 'appr', 'help'], calldesk: ['home', 'dash', 'leads', 'enq', 'students', 'appr', 'help'], hr: ['rec', 'qp', 'staff', 'appr', 'help'] };
 // Side menu (computers) / scrolling bar (phones), grouped
-const NAV_GROUPS = [['Overview', ['home']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes', 'tt']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['leave', 'rec', 'staff']], ['More', ['appr', 'reports', 'settings', 'viewas']]];
+const NAV_GROUPS = [['Overview', ['home']], ['Admissions', ['leads', 'slots', 'rounds', 'paper']], ['Students', ['students', 'cont', 'classes', 'tt']], ['Fees', ['fees', 'pay', 'conc']], ['Staff', ['leave', 'rec', 'staff']], ['More', ['appr', 'reports', 'settings', 'viewas']], ['Help', ['help']]];
 // View as sits inside Settings for Management; the office and call desk see it in the menu
 const navKeep = (k, tabs) => !(k === 'viewas' && tabs.some((t) => t[0] === 'settings'));
 // pages that live inside another menu item (shown as small tabs at the top of that page)
@@ -3524,42 +3524,43 @@ async function paneHome() {
     loadStudents().then((x) => (studs = x)).catch(() => {}),
     isMoney() ? getDocs(collection(db, 'receipts')).then((q) => (rcs = q.docs.map((d) => d.data()).filter((r) => !r.void))).catch(() => {}) : null,
     can('conc') ? getDocs(camp === 'BOTH' || myRole() !== 'office' ? collection(db, 'concessions') : query(collection(db, 'concessions'), where('campus', '==', camp))).then((q) => (conc = q.docs.map((d) => d.data()))).catch(() => {}) : null,
-    can('leads') ? getDocs(collection(db, 'leads')).then((q) => (leads = q.docs.map((d) => d.data()))).catch(() => {}) : null,
+    can('leads') ? getDocs(collection(db, 'leads')).then((q) => (leads = q.docs.map((d) => ({ id: d.id, ...d.data() })))).catch(() => {}) : null,
   ]);
   if (camp !== 'BOTH') { studs = studs.filter((x) => x.campus === camp); rcs = rcs.filter((r) => r.campus === camp); conc = conc.filter((c) => !c.campus || c.campus === camp); }
   const neu = studs.filter((x) => !x.existing), cur = studs.filter((x) => x.existing && x.status !== 'Withdrawn');
-  const slotsToday = neu.filter((x) => (x.slot || {}).date === td).length;
-  const inRounds = neu.filter((x) => ['Slot booked', 'Documents verified', 'Interaction done', 'Parents Meeting done'].includes(x.status)).length;
-  const prinWait = neu.filter((x) => x.status === 'Parents Meeting done' && !x.prinSigned).length;
-  const toOffer = neu.filter((x) => x.status === 'Parents Meeting done' && x.prinSigned).length;
-  const offered = neu.filter((x) => ['Admission Offered', 'Enrolment Confirmed'].includes(x.status)).length;
-  const paidNoSlot = neu.filter((x) => x.appFee && x.status === 'Application submitted' && !x.slot).length;
-  const cy = cur.filter((x) => (x.cont2728 || {}).choice === 'continue').length, cn = cur.filter((x) => (x.cont2728 || {}).choice === 'discontinue').length;
+  const L_slots = neu.filter((x) => (x.slot || {}).date === td), L_rounds = neu.filter((x) => ['Slot booked', 'Documents verified', 'Interaction done', 'Parents Meeting done'].includes(x.status));
+  const L_prin = neu.filter((x) => x.status === 'Parents Meeting done' && !x.prinSigned), L_offer = neu.filter((x) => x.status === 'Parents Meeting done' && x.prinSigned);
+  const L_offered = neu.filter((x) => ['Admission Offered', 'Enrolment Confirmed'].includes(x.status)), L_paidNoSlot = neu.filter((x) => x.appFee && x.status === 'Application submitted' && !x.slot);
+  const L_cy = cur.filter((x) => (x.cont2728 || {}).choice === 'continue'), L_cn = cur.filter((x) => (x.cont2728 || {}).choice === 'discontinue'), L_cna = cur.filter((x) => !['continue', 'discontinue'].includes((x.cont2728 || {}).choice));
+  const L_conf = neu.filter((x) => x.status === 'Enrolment Confirmed'), L_prog = neu.filter((x) => !['Enquiry', 'Withdrawn', 'Admission could not be offered', 'Enrolment Confirmed'].includes(x.status || 'Enquiry'));
   const sum = (l) => l.reduce((a, r) => a + (Number(r.amount) || 0), 0), mon = td.slice(0, 7);
   const rToday = rcs.filter((r) => String(r.at || '').slice(0, 10) === td), rMon = rcs.filter((r) => String(r.at || '').slice(0, 7) === mon);
-  const concWait = conc.filter((c) => !['approved', 'rejected', 'cancelled'].includes(String(c.status || '').toLowerCase())).length;
-  const callsDue = leads.filter((l) => { const n = String(l.nextCall || l.againOn || '').slice(0, 10); return n && n <= td && !['Applied', 'Closed', 'Not interested'].includes(l.stage); }).length;
-  const wk = addDaysIso(td, -6), leadsWeek = leads.filter((l) => String(l.leadDate || '').slice(0, 10) >= wk).length;
-  const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-  const tile = (go, title, big, small, f) => can(go) ? `<button class="otile" data-go="${go}" ${f ? `data-f="${f}"` : ''}><span class="oth">${NAV_ICON[go] || ''}${esc(title)}</span><b>${big}</b><span class="small muted">${small}</span></button>` : '';
-  const row = (go, label, n, f) => can(go) ? `<button class="orow ${n ? 'hot' : ''}" data-go="${go}" ${f ? `data-f="${f}"` : ''}><span>${esc(label)}</span><b>${n}</b><i>›</i></button>` : '';
-  pane.innerHTML = `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Overview</h2><span class="small muted">${camp === 'BOTH' ? 'Both campuses' : esc(campusName(camp)) + ' Campus'} · ${esc(niceDay(td))}</span></div></div>
+  const L_conc = conc.filter((c) => !['approved', 'rejected', 'cancelled'].includes(String(c.status || '').toLowerCase()));
+  const L_due = leads.filter((l) => { const n = String(l.nextCall || l.againOn || '').slice(0, 10); return n && n <= td && !['Applied', 'Closed', 'Not interested'].includes(l.stage); });
+  const wk = addDaysIso(td, -6), L_week = leads.filter((l) => String(l.leadDate || '').slice(0, 10) >= wk);
+  const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, rs = (a) => `₹${sum(a).toLocaleString('en-IN')}`;
+  PL.length = 0;
+  const tile = (go, title, big, small, f) => can(go) ? `<div class="otile" role="button" tabindex="0" data-go="${go}" ${f ? `data-f="${f}"` : ''}><span class="oth">${NAV_ICON[go] || ''}${esc(title)}</span><b>${big}</b><span class="small muted">${small}</span></div>` : '';
+  const row = (go, label, a, f, kind = 'stu') => can(go) ? `<div class="orow ${a.length ? 'hot' : ''}" role="button" tabindex="0" data-go="${go}" ${f ? `data-f="${f}"` : ''}><span>${esc(label)}</span><b>${a.length ? NUM(a.length, label, kind, a) : 0}</b><i>›</i></div>` : '';
+  pane.innerHTML = `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Overview</h2><span class="small muted">${camp === 'BOTH' ? 'Both campuses' : esc(campusName(camp)) + ' Campus'} · ${esc(niceDay(td))}</span></div>
+      <p class="small muted" style="margin:4px 0 0">Tap an underlined number to see who it is · tap anywhere else on a box to open its page.</p></div>
     <div class="otiles">
-      ${tile('rounds', 'Admissions 2027–28', pl(slotsToday, 'slot') + ' today', `${inRounds} in the rounds · ${offered} offered`, 'today')}
-      ${tile('pay', 'Fees', `₹${sum(rToday).toLocaleString('en-IN')} today`, `₹${sum(rMon).toLocaleString('en-IN')} this month · ${pl(rToday.length, 'receipt')} today`)}
-      ${tile('students', 'Students', `${cur.length} studying now`, `${neu.filter((x) => x.status === 'Enrolment Confirmed').length} new confirmed for 2027–28 · ${neu.filter((x) => !['Enquiry', 'Withdrawn', 'Admission could not be offered', 'Enrolment Confirmed'].includes(x.status || 'Enquiry')).length} in progress`)}
-      ${tile('cont', 'Continue 2027–28', `${cy} continuing`, `${cn} not continuing · ${cur.length - cy - cn} not answered`)}
-      ${tile('leads', 'Enquiries', `${leadsWeek} this week`, `${pl(callsDue, 'call')} due or overdue`)}
+      ${tile('rounds', 'Admissions 2027–28', NUM(pl(L_slots.length, 'slot'), 'Interaction Slots today', 'stu', L_slots) + ' today', `${NUM(L_rounds.length, 'In the admission rounds', 'stu', L_rounds)} in the rounds · ${NUM(L_offered.length, 'Admission offered or confirmed', 'stu', L_offered)} offered`, 'today')}
+      ${tile('pay', 'Fees', `${NUM(rs(rToday), 'Receipts today', 'rcpt', rToday)} today`, `${NUM(rs(rMon), 'Receipts this month', 'rcpt', rMon)} this month · ${NUM(pl(rToday.length, 'receipt'), 'Receipts today', 'rcpt', rToday)} today`)}
+      ${tile('students', 'Students', `${NUM(cur.length, 'Current students', 'stu', cur)} studying now`, `${NUM(L_conf.length, 'New admissions confirmed for 2027–28', 'stu', L_conf)} new confirmed for 2027–28 · ${NUM(L_prog.length, 'New admissions in progress', 'stu', L_prog)} in progress`)}
+      ${tile('cont', 'Continue 2027–28', `${NUM(L_cy.length, 'Continuing in 2027–28', 'stu', L_cy)} continuing`, `${NUM(L_cn.length, 'Not continuing', 'stu', L_cn)} not continuing · ${NUM(L_cna.length, '2027–28 not answered', 'stu', L_cna)} not answered`)}
+      ${tile('leads', 'Enquiries', `${NUM(L_week.length, 'Leads this week', 'lead', L_week)} this week`, `${NUM(pl(L_due.length, 'call'), 'Calls due or overdue', 'lead', L_due)} due or overdue`)}
     </div>
     <div class="card"><h2 style="margin:0 0 6px">Needs attention</h2><div class="orows">
-      ${row('rounds', 'Principal sign-off waiting', prinWait, 'wait')}
-      ${row('rounds', 'Ready to offer admission', toOffer, 'wait')}
-      ${row('slots', '₹500 paid but no slot booked', paidNoSlot)}
-      ${row('conc', 'Concessions waiting for approval', concWait)}
-      ${row('enq', 'Calls due or overdue', callsDue)}
-      ${row('cont', 'Current students: 2027–28 not answered', cur.length - cy - cn)}
+      ${row('rounds', 'Principal sign-off waiting', L_prin, 'wait')}
+      ${row('rounds', 'Ready to offer admission', L_offer, 'wait')}
+      ${row('slots', '₹500 paid but no slot booked', L_paidNoSlot)}
+      ${row('conc', 'Concessions waiting for approval', L_conc, '', 'conc')}
+      ${row('enq', 'Calls due or overdue', L_due, '', 'lead')}
+      ${row('cont', 'Current students: 2027–28 not answered', L_cna)}
     </div></div>
     ${can('dash') ? '<p class="small" style="margin:4px 2px"><button class="linkbtn" data-go="dash">Full admissions dashboard with charts and Excel ›</button></p>' : ''}`;
+  $$('[role=button][data-go]', pane).forEach((b) => (b.onkeydown = (e) => { if (e.key === 'Enter') b.click(); }));
   $$('[data-go]', pane).forEach((b) => (b.onclick = () => { if (b.dataset.f) S.rdw = b.dataset.f; S.tab = b.dataset.go; viewAdmin(); window.scrollTo({ top: 0 }); }));
 }
 
@@ -3583,9 +3584,12 @@ async function paneDashboard0() {
   const calc = (y, c) => {
     const L = leads.filter((l) => (!y || l.year === y) && (!c || l.campus === c)), St = newStuds.filter((s) => (!y || yearOfStu(s) === y) && (!c || s.campus === c));
     const En = enqs.filter((e) => (!y || admYear(tsIso(e.created) || todayIso()) === y));
-    const stage = (arr) => L.filter((l) => arr.includes(l.stage)).length;
+    const stage = (arr) => L.filter((l) => arr.includes(l.stage)).length, sl = (arr) => L.filter((l) => arr.includes(l.stage));
     const famApplied = new Set(St.filter((s) => s.appFee).map((s) => s.familyId || s.parentMobile)).size;
-    return { L, St, leads: L.length, onlineEnq: c ? 0 : En.length, reached: L.length - stage(['New', 'Not answered', 'Junk']), interested: stage(['Form sent', 'Enquiry', 'Visited', 'Applied']), enquiry: stage(['Enquiry', 'Visited', 'Applied']),
+    const enqT = (Ls) => ({ cols: ['Date', 'Parent', 'Mobile', 'Class', 'From', 'Stage', 'Caller'], rows: [...Ls.map((l) => plTag([String(l.leadDate || '').slice(0, 10), l.parentName || '', l.mobile || '', ((l.children || [])[0] || {}).grade || '', l.source || 'Lead', l.stage || '', l.telecaller || ''], l, 'lead')), ...(c ? [] : En).map((e) => [tsIso(e.created), e.parentName || e.name || '', e.mobile || '', e.grade || ((e.children || [])[0] || {}).grade || '', 'Online enquiry form', '', ''])] });
+    const lists = { top: enqT(L), reached: enqT(L.filter((l) => !['New', 'Not answered', 'Junk'].includes(l.stage))), interested: enqT(sl(['Form sent', 'Enquiry', 'Visited', 'Applied'])), enquiry: enqT(sl(['Enquiry', 'Visited', 'Applied'])),
+      applied: plTable('stu', St.filter((s) => s.appFee)), offered: plTable('stu', St.filter((s) => s.admissionNo)), confirmed: plTable('stu', St.filter((s) => s.status === 'Enrolment Confirmed')), pending: plTable('lead', sl(['New', 'Not answered', 'Call back'])) };
+    return { lists, L, St, leads: L.length, onlineEnq: c ? 0 : En.length, reached: L.length - stage(['New', 'Not answered', 'Junk']), interested: stage(['Form sent', 'Enquiry', 'Visited', 'Applied']), enquiry: stage(['Enquiry', 'Visited', 'Applied']),
       applied: St.filter((s) => s.appFee).length, famApplied, offered: St.filter((s) => s.admissionNo).length, confirmed: St.filter((s) => s.status === 'Enrolment Confirmed').length, lost: stage(['Lost']), junk: stage(['Junk']),
       pending: stage(['New', 'Not answered', 'Call back']) };
   };
@@ -3593,40 +3597,43 @@ async function paneDashboard0() {
     const y = $('#dy')?.value ?? years[0] ?? '', c = $('#dc')?.value ?? '';
     const r = calc(y, c);
     const top = r.leads + r.onlineEnq;
-    const steps = [['Leads + online enquiries', top], ['Reached on the phone', r.reached + r.onlineEnq], ['Interested (form sent or enquiry)', r.interested + r.onlineEnq], ['Enquiry / visit', r.enquiry + r.onlineEnq], [`Applied (${N('appFee')} paid)`, r.applied], ['Admission offered', r.offered], ['Enrolment confirmed', r.confirmed]];
+    PL.length = 0; const R_ = (v, t, list) => NUM(v, t, 'raw', list);
+    const steps = [['Leads + online enquiries', top, r.lists.top], ['Reached on the phone', r.reached + r.onlineEnq, r.lists.reached], ['Interested (form sent or enquiry)', r.interested + r.onlineEnq, r.lists.interested], ['Enquiry / visit', r.enquiry + r.onlineEnq, r.lists.enquiry], [`Applied (${N('appFee')} paid)`, r.applied, r.lists.applied], ['Admission offered', r.offered, r.lists.offered], ['Enrolment confirmed', r.confirmed, r.lists.confirmed]];
     const max = Math.max(1, ...steps.map((x) => x[1]));
     const lostBy = {}; r.L.filter((l) => ['Lost', 'Junk'].includes(l.stage)).forEach((l) => { const k = l.reason || l.stage; lostBy[k] = (lostBy[k] || 0) + 1; });
     const lostTot = Object.values(lostBy).reduce((a, b) => a + b, 0);
-    const group = (key) => { const g = {}; r.L.forEach((l) => { const k = l[key] || 'Not set'; g[k] = g[k] || { n: 0, i: 0, lost: 0, calls: 0 }; g[k].n++; g[k].calls += l.callsMade || 0; if (['Form sent', 'Enquiry', 'Visited', 'Applied'].includes(l.stage)) g[k].i++; if (['Lost', 'Junk'].includes(l.stage)) g[k].lost++; }); return Object.entries(g).sort((a, b) => b[1].n - a[1].n); };
-    const callsBy = {}; r.L.forEach((l) => (l.calls || []).forEach((cl) => { const k = cl.by || 'Unknown'; callsBy[k] = callsBy[k] || { calls: 0, fam: new Set(), int: 0 }; callsBy[k].calls++; callsBy[k].fam.add(l.id); if (/^Interested/.test(cl.outcome || '')) callsBy[k].int++; }));
-    const gradeBy = {}; r.L.forEach((l) => (l.children || []).forEach((k) => { if (k.grade) gradeBy[k.grade] = (gradeBy[k.grade] || 0) + 1; }));
+    const lostL = {}; r.L.filter((l) => ['Lost', 'Junk'].includes(l.stage)).forEach((l) => { const k = l.reason || l.stage; (lostL[k] = lostL[k] || []).push(l); });
+    const group = (key) => { const g = {}; r.L.forEach((l) => { const k = l[key] || 'Not set'; g[k] = g[k] || { n: 0, i: 0, lost: 0, calls: 0, a: [], ia: [], la: [] }; g[k].n++; g[k].a.push(l); g[k].calls += l.callsMade || 0; if (['Form sent', 'Enquiry', 'Visited', 'Applied'].includes(l.stage)) { g[k].i++; g[k].ia.push(l); } if (['Lost', 'Junk'].includes(l.stage)) { g[k].lost++; g[k].la.push(l); } }); return Object.entries(g).sort((a, b) => b[1].n - a[1].n); };
+    const callsBy = {}; r.L.forEach((l) => (l.calls || []).forEach((cl) => { const k = cl.by || 'Unknown'; callsBy[k] = callsBy[k] || { calls: 0, fam: new Set(), int: 0, ca: [], fa: [], iac: [] }; callsBy[k].calls++; callsBy[k].ca.push([cl, l]); if (!callsBy[k].fam.has(l.id)) callsBy[k].fa.push(l); callsBy[k].fam.add(l.id); if (/^Interested/.test(cl.outcome || '')) { callsBy[k].int++; callsBy[k].iac.push([cl, l]); } }));
+    const gradeBy = {}, gradeL = {}; r.L.forEach((l) => (l.children || []).forEach((k) => { if (k.grade) { gradeBy[k.grade] = (gradeBy[k.grade] || 0) + 1; (gradeL[k.grade] = gradeL[k.grade] || []).includes(l) || gradeL[k.grade].push(l); } }));
     const yoy = years.map((yy) => { const x = calc(yy, c); return `<tr><td><b>${yy}</b></td><td>${x.leads + x.onlineEnq}</td><td>${x.interested + x.onlineEnq}</td><td>${x.applied}</td><td>${x.offered}</td><td>${x.confirmed}</td><td><b>${pct(x.confirmed, x.leads + x.onlineEnq)}</b></td><td>${pct(x.lost, x.leads)}</td></tr>`; }).join('');
     // Call desk today: calls made today per caller, interested today, due today and overdue (by assigned caller)
     const td = todayIso(), cd = {};
-    const row = (k) => (cd[k] = cd[k] || { calls: 0, int: 0, notAns: 0, due: 0, over: 0, fam: new Set() });
+    const row = (k) => (cd[k] = cd[k] || { calls: 0, int: 0, notAns: 0, due: 0, over: 0, fam: new Set(), ca: [], ia: [], na: [], da: [], oa: [], fa: [] });
     leads.forEach((l) => {
-      (l.calls || []).forEach((c) => { if ((c.at || '').slice(0, 10) === td) { const r = row(c.by || 'Unknown'); r.calls++; r.fam.add(l.id); if (/^Interested/.test(c.outcome || '')) r.int++; if (/Not answered/.test(c.outcome || '')) r.notAns++; } });
-      if (l.nextCall && !['Lost', 'Junk', 'Applied'].includes(l.stage)) { const r = row(l.telecaller || 'Not assigned'); if (l.nextCall === td) r.due++; else if (l.nextCall < td) r.over++; }
+      (l.calls || []).forEach((c) => { if ((c.at || '').slice(0, 10) === td) { const r = row(c.by || 'Unknown'); r.calls++; r.ca.push([c, l]); if (!r.fam.has(l.id)) r.fa.push(l); r.fam.add(l.id); if (/^Interested/.test(c.outcome || '')) { r.int++; r.ia.push([c, l]); } if (/Not answered/.test(c.outcome || '')) { r.notAns++; r.na.push([c, l]); } } });
+      if (l.nextCall && !['Lost', 'Junk', 'Applied'].includes(l.stage)) { const r = row(l.telecaller || 'Not assigned'); if (l.nextCall === td) { r.due++; r.da.push(l); } else if (l.nextCall < td) { r.over++; r.oa.push(l); } }
     });
-    const me = S.profile.name || '', mine = cd[me] || { calls: 0, int: 0, notAns: 0, due: 0, over: 0, fam: new Set() };
+    const me = S.profile.name || '', mine = cd[me] || { calls: 0, int: 0, notAns: 0, due: 0, over: 0, fam: new Set(), ca: [], ia: [], na: [], da: [], oa: [], fa: [] };
+    const NC = (v, t, a) => (v ? NUM(v, t, 'call', a) : 0), NLd = (v, t, a) => (v ? NUM(v, t, 'lead', a) : 0);
     const deskHtml = `<div class="card"><h2>Call desk – today, ${esc(dmy(td))}</h2>
-      ${myRole() === 'calldesk' ? `<div class="kpis" style="margin:0 0 12px">${[['My calls today', mine.calls], ['Interested today', mine.int], ['Not answered', mine.notAns], ['Due today', mine.due], ['Overdue', mine.over]].map(([k, v]) => `<div class="kpi"><div class="small muted">${k}</div><b>${v}</b></div>`).join('')}</div>` : ''}
+      ${myRole() === 'calldesk' ? `<div class="kpis" style="margin:0 0 12px">${[['My calls today', NC(mine.calls, 'My calls today', mine.ca)], ['Interested today', NC(mine.int, 'Interested today', mine.ia)], ['Not answered', NC(mine.notAns, 'Not answered today', mine.na)], ['Due today', NLd(mine.due, 'Due today', mine.da)], ['Overdue', NLd(mine.over, 'Overdue', mine.oa)]].map(([k, v]) => `<div class="kpi"><div class="small muted">${k}</div><b>${v}</b></div>`).join('')}</div>` : ''}
       <div class="scroll"><table><tr><th>Caller</th><th>Calls today</th><th>Families called</th><th>Interested</th><th>Not answered</th><th>Due today</th><th>Overdue</th></tr>
-      ${Object.entries(cd).sort((a, b) => b[1].calls - a[1].calls || b[1].due - a[1].due).map(([k, v]) => `<tr${k === me ? ' style="background:#FFF7EA"' : ''}><td><b>${esc(k)}</b></td><td>${v.calls}</td><td>${v.fam.size}</td><td>${v.int}</td><td>${v.notAns}</td><td>${v.due}</td><td>${v.over ? `<span class="err" style="margin:0">${v.over}</span>` : 0}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No calls yet today.</td></tr>'}</table></div>
+      ${Object.entries(cd).sort((a, b) => b[1].calls - a[1].calls || b[1].due - a[1].due).map(([k, v]) => `<tr${k === me ? ' style="background:#FFF7EA"' : ''}><td><b>${esc(k)}</b></td><td>${NC(v.calls, `Calls today – ${k}`, v.ca)}</td><td>${NLd(v.fam.size, `Families called today – ${k}`, v.fa)}</td><td>${NC(v.int, `Interested today – ${k}`, v.ia)}</td><td>${NC(v.notAns, `Not answered today – ${k}`, v.na)}</td><td>${NLd(v.due, `Due today – ${k}`, v.da)}</td><td>${v.over ? `<span class="err" style="margin:0">${NLd(v.over, `Overdue – ${k}`, v.oa)}</span>` : 0}</td></tr>`).join('') || '<tr><td colspan="7" class="muted">No calls yet today.</td></tr>'}</table></div>
       <p class="small muted" style="margin:8px 0 0">"Due" and "Overdue" are counted for the caller the family is assigned to. Open <b>Leads &amp; calls</b> → "Due for a call today" to start calling.</p></div>`;
     pane.innerHTML = (myRole() === 'calldesk' ? deskHtml : '') + `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Admissions dashboard</h2>
       <select id="dy" style="width:auto">${years.map((yy) => `<option ${yy === y ? 'selected' : ''}>${yy}</option>`).join('')}<option value="" ${!y ? 'selected' : ''}>All years</option></select>
       ${camp === 'BOTH' ? `<select id="dc" style="width:auto"><option value="">Both campuses</option>${['SMART', 'STAR'].map((cc) => `<option value="${cc}" ${cc === c ? 'selected' : ''}>${campusName(cc)}</option>`).join('')}</select>` : ''}</div>
-      <div class="kpis">${[['Leads', top], ['Still to call / follow up', r.pending], ['Interested', r.interested + r.onlineEnq], ['Applied', r.applied], ['Confirmed', r.confirmed], ['Lead → confirmed', pct(r.confirmed, top)]].map(([k, v]) => `<div class="kpi"><div class="small muted">${k}</div><b>${v}</b></div>`).join('')}</div></div>
-    <div class="card"><h2>Funnel</h2>${steps.map(([k, v], i) => `<div class="fun"><div class="fl">${k}</div><div class="fb"><span style="width:${Math.max(1, (v / max) * 100)}%"></span></div><div class="fv"><b>${v}</b> ${i ? `<span class="small muted">${pct(v, steps[i - 1][1])} of previous</span>` : ''}</div></div>`).join('')}
+      <div class="kpis">${[['Leads', R_(top, 'Leads + online enquiries', r.lists.top)], ['Still to call / follow up', R_(r.pending, 'Still to call / follow up', r.lists.pending)], ['Interested', R_(r.interested + r.onlineEnq, 'Interested', r.lists.interested)], ['Applied', R_(r.applied, 'Applied', r.lists.applied)], ['Confirmed', R_(r.confirmed, 'Enrolment confirmed', r.lists.confirmed)], ['Lead → confirmed', pct(r.confirmed, top)]].map(([k, v]) => `<div class="kpi"><div class="small muted">${k}</div><b>${v}</b></div>`).join('')}</div></div>
+    <div class="card"><h2>Funnel</h2>${steps.map(([k, v, lst], i) => `<div class="fun"><div class="fl">${k}</div><div class="fb"><span style="width:${Math.max(1, (v / max) * 100)}%"></span></div><div class="fv"><b>${R_(v, k, lst)}</b> ${i ? `<span class="small muted">${pct(v, steps[i - 1][1])} of previous</span>` : ''}</div></div>`).join('')}
       <p class="small muted" style="margin:8px 0 0">Online enquiries from the new form count as interested. "Applied" counts children whose ${esc(N('appFee'))} is paid.</p></div>
     ${myRole() === 'calldesk' ? '' : deskHtml}
-    <div class="cols2"><div class="card"><h2>Why families were lost <span class="fsum" style="display:inline">${lostTot} (${pct(lostTot, r.leads)} of leads)</span></h2><div class="scroll"><table><tr><th>Reason</th><th>Families</th><th>% of lost</th></tr>${Object.entries(lostBy).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v}</td><td>${pct(v, lostTot)}</td></tr>`).join('') || '<tr><td class="muted" colspan="3">None</td></tr>'}</table></div></div>
-      <div class="card"><h2>By source</h2><div class="scroll"><table><tr><th>Source</th><th>Leads</th><th>Interested</th><th>%</th><th>Lost</th></tr>${group('source').map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.n}</td><td>${v.i}</td><td><b>${pct(v.i, v.n)}</b></td><td>${pct(v.lost, v.n)}</td></tr>`).join('')}</table></div></div>
-      <div class="card"><h2>Callers</h2><div class="scroll"><table><tr><th>Caller</th><th>Calls</th><th>Families</th><th>"Interested" calls</th><th>%</th></tr>${Object.entries(callsBy).sort((a, b) => b[1].calls - a[1].calls).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.calls}</td><td>${v.fam.size}</td><td>${v.int}</td><td><b>${pct(v.int, v.calls)}</b></td></tr>`).join('') || '<tr><td class="muted" colspan="5">No calls</td></tr>'}</table></div></div>
-      <div class="card"><h2>By campaign</h2><div class="scroll"><table><tr><th>Campaign / sheet</th><th>Leads</th><th>Interested</th><th>%</th></tr>${group('campaign').slice(0, 15).map(([k, v]) => `<tr><td class="small">${esc(k)}</td><td>${v.n}</td><td>${v.i}</td><td><b>${pct(v.i, v.n)}</b></td></tr>`).join('')}</table></div></div>
-      <div class="card"><h2>Class asked for</h2><div class="scroll"><table><tr><th>Class</th><th>Children</th></tr>${GRADES.filter((g) => gradeBy[g]).map((g) => `<tr><td>${g}</td><td>${gradeBy[g]}</td></tr>`).join('')}</table></div></div>
-      <div class="card"><h2>By campus asked</h2><div class="scroll"><table><tr><th>Campus</th><th>Leads</th><th>Interested</th><th>%</th></tr>${group('campus').map(([k, v]) => `<tr><td>${esc(k === 'Not set' ? 'Not decided' : campusName(k))}</td><td>${v.n}</td><td>${v.i}</td><td><b>${pct(v.i, v.n)}</b></td></tr>`).join('')}</table></div></div></div>
+    <div class="cols2"><div class="card"><h2>Why families were lost <span class="fsum" style="display:inline">${lostTot} (${pct(lostTot, r.leads)} of leads)</span></h2><div class="scroll"><table><tr><th>Reason</th><th>Families</th><th>% of lost</th></tr>${Object.entries(lostBy).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${NUM(v, 'Lost: ' + k, 'lead', lostL[k] || [])}</td><td>${pct(v, lostTot)}</td></tr>`).join('') || '<tr><td class="muted" colspan="3">None</td></tr>'}</table></div></div>
+      <div class="card"><h2>By source</h2><div class="scroll"><table><tr><th>Source</th><th>Leads</th><th>Interested</th><th>%</th><th>Lost</th></tr>${group('source').map(([k, v]) => `<tr><td>${esc(k)}</td><td>${NUM(v.n, 'Leads from ' + k, 'lead', v.a)}</td><td>${v.i ? NUM(v.i, 'Interested from ' + k, 'lead', v.ia) : 0}</td><td><b>${pct(v.i, v.n)}</b></td><td>${v.lost ? NUM(pct(v.lost, v.n), 'Lost from ' + k, 'lead', v.la) : '0%'}</td></tr>`).join('')}</table></div></div>
+      <div class="card"><h2>Callers</h2><div class="scroll"><table><tr><th>Caller</th><th>Calls</th><th>Families</th><th>"Interested" calls</th><th>%</th></tr>${Object.entries(callsBy).sort((a, b) => b[1].calls - a[1].calls).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${NUM(v.calls, 'Calls by ' + k, 'call', v.ca)}</td><td>${NUM(v.fam.size, 'Families called by ' + k, 'lead', v.fa)}</td><td>${v.int ? NUM(v.int, '"Interested" calls by ' + k, 'call', v.iac) : 0}</td><td><b>${pct(v.int, v.calls)}</b></td></tr>`).join('') || '<tr><td class="muted" colspan="5">No calls</td></tr>'}</table></div></div>
+      <div class="card"><h2>By campaign</h2><div class="scroll"><table><tr><th>Campaign / sheet</th><th>Leads</th><th>Interested</th><th>%</th></tr>${group('campaign').slice(0, 15).map(([k, v]) => `<tr><td class="small">${esc(k)}</td><td>${NUM(v.n, 'Leads: ' + k, 'lead', v.a)}</td><td>${v.i ? NUM(v.i, 'Interested: ' + k, 'lead', v.ia) : 0}</td><td><b>${pct(v.i, v.n)}</b></td></tr>`).join('')}</table></div></div>
+      <div class="card"><h2>Class asked for</h2><div class="scroll"><table><tr><th>Class</th><th>Children</th></tr>${GRADES.filter((g) => gradeBy[g]).map((g) => `<tr><td>${g}</td><td>${NUM(gradeBy[g], 'Leads asking for ' + g, 'lead', gradeL[g])}</td></tr>`).join('')}</table></div></div>
+      <div class="card"><h2>By campus asked</h2><div class="scroll"><table><tr><th>Campus</th><th>Leads</th><th>Interested</th><th>%</th></tr>${group('campus').map(([k, v]) => `<tr><td>${esc(k === 'Not set' ? 'Not decided' : campusName(k))}</td><td>${NUM(v.n, 'Leads: ' + (k === 'Not set' ? 'campus not decided' : campusName(k)), 'lead', v.a)}</td><td>${v.i ? NUM(v.i, 'Interested: ' + (k === 'Not set' ? 'campus not decided' : campusName(k)), 'lead', v.ia) : 0}</td><td><b>${pct(v.i, v.n)}</b></td></tr>`).join('')}</table></div></div></div>
     <div class="card"><h2>Year on year</h2><div class="scroll"><table><tr><th>Year</th><th>Leads</th><th>Interested</th><th>Applied</th><th>Offered</th><th>Confirmed</th><th>Lead → confirmed</th><th>Lost</th></tr>${yoy}</table></div>
       <p class="small muted" style="margin:8px 0 0">Earlier years appear here once their data is brought in.</p></div>`;
     $('#dy').onchange = draw; if ($('#dc')) $('#dc').onchange = draw;
@@ -6730,6 +6737,11 @@ async function paneLeave() {
 }
 const lvTable = (cols, rows) => `<div class="scroll"><table><tr>${cols.map((c) => `<th${c[2] ? ` data-sort="${c[0]}" style="cursor:pointer"` : ''}>${c[1]}</th>`).join('')}</tr>${rows}</table></div>`;
 async function lvCached(key, fn) { const c = lvGet(key); const p = fn().then((x) => { lvPut(key, x); return x; }); return { cached: c, fresh: p }; }
+// Leave & HR: every number opens the people behind it; a row opens that person's HR file or payslip
+const lvOpenF = (key) => ({ _open: () => lvStaffFile(key) });
+const lvLeaveT = (a) => ({ cols: ['Name', 'Campus', 'Type', 'From', 'To', 'Days / hours', 'LOP', 'Reason'], rows: a.map((x) => plTag([x.name, String(x.campus || '').replace(/ Campus$/, ''), x.type, x.from ? dmy(x.from) : '', x.to && x.to !== x.from ? dmy(x.to) : '', x.hours ? x.hours + ' h' : x.days, x.lop ? 'LOP' : '', x.reason || ''], lvOpenF(x.name), 'x')) });
+const lvPeopleT = (a) => ({ cols: ['ID', 'Name', 'Designation', 'Campus', 'Status', 'Review', 'Mobile'], rows: a.map((x) => plTag([x.id || '', x.name || '', x.designation || '', String(x.campus || '').replace(/ Campus$/, ''), x.status || '', x.review || (x.missing || []).join(', '), x.mobile || ''], lvOpenF(x.id || x.name), 'x')) });
+const lvPendT = (a) => ({ cols: ['Name', 'Campus', 'Type', 'From', 'To', 'Days / hours', 'Reason', 'Sent'], rows: a.map((x) => plTag([x.name || '', String(x.campus || '').replace(/ Campus$/, ''), x.leaveType || '', x.fromDate ? dmy(x.fromDate) : '', x.toDate && x.toDate !== x.fromDate ? dmy(x.toDate) : '', x.hours ? x.hours + ' h' : x.days || '', x.reason || '', String(x.submittedAt || '').slice(0, 16)], { _open: () => { S.lvTab = 'req'; paneLeave(); } }, 'x')) });
 async function lvReports(box) {
   box.innerHTML = '<div class="lv"><div class="lvtop"><h2>Leave reports</h2><span class="lvsync" id="rpsy">Updating…</span></div><div id="rpb" class="muted">Loading…</div></div>';
   const { cached, fresh } = await lvCached('rep', () => leaveCall('getLeaveReport', {}));
@@ -6740,17 +6752,20 @@ async function lvReports(box) {
     const camp = $('#rpc') ? $('#rpc').value : '', dep = $('#rpd') ? $('#rpd').value : '', q = $('#rpq') ? $('#rpq').value.trim().toLowerCase() : '';
     const keep = (x) => (!camp || x.campus === camp) && (!dep || x.department === dep) && (!q || String(x.name).toLowerCase().includes(q));
     const uniq = (k) => [...new Set((r.takers || []).map((x) => x[k]).filter(Boolean))].sort();
-    const tile = (n, l, hot) => `<div class="lvnum ${hot ? 'pm' : 'cl'}"><b>${n ?? 0}</b><span>${l}</span></div>`;
+    PL.length = 0;
+    const det = (r.detail || []).filter(keep), nonP = det.filter((x) => x.type !== 'Permission'), pend = (lvGet('pend') || {}).requests || [];
+    const tile = (n, l, hot, list) => `<div class="lvnum ${hot ? 'pm' : 'cl'}"><b>${list && (n ?? 0) ? NUM(n, l, 'raw', list) : n ?? 0}</b><span>${l}</span></div>`;
+    const pp = (x, f, t) => { const a = (r.detail || []).filter((d) => d.name === x.name && f(d)); return a.length ? NUM(t, `${x.name} – ${'' + t}`, 'raw', lvLeaveT(a)) : t; };
     let body = '';
-    if (tab === 'takers') { const rows = (r.takers || []).filter(keep).sort((a, b) => (b[sortK] || 0) - (a[sortK] || 0)); body = lvTable([['name', 'Name'], ['campus', 'Campus'], ['days', 'Days', 1], ['cl', 'CL', 1], ['sl', 'SL', 1], ['planned', 'Planned', 1], ['emergency', 'Emergency', 1], ['other', 'Other', 1], ['lop', 'LOP', 1], ['perms', 'Permissions', 1], ['last', 'Last leave']], rows.map((x, i) => `<tr><td>${i + 1}. <b>${esc(x.name)}</b><div class="small muted">${esc(x.department || '')}</div></td><td>${esc(String(x.campus || '').replace(/ Campus$/, ''))}</td><td><b>${x.days}</b></td><td>${x.cl}</td><td>${x.sl}</td><td>${x.planned}</td><td>${x.emergency}</td><td>${x.other || 0}</td><td>${x.lop ? `<b style="color:#B42318">${x.lop}</b>` : 0}</td><td>${x.perms} <span class="small muted">(${Math.round((x.permHours || 0) * 10) / 10} h)</span></td><td>${esc(x.last ? dmy(x.last) : '')}</td></tr>`).join('')); }
-    if (tab === 'sick') body = lvTable([['n', 'Name'], ['c', 'Campus'], ['t', 'Times'], ['d', 'Days'], ['l', 'Last']], (r.sick || []).filter(keep).map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.campus)}</td><td>${x.times}</td><td>${x.days}</td><td>${esc(x.last ? dmy(x.last) : '')}</td></tr>`).join(''));
-    if (tab === 'perms') body = lvTable([['n', 'Name'], ['c', 'Campus'], ['k', 'Permissions'], ['h', 'Hours']], (r.perms || []).filter(keep).map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.campus)}</td><td>${x.count}</td><td>${x.hours}</td></tr>`).join(''));
+    if (tab === 'takers') { const rows = (r.takers || []).filter(keep).sort((a, b) => (b[sortK] || 0) - (a[sortK] || 0)); body = lvTable([['name', 'Name'], ['campus', 'Campus'], ['days', 'Days', 1], ['cl', 'CL', 1], ['sl', 'SL', 1], ['planned', 'Planned', 1], ['emergency', 'Emergency', 1], ['other', 'Other', 1], ['lop', 'LOP', 1], ['perms', 'Permissions', 1], ['last', 'Last leave']], rows.map((x, i) => `<tr><td>${i + 1}. <b>${NUM(esc(x.name), x.name + ' – leave this year', 'raw', lvLeaveT((r.detail || []).filter((d) => d.name === x.name)))}</b><div class="small muted">${esc(x.department || '')}</div></td><td>${esc(String(x.campus || '').replace(/ Campus$/, ''))}</td><td><b>${x.days ? pp(x, (d) => d.type !== 'Permission', x.days) : 0}</b></td><td>${x.cl ? pp(x, (d) => d.type === 'Casual Leave', x.cl) : 0}</td><td>${x.sl ? pp(x, (d) => d.type === 'Sick Leave', x.sl) : 0}</td><td>${x.planned ? pp(x, (d) => d.type === 'Planned Leave', x.planned) : 0}</td><td>${x.emergency ? pp(x, (d) => d.type === 'Emergency', x.emergency) : 0}</td><td>${x.other ? pp(x, (d) => d.type === 'Other', x.other) : 0}</td><td>${x.lop ? `<b style="color:#B42318">${pp(x, (d) => d.lop, x.lop)}</b>` : 0}</td><td>${x.perms ? pp(x, (d) => d.type === 'Permission', x.perms) : 0} <span class="small muted">(${Math.round((x.permHours || 0) * 10) / 10} h)</span></td><td>${esc(x.last ? dmy(x.last) : '')}</td></tr>`).join('')); }
+    if (tab === 'sick') body = lvTable([['n', 'Name'], ['c', 'Campus'], ['t', 'Times'], ['d', 'Days'], ['l', 'Last']], (r.sick || []).filter(keep).map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.campus)}</td><td>${pp(x, (d) => d.type === 'Sick Leave', x.times)}</td><td>${x.days}</td><td>${esc(x.last ? dmy(x.last) : '')}</td></tr>`).join(''));
+    if (tab === 'perms') body = lvTable([['n', 'Name'], ['c', 'Campus'], ['k', 'Permissions'], ['h', 'Hours']], (r.perms || []).filter(keep).map((x) => `<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.campus)}</td><td>${pp(x, (d) => d.type === 'Permission', x.count)}</td><td>${x.hours}</td></tr>`).join(''));
     if (tab === 'more') body = `<div class="lvwrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px">
-      <div>${lvTable([['t', 'Leave type'], ['d', 'Days'], ['r', 'Requests']], (r.types || []).map((x) => `<tr><td>${esc(x.type)}</td><td>${x.days}</td><td>${x.requests}</td></tr>`).join(''))}</div>
-      <div>${lvTable([['m', 'Month'], ['d', 'Days'], ['p', 'Permissions']], (r.months || []).map((x) => `<tr><td>${esc(x.month)}</td><td>${x.days}</td><td>${x.perms}</td></tr>`).join(''))}</div>
-      <div>${lvTable([['c', 'Campus / department'], ['d', 'Days'], ['p', 'Permissions']], [...(r.campuses || []), ...(r.departments || [])].map((x) => `<tr><td>${esc(x.name)}</td><td>${x.days}</td><td>${x.perms}</td></tr>`).join(''))}</div>
+      <div>${lvTable([['t', 'Leave type'], ['d', 'Days'], ['r', 'Requests']], (r.types || []).map((x) => `<tr><td>${esc(x.type)}</td><td>${NUM(x.days, x.type, 'raw', lvLeaveT(det.filter((d) => d.type === x.type)))}</td><td>${x.requests}</td></tr>`).join(''))}</div>
+      <div>${lvTable([['m', 'Month'], ['d', 'Days'], ['p', 'Permissions']], (r.months || []).map((x) => `<tr><td>${esc(x.month)}</td><td>${NUM(x.days, 'Leave in ' + x.month, 'raw', lvLeaveT(det.filter((d) => new Date(String(d.from) + 'T12:00:00').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) === x.month || String(d.from).slice(0, 7) === x.month || dmy(d.from).includes(x.month))))}</td><td>${x.perms}</td></tr>`).join(''))}</div>
+      <div>${lvTable([['c', 'Campus / department'], ['d', 'Days'], ['p', 'Permissions']], [...(r.campuses || []), ...(r.departments || [])].map((x) => `<tr><td>${esc(x.name)}</td><td>${NUM(x.days, 'Leave – ' + x.name, 'raw', lvLeaveT(det.filter((d) => d.campus === x.name || d.department === x.name)))}</td><td>${x.perms}</td></tr>`).join(''))}</div>
       <div>${lvTable([['r', 'Common reasons'], ['k', 'Times'], ['d', 'Days']], (r.reasons || []).map((x) => `<tr><td>${esc(x.reason)}</td><td>${x.count}</td><td>${x.days}</td></tr>`).join(''))}</div></div>`;
-    $('#rpb').innerHTML = `<div class="lvnums" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">${tile(t.approvedDays, 'Leave days approved')}${tile(t.approvedRequests, 'Requests approved')}${tile(((lvGet('pend') || {}).requests || []).length || t.pending, 'Waiting for a decision', 1)}${tile(t.rejected, 'Rejected')}${tile(t.lopDays, 'Loss of pay days', 1)}${tile(t.permCount, `Permissions (${Math.round((t.permHours || 0) * 10) / 10} h)`)}</div>
+    $('#rpb').innerHTML = `<div class="lvnums" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">${tile(t.approvedDays, 'Leave days approved', 0, lvLeaveT(nonP))}${tile(t.approvedRequests, 'Requests approved', 0, lvLeaveT(det))}${tile(pend.length || t.pending, 'Waiting for a decision', 1, pend.length ? lvPendT(pend) : null)}${tile(t.rejected, 'Rejected')}${tile(t.lopDays, 'Loss of pay days', 1, lvLeaveT(det.filter((d) => d.lop)))}${tile(t.permCount, `Permissions (${Math.round((t.permHours || 0) * 10) / 10} h)`, 0, lvLeaveT(det.filter((d) => d.type === 'Permission')))}</div>
       <div class="lvtypes">${[['takers', 'Highest leave takers'], ['sick', 'Sick leave'], ['perms', 'Permissions'], ['more', 'By type, month, campus']].map(([k, l]) => `<button type="button" class="${k === tab ? 'on' : ''}" data-rpt="${k}">${l}</button>`).join('')}</div>
       <div class="lvfil" style="margin:10px 0"><input id="rpq" placeholder="Search name" style="width:auto;min-width:180px" value="${esc(q)}"><select id="rpc"><option value="">All campuses</option>${uniq('campus').map((x) => `<option ${x === camp ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><select id="rpd"><option value="">All departments</option>${uniq('department').map((x) => `<option ${x === dep ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>${body}`;
     $$('[data-rpt]').forEach((b) => (b.onclick = () => { tab = b.dataset.rpt; draw(); }));
@@ -6769,7 +6784,8 @@ async function lvStaff(box) {
     const c = r.counts || {}, camp = $('#sfc') ? $('#sfc').value : '', st = $('#sfs') ? $('#sfs').value : 'active', q = $('#sfq') ? $('#sfq').value.trim().toLowerCase() : '';
     const rows = (r.rows || []).filter((x) => (!camp || x.campus === camp) && (st === 'all' || (st === 'active' ? x.active !== 'Left' : st === 'left' ? x.active === 'Left' : x.status === st)) && (!q || [x.name, x.id, x.designation, x.mobile].join(' ').toLowerCase().includes(q)));
     const uniq = (k) => [...new Set((r.rows || []).map((x) => x[k]).filter(Boolean))].sort();
-    $('#sfb').innerHTML = `<div class="lvsum"><span class="hot">${c.active ?? 0} active</span><span>${c.probation ?? 0} on probation</span><span>${c.overdue ?? 0} probation review overdue</span><span>${c.due ?? 0} review due</span><span>${c.notice ?? 0} on notice</span>${c.missing ? `<span style="background:#FDECEC;color:#B42318">${c.missing} with details missing</span>` : ''}</div>
+    PL.length = 0; const all = (r.rows || []).filter((x) => !camp || x.campus === camp), act = all.filter((x) => x.active !== 'Left'), pn = (n, l, a) => (n ? NUM(n, l, 'raw', lvPeopleT(a)) : 0);
+    $('#sfb').innerHTML = `<div class="lvsum"><span class="hot">${pn(c.active ?? 0, 'Working now', act)} active</span><span>${pn(c.probation ?? 0, 'On probation', act.filter((x) => x.status === 'Probation'))} on probation</span><span>${pn(c.overdue ?? 0, 'Probation review overdue', act.filter((x) => x.review === 'overdue'))} probation review overdue</span><span>${pn(c.due ?? 0, 'Probation review due', act.filter((x) => x.review === 'due'))} review due</span><span>${pn(c.notice ?? 0, 'On notice', act.filter((x) => x.notice))} on notice</span>${c.missing ? `<span style="background:#FDECEC;color:#B42318">${pn(c.missing, 'Details missing', act.filter((x) => (x.missing || []).length))} with details missing</span>` : ''}</div>
       <div class="lvfil" style="margin:10px 0"><input id="sfq" placeholder="Search name, ID, mobile" style="width:auto;min-width:200px" value="${esc(q)}"><select id="sfc"><option value="">All campuses</option>${uniq('campus').map((x) => `<option ${x === camp ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
         <select id="sfs">${[['active', 'Working now'], ['all', 'Everyone'], ['left', 'Left'], ...uniq('status').map((x) => [x, x])].map(([v, l]) => `<option value="${esc(v)}" ${v === st ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
         <select id="sfn" aria-label="Rows per page">${[25, 50, 100, 0].map((n) => `<option value="${n}" ${n === per ? 'selected' : ''}>${n ? n + ' per page' : 'All on one page'}</option>`).join('')}</select><span class="small muted" style="align-self:center">${rows.length} people${per && rows.length > per ? ` · page ${pg + 1} of ${Math.ceil(rows.length / per)}` : ''}</span></div>
@@ -6804,9 +6820,11 @@ async function lvRetention(box) {
   const draw = () => {
     if (!r) return;
     const rd = r.round || {}, c = r.counts || {}, f = $('#rtf') ? $('#rtf').value : '';
+    PL.length = 0; const R = r.rows || [];
+    const rn = (n, l, a) => (n ? NUM(n, l, 'raw', { cols: ['Name', 'Designation', 'Campus', 'Answer', 'Decision', 'Answered on'], rows: a.map((x) => plTag([x.name, x.designation || '', String(x.campus || '').replace(/ Campus$/, ''), x.submitted ? x.answer || '' : '–', x.decision || '', x.submittedOn ? dmy(x.submittedOn) : ''], lvOpenF(x.id || x.name), 'x')) }) : n ?? 0);
     const rows = (r.rows || []).filter((x) => !f || (f === 'pending' ? !x.submitted : f === 'yes' ? /yes/i.test(x.answer) : f === 'no' ? /no/i.test(x.answer) : f === 'decided' ? !!x.decision : true));
     $('#rtb').innerHTML = `<p style="margin:0 0 8px"><b>${esc(rd.title || 'No round open')}</b>${rd.opens ? ` · ${esc(dmy(rd.opens))} – ${esc(dmy(rd.closes))}` : ''}${rd.status ? ` · ${esc(rd.status)}` : ''}${rd.audience ? ` · ${esc(rd.audience)}` : ''}</p>
-      <div class="lvsum"><span class="hot">${c.submitted ?? 0} of ${c.total ?? 0} answered</span><span>${c.pending ?? 0} not yet</span><span style="background:#ECFDF3;color:#1f7a4d">${c.yes ?? 0} willing to continue</span><span style="background:#FDECEC;color:#B42318">${c.no ?? 0} not continuing</span><span>${c.decided ?? 0} decided</span></div>
+      <div class="lvsum"><span class="hot">${rn(c.submitted, 'Answered', R.filter((x) => x.submitted))} of ${rn(c.total, 'Everyone in this round', R)} answered</span><span>${rn(c.pending, 'Not answered yet', R.filter((x) => !x.submitted))} not yet</span><span style="background:#ECFDF3;color:#1f7a4d">${rn(c.yes, 'Willing to continue', R.filter((x) => /yes/i.test(x.answer)))} willing to continue</span><span style="background:#FDECEC;color:#B42318">${rn(c.no, 'Not continuing', R.filter((x) => /no/i.test(x.answer)))} not continuing</span><span>${rn(c.decided, 'Decided', R.filter((x) => x.decision))} decided</span></div>
       <div class="lvfil" style="margin:10px 0"><select id="rtf">${[['', 'Everyone'], ['pending', 'Not answered'], ['yes', 'Willing to continue'], ['no', 'Not continuing'], ['decided', 'Decided']].map(([v, l]) => `<option value="${v}" ${v === f ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       ${lvTable([['n', 'Name'], ['c', 'Campus'], ['s', 'Status'], ['a', 'Answer'], ['r', 'Retention'], ['d', 'Decision'], ['o', 'Answered on']], rows.map((x) => `<tr data-rt="${esc(x.key)}" style="cursor:pointer"><td><b>${esc(x.name)}</b><div class="small muted">${esc(x.designation || '')}</div></td><td>${esc(String(x.campus || '').replace(/ Campus$/, ''))}</td><td>${esc(x.status || '')}</td><td>${x.submitted ? esc(x.answer || '') : '<span class="muted">–</span>'}</td><td>${esc(x.retention || '')}</td><td>${esc(x.decision || '')}</td><td>${esc(x.submittedOn ? dmy(x.submittedOn) : '')}</td></tr>`).join(''))}`;
     $('#rtf').onchange = draw;
@@ -6853,8 +6871,11 @@ async function lvPayroll(box) {
     const run = r.run, t = r.totals || {}, lines = r.lines || [], q = $('#pyq') ? $('#pyq').value.trim().toLowerCase() : '';
     const st = run ? run.status : 'Not prepared';
     const rows = lines.filter((l) => !q || [l['Employee Name'], l['Employee ID'], l.Designation].join(' ').toLowerCase().includes(q));
+    PL.length = 0;
+    const dedCols = ['Late Days Deduction', 'Salary Advance', 'Other Deduction'], money = (v) => (Number(v) ? rupee(v) : '');
+    const PN = (v, title, a, why) => (a.length ? NUM(v, `${title} · ${r.label || ym}`, 'raw', { cols: why ? ['Name', 'ID', 'LOP days', 'Late days', 'Advance', 'Other', 'Total deductions', 'Net pay', 'Remarks / reason'] : ['Name', 'ID', 'Designation', 'Paid days', 'Earnings', 'Deductions', 'Net pay'], rows: a.map((l) => plTag(why ? [l['Employee Name'], l['Employee ID'], l['LOP Days'] || '', l['Late Days Deduction'] || '', money(l['Salary Advance']), money(l['Other Deduction']), rupee(l['Total Deductions']), rupee(l['Net Pay']), l.Remarks || (l.warnings || []).join(' · ') || ''] : [l['Employee Name'], l['Employee ID'], l.Designation || '', l['Paid Days'] ?? '', rupee(l['Total Earnings']), rupee(l['Total Deductions']), rupee(l['Net Pay'])], { _open: () => lvPayslip(ym, String(l['Employee ID']), st === 'Draft', load, l) }, 'x')) }) : v);
     $('#pyb').innerHTML = `<div class="lvsum"><span class="hot">${esc(r.label || ym)} · ${esc(st)}</span>${run && run.approvedBy ? `<span>Approved by ${esc(run.approvedBy)}</span>` : ''}${run && run.sentOn ? `<span>Sent ${esc(run.sentOn)}</span>` : ''}</div>
-      ${run ? `<div class="lvnums" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))"><div class="lvnum cl"><b>${t.people || 0}</b><span>People</span></div><div class="lvnum cl"><b>${rupee(t.earnings)}</b><span>Total earnings</span></div><div class="lvnum pm"><b>${rupee(t.deductions)}</b><span>Deductions</span></div><div class="lvnum sl"><b>${rupee(t.net)}</b><span>Net pay</span></div><div class="lvnum pm"><b>${t.lop || 0}</b><span>LOP days</span></div><div class="lvnum cl"><b>${t.sent || 0}</b><span>Payslips sent</span></div></div>` : '<p class="muted">This month has not been prepared yet.</p>'}
+      ${run ? `<div class="lvnums" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr))"><div class="lvnum cl"><b>${PN(t.people || 0, 'Everyone on this payroll', lines)}</b><span>People</span></div><div class="lvnum cl"><b>${PN(rupee(t.earnings), 'Earnings', lines)}</b><span>Total earnings</span></div><div class="lvnum pm"><b>${PN(rupee(t.deductions), 'Deductions – who and why', lines.filter((l) => Number(l['Total Deductions']) > 0), 1)}</b><span>Deductions</span></div><div class="lvnum sl"><b>${PN(rupee(t.net), 'Net pay', lines)}</b><span>Net pay</span></div><div class="lvnum pm"><b>${PN(t.lop || 0, 'Loss of pay – who and why', lines.filter((l) => Number(l['LOP Days']) > 0), 1)}</b><span>LOP days</span></div><div class="lvnum cl"><b>${PN(t.sent || 0, 'Payslips sent', lines.filter((l) => l.emailed))}</b><span>Payslips sent</span></div></div>` : '<p class="muted">This month has not been prepared yet.</p>'}
       <div class="row" style="gap:8px;flex-wrap:wrap;margin:6px 0 12px">
         ${!run || st === 'Draft' ? `<button class="btn" id="pyprep">${run ? 'Prepare again (refresh from leave)' : 'Prepare this month'}</button>` : ''}
         ${run && st === 'Draft' && r.canApprove ? '<button class="btn gold" id="pyok">✓ Approve the payroll</button>' : ''}
@@ -7444,8 +7465,34 @@ function rptTableHtml(id, t) {
     ${t.chips ? `<span class="chips" id="${id}c"><button class="chip on" data-ch="">All</button>${t.chips.values.map((v) => `<button class="chip" data-ch="${esc(v)}">${esc(v)}</button>`).join('')}</span>` : ''}</div>
     <div class="scroll"><table class="rtab" id="${id}t"></table></div><div class="row small muted" id="${id}p" style="margin-top:8px;gap:8px;align-items:center"></div></div>`;
 }
+// ---------- any number in the app can open the list behind it: NUM(value, title, kind, items) ----------
+const PL = [];
+const plTag = (row, o, k) => { row.o = o; row.k = k; row.id = o ? o.id || 'o' : ''; return row; };
+function plTable(kind, a) {
+  const g = (x) => (x.application || {}).grade || x.grade || ((x.children || [])[0] || {}).grade || '';
+  const cs = (c) => (c === 'STAR' ? 'Star' : c === 'SMART' ? 'Smart' : '');
+  if (kind === 'stu') return { cols: ['Child', 'Class', 'Campus', 'Parent', 'Mobile', 'Status'], rows: a.map((x) => plTag([x.name || '', g(x), cs((x.application || {}).campus || x.campus), x.parentName || '', x.parentMobile || x.familyId || '', stTxt(x)], x, 'stu')) };
+  if (kind === 'lead') return { cols: ['Lead date', 'Parent', 'Mobile', 'Class', 'Source', 'Stage', 'Caller', 'Next call'], rows: a.map((l) => plTag([String(l.leadDate || '').slice(0, 10), l.parentName || '', l.mobile || '', g(l), l.source || '', l.stage || '', l.telecaller || '', String(l.nextCall || '').slice(0, 10)], l, 'lead')) };
+  if (kind === 'call') return { cols: ['Called on', 'Caller', 'Parent', 'Mobile', 'Result'], rows: a.map(([c, l]) => plTag([String(c.at || '').slice(0, 16).replace('T', ' '), c.by || '', l.parentName || '', l.mobile || '', c.outcome || ''], l, 'lead')) };
+  if (kind === 'rcpt') return { cols: ['Receipt no.', 'Date', 'Child', 'Fee', 'Amount', 'Mode'], rows: a.map((r) => [r.rno || '', String(r.at || '').slice(0, 10), r.name || '', r.feeName || r.kind || '', Number(r.amount) || 0, r.mode || '']) };
+  if (kind === 'conc') return { cols: ['Child', 'Concession', 'Status', 'Asked by'], rows: a.map((c) => [c.studentName || '', c.label || '', c.status || '', (c.requestedBy || {}).name || '']) };
+  return a; // already { cols, rows }
+}
+const NUM = (v, title, kind, items) => `<button type="button" class="nlink" data-pl="${PL.push({ title, kind, items }) - 1}" title="Tap to see the list">${v}</button>`;
+function popList(title, t) {
+  $$('.modal').forEach((m) => m.remove()); delete RPT.tbl.dq;
+  modalBox(esc(title), `<p class="small muted" style="margin:4px 0 0">${t.rows.length} in this list${t.rows.some((r) => r.o) ? ' · tap a row to open it' : ''}</p>${rptTableHtml('dq', { title, ...t })}`, true);
+  rptTableBind('dq', { title, ...t }, { drills: [] });
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('[data-pl]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const d = PL[Number(b.dataset.pl)]; if (d) popList(d.title, d.kind === 'raw' ? d.items : plTable(d.kind, d.items));
+}, true);
 // open what a report row stands for: a child, a lead, or another list
 function rptOpen(R, row) {
+  if (row && row.o && row.o._open) { $$('.modal').forEach((m) => m.remove()); return row.o._open(); }
+  if (row && row.o) { $$('.modal').forEach((m) => m.remove()); return row.k === 'lead' ? leadDetail(row.o, () => viewAdmin()) : studentDetail(row.o); }
   if (!row || row.id == null || row.id === '') return;
   if (row.k === 'dr') return rptDrill(R, row.id);
   $$('.modal').forEach((m) => m.remove());
