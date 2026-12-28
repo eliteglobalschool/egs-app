@@ -510,7 +510,7 @@ async function joinCall(body) {
   if (!out.ok) throw new Error(out.error || 'Something went wrong. Please try again.');
   return out;
 }
-const JOIN_OFFICES = 'Smart Campus, Madhavaram – <a href="tel:+919677792342">96777 92342</a><br>Star Campus, Villivakkam – <a href="tel:+919498070404">94980 70404</a>';
+const JOIN_OFFICES = 'Smart Campus, Madhavaram – <a href="tel:+919677792342">96777 92342</a><br>Star Campus, Villivakkam – <a href="https://wa.me/919498070404" target="_blank" rel="noopener">94980 70404 (WhatsApp)</a>';
 function joinKeyFields(p) {
   return `<label for="${p}d">Your child's date of birth</label><input id="${p}d" type="date">
     <p class="small muted" style="margin:4px 0 0">or, if you know it,</p><label for="${p}a">Admission number</label><input id="${p}a" placeholder="e.g. 26517" autocomplete="off">`;
@@ -3995,7 +3995,7 @@ function viewPayFirst(k) {
         <li><b>Term 1 fee</b> – on or before 10 calendar days from the day the admission is confirmed (5 calendar days from 06 Feb 2027).</li>
         <li><b>${esc(N('confirmed'))}</b> – books and kits by 5 April 2027; school reopens on 7 April 2027.</li>
       </ol></details>
-    <div class="pfhelp">🤝 <b>Need help at any step?</b> We're happy to guide you. Smart Campus <a href="tel:+919677792342">96777 92342</a> · Star Campus <a href="tel:+919498070404">94980 70404</a></div>
+    <div class="pfhelp">🤝 <b>Need help at any step?</b> We're happy to guide you. Smart Campus <a href="tel:+919677792342">96777 92342</a> · Star Campus <a href="https://wa.me/919498070404" target="_blank" rel="noopener">94980 70404 (WhatsApp)</a></div>
     <button class="btn block" id="go" style="margin-top:14px">I'm ready – continue to the ₹500 fee</button>
     <button class="btn ghost block" id="office" style="margin-top:8px">I'd rather pay at the campus office</button>
     <div id="offmsg"></div>
