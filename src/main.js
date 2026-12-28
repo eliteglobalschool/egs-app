@@ -6989,8 +6989,8 @@ async function psVerifyBox(fr, ym, id, line, issued) {
     const w = d.createTreeWalker(box, NodeFilter.SHOW_TEXT); const ns = []; while (w.nextNode()) ns.push(w.currentNode);
     ns.forEach((n) => { n.nodeValue = n.nodeValue.replace(/issued when the payslip is sent/i, code).replace(/sites\.google\.com\/\S*payslip-verify\S*/i, shown); });
     const q = qrcode(0, 'M'); q.addData(url); q.make();
-    const img = d.createElement('img'); img.src = q.createDataURL(3, 2); img.alt = 'Scan to verify'; img.style.cssText = 'float:right;width:92px;height:92px;margin:0 0 6px 10px';
-    box.insertBefore(img, box.firstChild);
+    const img = d.createElement('img'); img.src = q.createDataURL(3, 2); img.alt = 'Scan to verify'; img.style.cssText = 'position:absolute;right:12px;top:50%;transform:translateY(-50%);width:88px;height:88px';
+    box.style.position = 'relative'; box.style.paddingRight = '112px'; box.appendChild(img);
   } catch (e) { /* the payslip still shows without the QR */ }
 }
 async function lvPayslip(ym, id, canEdit, reload, line, issued) {
