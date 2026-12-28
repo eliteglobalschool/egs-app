@@ -6264,16 +6264,19 @@ async function paneFees() {
   pane.innerHTML = `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Fees</h2>
       <label for="fy" class="small muted" style="margin:0">Academic year</label><select id="fy" style="width:auto">${FEE_YEARS.map((y) => `<option ${y === F.y ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
       <div id="ftot" class="row" style="gap:12px;margin-top:12px"></div></div>
-    <div class="card filters"><div class="row"><input id="fq" class="grow" style="min-width:200px" placeholder="Search name, admission no., father or mobile">
+    <div id="fnote"></div>
+    <div class="card filters"><div class="row"><input id="fq" class="grow" style="min-width:200px" placeholder="Search name, adm. no., father, mobile">
       ${camp === 'BOTH' ? `<select id="fc" style="width:auto"><option value="">Both campuses</option><option value="SMART">Smart</option><option value="STAR">Star</option></select>` : ''}
       <select id="fg" style="width:auto"><option value="">All classes</option>${GRADES.map((g) => `<option>${g}</option>`).join('')}</select>
       <select id="fs" style="width:auto"><option value="">All sections</option>${['A', 'B', 'C', 'D'].map((x) => `<option>${x}</option>`).join('')}</select>
       <select id="fst" style="width:auto"><option value="">All status</option><option>Pending</option><option>Part paid</option><option>Overdue</option><option>Paid</option></select>
-      <button class="btn ghost small" id="fdl">Download (Excel / CSV)</button></div></div>
-    <div class="card"><div id="flist" class="scroll"></div></div>
+      <button class="btn ghost small" id="fdl">Download (Excel / CSV)</button></div>
+      <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('fpg')}<span id="fcnt" class="small muted"></span></div></div>
+    <div class="card"><div id="flist" class="scroll freeze"></div></div>
     ${canImport ? `<div class="card" data-fold data-key="fees-imp"><h2>Load the 2026–27 pending report <span class="fsum">🔒 test run</span></h2>
       <p class="muted small" style="margin:0 0 8px">SchoolBridge pending report for each campus (file name with “mvm” = Smart, “vil” = Star). One figure per child: <b>Total Due</b>. Children are matched by mobile number and name; anything not matched is listed. Only the VP, both Admin Managers and both accounts logins can see it.</p>
       <input type="file" id="fimp" accept=".xlsx,.xls,.csv"><div id="fimpv"></div></div>` : ''}`;
+  const fpg = pager('fpg', () => draw());
   const draw = () => {
     let rows = all().filter(({ s }) => !F.c || s.campus === F.c);
     const tot = rows.reduce((t, x) => ({ total: t.total + x.r.total, paid: t.paid + x.r.paid, disc: t.disc + x.r.disc, pending: t.pending + x.r.pending, overdue: t.overdue + x.r.overdue }), { total: 0, paid: 0, disc: 0, pending: 0, overdue: 0 });
@@ -6282,26 +6285,31 @@ async function paneFees() {
       return (!F.q || t.includes(F.q)) && (!F.g || s.grade === F.g) && (!F.sec || s.section === F.sec) && (!F.st || feeStatus(r, F.y)[0] === F.st);
     }).sort((a, b) => GRADES.indexOf(a.s.grade) - GRADES.indexOf(b.s.grade) || String(a.s.section || '').localeCompare(String(b.s.section || '')) || String(a.s.name).localeCompare(String(b.s.name)));
     const box = (l, v, c) => `<div class="note" style="flex:1;min-width:150px;margin:0"><div class="small muted">${l}</div><div style="font-size:20px;font-weight:700;${c ? 'color:' + c : ''}">${rupees(v)}</div></div>`;
-    $('#ftot').innerHTML = box('Total fee', tot.total) + box('Collected', tot.paid, '#0B7A1F') + box('Concessions / benefit', tot.disc) + box('Pending', tot.pending, '#B3261E') + (F.y === '2026–27' ? box('Last year overdue', tot.overdue) : '');
+    const um = F.y === '2026–27' ? unmatched.filter((u) => !F.c || u.campus === F.c) : [];
+    $('#ftot').innerHTML = F.y === '2026–27'
+      ? box(`Year's fee (${rows.length} children)`, tot.total) + box('Collected', tot.paid, '#0B7A1F') + box('Pending', tot.pending, '#B3261E') + (um.length ? box(`Not matched (${um.length})`, um.reduce((t, u) => t + (Number(u.pending) || 0), 0), '#B86E00') : '')
+      : box('Total fee', tot.total) + box('Collected', tot.paid, '#0B7A1F') + box('Concessions / benefit', tot.disc) + box('Pending', tot.pending, '#B3261E');
     const none = F.y === '2026–27' && !studs.some((s) => s.fees2627), test = F.y === '2026–27';
-    $('#flist').innerHTML = none ? `<p class="muted">${tester ? 'No 2026–27 pending loaded yet – import the pending report below.' : '2026–27 pending is not published yet.'}</p>` : `${test ? '<div class="note" style="border-left:4px solid #E9A13B;margin:0 0 8px">🔒 <b>Test run</b> – only the VP, both Admin Managers and both accounts logins see these figures. Parents see nothing; reminders are off until it is published.</div>' : ''}
-      ${test && unmatched.length ? `<details style="margin:0 0 8px"><summary><b>${unmatched.length} rows in the report not matched to a child</b> · ${rupees(unmatched.reduce((t, u) => t + (Number(u.pending) || 0), 0))} – not counted above</summary><table style="font-size:12.5px">${unmatched.map((u) => `<tr><td>${esc(campShort(u.campus))}</td><td><b>${esc(u.nameInFile)}</b></td><td>${esc(u.classInFile || '')}</td><td>${esc(u.mobile || '')}</td><td>${rupees(u.pending)}</td><td class="small muted">${esc(u.why || '')}</td></tr>`).join('')}</table></details>` : ''}
-      <div class="small muted" style="margin-bottom:6px">${rows.length} children</div>
-      <table><tr><th>Adm. No.</th><th>Name</th><th>Father</th><th>Class</th><th>Campus</th>${F.y === '2026–27' ? '<th>Last year overdue</th>' : ''}<th>Fee (after concession)</th><th>Paid</th><th>Pending</th><th>Status</th><th></th></tr>
-      ${rows.slice(0, F.n).map(({ s, r }) => { const st = feeStatus(r, F.y); return `<tr><td>${esc(s.admissionNo || '–')}</td><td><b>${esc(s.name)}</b></td><td class="small">${esc(s.fatherName || s.parentName || '')}</td><td>${esc(cls(s))}</td><td class="small">${campShort(s.campus)}</td>
-        ${F.y === '2026–27' ? `<td>${rupees(r.overdue)}</td>` : ''}<td>${rupees(r.total - r.disc)}</td><td>${rupees(r.paid)}</td><td><b>${rupees(r.pending)}</b></td><td><span class="pill ${st[1]}">${st[0]}</span></td>
+    $('#fnote').innerHTML = test && !none ? `<div class="card" style="border-left:4px solid #E9A13B;padding:12px 16px">🔒 <b>Test run</b> – only the VP, both Admin Managers and both accounts logins see these figures. Parents see nothing; reminders and fee collection are off until it is published.
+      ${um.length ? `<details style="margin-top:8px"><summary><b>${um.length} children in the report not matched</b> · ${rupees(um.reduce((t, u) => t + (Number(u.pending) || 0), 0))} – check these, not counted in the list</summary><div class="scroll"><table data-tbl-own style="font-size:13px;margin-top:6px"><tr><th>Campus</th><th>Name in the report</th><th>Class</th><th>Mobile</th><th>Pending</th><th>Why</th></tr>${um.map((u) => `<tr><td>${esc(campShort(u.campus))}</td><td><b>${esc(String(u.nameInFile || '').toUpperCase())}</b></td><td>${esc(u.classInFile || '')}</td><td>${esc(u.mobile || '')}</td><td>${rupees(u.pending)}</td><td class="small muted">${esc(u.why || '')}</td></tr>`).join('')}</table></div></details>` : ''}</div>` : '';
+    $('#fcnt').innerHTML = none ? '' : `<b>${rows.length}</b> children`;
+    $('#flist').innerHTML = none ? `<p class="muted">${tester ? 'No 2026–27 pending loaded yet – load the pending report below.' : '2026–27 pending is not published yet.'}</p>` : `
+      <table class="stu" data-tbl-own><tr><th>Adm. No.</th><th>Name</th><th>Father</th><th>Class</th>${F.c || camp !== 'BOTH' ? '' : '<th>Campus</th>'}<th>${test ? 'Year\'s fee' : 'Fee (after concession)'}</th><th>Paid</th><th>Pending</th><th>Status</th><th></th></tr>
+      ${fpg.slice(rows).map(({ s, r }) => { const st = feeStatus(r, F.y); return `<tr><td>${esc(s.admissionNo || '–')}</td><td><b>${esc(s.name)}</b></td><td class="small">${esc(s.fatherName || s.parentName || '')}</td><td class="nowrap">${esc(cls(s))}</td>${F.c || camp !== 'BOTH' ? '' : `<td class="small">${campShort(s.campus)}</td>`}
+        <td>${rupees(r.total - r.disc)}</td><td>${rupees(r.paid)}</td><td><b>${rupees(r.pending)}</b></td><td><span class="pill ${st[1]}">${st[0]}</span></td>
         <td style="white-space:nowrap">${r.pending > 0 && !test ? `<button class="btn small" data-col="${esc(s.id)}">Collect fee</button> <a class="btn ghost small" target="_blank" rel="noopener" href="https://wa.me/91${esc(mobile10(s.parentMobile))}?text=${encodeURIComponent(feeReminder(s, r, F.y))}">Remind</a> ` : ''}<button class="btn ghost small" data-vw="${esc(s.id)}">View</button></td></tr>`; }).join('')}</table>
-      ${rows.length > F.n ? `<div style="text-align:center;margin-top:8px"><button class="btn ghost small" id="fmore">Show ${Math.min(50, rows.length - F.n)} more</button></div>` : ''}`;
+`;
     $$('[data-col]').forEach((b) => (b.onclick = () => collectFee(studs.find((x) => x.id === b.dataset.col), F.y, () => paneFees())));
     $$('[data-vw]').forEach((b) => (b.onclick = () => studentDetail(studs.find((x) => x.id === b.dataset.vw))));
-    if ($('#fmore')) $('#fmore').onclick = () => { F.n += 50; draw(); };
-    $('#fdl').onclick = () => downloadCsv(`Fees ${F.y} ${todayIso()}.csv`, [['Adm No', 'Name', 'Father', 'Class', 'Section', 'Campus', 'Mobile', 'Total', 'Concession / benefit', 'Paid', 'Pending', 'Last year overdue', 'Status'],
-      ...rows.map(({ s, r }) => [s.admissionNo, s.name, s.fatherName || s.parentName, s.grade, s.section, campShort(s.campus), s.parentMobile, r.total, r.disc, r.paid, r.pending, r.overdue, feeStatus(r, F.y)[0]])]);
+    $('#fdl').onclick = () => downloadCsv(`Fees ${F.y}${test ? ' (test run)' : ''} ${todayIso()}.csv`, test
+      ? [['Adm No', 'Name', 'Father', 'Class', 'Section', 'Campus', 'Mobile', "Year's fee", 'Paid', 'Pending', 'Status'], ...rows.map(({ s, r }) => [s.admissionNo, s.name, s.fatherName || s.parentName, s.grade, s.section, campShort(s.campus), s.parentMobile, r.total, r.paid, r.pending, feeStatus(r, F.y)[0]]),
+        ...um.map((u) => ['', String(u.nameInFile || '').toUpperCase() + ' (not matched)', '', u.classInFile, '', campShort(u.campus), u.mobile, u.total, u.paid, u.pending, 'Not matched'])]
+      : [['Adm No', 'Name', 'Father', 'Class', 'Section', 'Campus', 'Mobile', 'Total', 'Concession / benefit', 'Paid', 'Pending', 'Status'], ...rows.map(({ s, r }) => [s.admissionNo, s.name, s.fatherName || s.parentName, s.grade, s.section, campShort(s.campus), s.parentMobile, r.total, r.disc, r.paid, r.pending, feeStatus(r, F.y)[0]])]);
   };
-  $('#fy').onchange = () => { F.y = S.feeYear = $('#fy').value; F.n = 50; draw(); };
-  [['#fq', 'q'], ['#fc', 'c'], ['#fg', 'g'], ['#fs', 'sec'], ['#fst', 'st']].forEach(([id, k]) => { const el = $(id); if (el) el.oninput = el.onchange = () => { F[k] = k === 'q' ? el.value.trim().toLowerCase() : el.value; F.n = 50; draw(); }; });
+  $('#fy').onchange = () => { F.y = S.feeYear = $('#fy').value; fpg.reset(); draw(); };
+  [['#fq', 'q'], ['#fc', 'c'], ['#fg', 'g'], ['#fs', 'sec'], ['#fst', 'st']].forEach(([id, k]) => { const el = $(id); if (el) el.oninput = el.onchange = () => { F[k] = k === 'q' ? el.value.trim().toLowerCase() : el.value; fpg.reset(); draw(); }; });
   if ($('#fimp')) $('#fimp').onchange = () => importFees2627($('#fimp').files[0], $('#fimpv'), studs, () => { S.feeYear = '2026–27'; paneFees(); });
-  foldCards(pane); draw();
+  foldCards(pane); freezeBar(pane); draw();
 }
 function feeReminder(s, r, y) {
   const c = s.campus === 'STAR' ? 'Star Campus, Villivakkam – 94980 70404' : 'Smart Campus, Madhavaram – 96777 92342';
