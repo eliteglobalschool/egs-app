@@ -1925,7 +1925,9 @@ async function paneStudents() {
     rows.sort(SS[$('#fsort').value] || SS.class);
     const by = {}; rows.forEach((s) => { const k = statusGroup(s.status); by[k] = (by[k] || 0) + 1; });
     $('#cnt').innerHTML = `<b>${rows.length}</b> shown · ${STATUS_GROUPS.slice(1).map(([k, l]) => `${l}: <b>${by[k] || 0}</b>`).join(' · ')}`;
-    $('#list').innerHTML = rows.length ? `<tr><th>Adm. No.</th><th>Name</th><th>Class</th><th>Campus</th><th>Born</th><th>Parent</th><th>Mobile</th><th>Status</th></tr>` + pg.slice(rows).map((s) => `<tr data-id="${s.id}"><td>${esc(s.admissionNo || s.appSlNo || '–')}</td><td><b>${esc(s.name)}</b></td><td>${esc(s.grade || '')}${s.section ? ' – ' + esc(s.section) : ''}</td><td>${campusName(s.campus)}</td><td>${esc(fmtDob(s.dob))}</td><td>${esc(s.parentName || '')}</td><td>${esc(s.parentMobile || '')}</td><td>${statusPill(s)}</td></tr>`).join('')
+    const dupKey = (x) => (x.familyId || '') + '|' + String(x.name || '').toUpperCase().replace(/\b[A-Z]\b\.?/g, '').replace(/[^A-Z]/g, '');
+    const dupN = {}; all.forEach((x) => { const k = dupKey(x); dupN[k] = (dupN[k] || 0) + 1; });
+    $('#list').innerHTML = rows.length ? `<tr><th>Adm. No.</th><th>Name</th><th>Class</th><th>Campus</th><th>Born</th><th>Parent</th><th>Mobile</th><th>Status</th></tr>` + pg.slice(rows).map((s) => `<tr data-id="${s.id}"><td>${esc(s.admissionNo || s.appSlNo || '–')}</td><td><b>${esc(s.name)}</b>${dupN[dupKey(s)] > 1 ? ' <span class="pill r" title="Same name in the same family – open it and use Merge">Possible duplicate</span>' : ''}</td><td>${esc(s.grade || '')}${s.section ? ' – ' + esc(s.section) : ''}</td><td>${campusName(s.campus)}</td><td>${esc(fmtDob(s.dob))}</td><td>${esc(s.parentName || '')}</td><td>${esc(s.parentMobile || '')}</td><td>${statusPill(s)}</td></tr>`).join('')
       : '<tr><td class="muted">No students match. Change the filters, or use "Add family" / "Add existing student".</td></tr>';
     $$('#list tr[data-id]').forEach((el) => (el.onclick = () => studentDetail(all.find((x) => x.id === el.dataset.id))));
   };
@@ -7142,6 +7144,9 @@ async function mergeStudents(src, dst) {
   for (const k of ['appFee', 'advanceFee', 'appSlNo', 'admissionNo']) if (src[k] && dst[k]) throw new Error(`Both children already have ${k === 'appFee' ? 'the application fee' : k === 'advanceFee' ? 'the advance fee' : k === 'appSlNo' ? 'an Application No.' : 'an admission number'} – please ask Claude / the Director before merging.`);
   const ch = { updated: serverTimestamp() };
   for (const k of ['appFee', 'advanceFee', 'appSlNo', 'paperFormNo', 'paperFormReturned', 'slot', 'slotChanges', 'parentPay', 'refund']) if (src[k] != null && dst[k] == null) ch[k] = src[k];
+  // details from the enquiry (date of birth, gender, current school, referral …) fill any that are empty on the child we keep
+  for (const k of ['dob', 'gender', 'currentSchool', 'referredBy', 'source', 'fromEnquiry', 'fromLead', 'email', 'area']) if (src[k] && !dst[k]) ch[k] = src[k];
+  const nm = String((dst.application || src.application || {}).childName || dst.name || src.name || '').trim().toUpperCase(); if (nm && nm !== dst.name) ch.name = nm;
   if (!dst.application && src.application) { ch.application = src.application; for (const k of ['appSubmitted', 'appSubmittedAt', 'appUpdated']) if (src[k] != null) ch[k] = src[k]; }
   if ((src.payments || []).length) ch.payments = [...(dst.payments || []), ...src.payments];
   if (src.notes) ch.notes = [dst.notes, src.notes].filter(Boolean).join(' | ');
