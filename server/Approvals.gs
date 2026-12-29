@@ -663,11 +663,12 @@ Object.assign(ACTIONS, {
     // pay
     const PM = tab_(EMP_SHEET, 'Payroll Master'), pmr = PM.rows.filter(function (r) { return String(r[PM.h.indexOf('Employee ID')]).trim().toUpperCase() === id; })[0];
     const master = pmr ? pick_(PM, pmr, ['Gross Salary', 'PF Applicable', 'ESI Applicable', 'Payment Mode', 'CBSE Status', 'Reduced From', 'Updated By', 'Updated On']) : null;
-    const RU = tab_(EMP_SHEET, 'Payroll Runs'), runs = {}; RU.rows.forEach(function (r) { runs[String(r[0])] = pick_(RU, r, ['Month', 'Status', 'Approved By', 'Sent On']); });
+    const ym_ = function (v) { return Object.prototype.toString.call(v) === '[object Date]' ? Utilities.formatDate(v, 'Asia/Kolkata', 'yyyy-MM') : String(v || '').trim().slice(0, 7); };   // "2026-12" may be stored as a date
+    const RU = tab_(EMP_SHEET, 'Payroll Runs'), runs = {}; RU.rows.forEach(function (r) { runs[ym_(r[0])] = pick_(RU, r, ['Month', 'Status', 'Approved By', 'Sent On']); });
     const PL = tab_(EMP_SHEET, 'Payroll Lines'), seen = {};
     const pay = PL.rows.filter(function (r) { return String(r[PL.h.indexOf('Employee ID')]).trim().toUpperCase() === id; }).map(function (r) {
       const o = pick_(PL, r, ['Run ID', 'Gross', 'Month Days', 'Paid Days', 'LOP Days', 'Late Days Deduction', 'Total Earnings', 'PF', 'ESI', 'Salary Advance', 'Other Deduction', 'Total Deductions', 'Net Pay', 'Employer PF', 'Employer ESI', 'CTC Monthly', 'Remarks']);
-      const run = runs[String(o['Run ID'])] || {}; o.month = iso_(run['Month']).slice(0, 7) || String(run['Month'] || ''); o.runStatus = run['Status'] || ''; return o;
+      const rid = ym_(PL.rows.length && r[PL.h.indexOf('Run ID')]), run = runs[rid] || {}; o['Run ID'] = rid; o.month = /^\d{4}-\d{2}$/.test(rid) ? rid : (ym_(run['Month']) || rid); o.runStatus = run['Status'] || ''; return o;
     }).filter(function (o) { const k = o.month + '|' + o['Run ID']; if (seen[k]) return false; seen[k] = 1; return true; })   // repeated lines (e.g. October) counted once
       .sort(function (a, b) { return String(b.month).localeCompare(String(a.month)); });
     const PR = tab_(EMP_SHEET, 'Payslip Register');
