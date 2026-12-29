@@ -6263,8 +6263,9 @@ async function paneFees() {
   else studs.forEach((x) => delete x.fees2627);
   const canImport = tester;
   const F = { y: S.feeYear || '2027–28', q: '', c: '', g: '', sec: '', st: '', n: 50 };
-  const all = () => studs.filter((s) => s.status !== 'Withdrawn' && (camp === 'BOTH' || s.campus === camp)).map((s) => ({ s, r: feeRow(s, F.y) })).filter((x) => x.r);
-  const cls = (s) => `${s.grade || ''}${s.section ? ' – ' + s.section : ''}${F.y === '2027–28' && s.existing && contPlan(s) ? ' → ' + contPlan(s).next : ''}`;
+  // a child who has left (TC) still shows while 2026–27 dues are pending, so the money is not lost from the list
+  const all = () => studs.filter((s) => (s.status !== 'Withdrawn' || (F.y === '2026–27' && s.fees2627 && !s.fees2627.nodues)) && (camp === 'BOTH' || s.campus === camp)).map((s) => ({ s, r: feeRow(s, F.y) })).filter((x) => x.r);
+  const cls = (s) => `${s.grade || ''}${s.section ? ' – ' + s.section : ''}${F.y === '2027–28' && s.existing && contPlan(s) ? ' → ' + contPlan(s).next : ''}${s.status === 'Withdrawn' ? ' · Left (TC)' : ''}`;
   pane.innerHTML = `<div class="card"><div class="row" style="align-items:center"><h2 class="grow" style="margin:0">Fees</h2>
       <label for="fy" class="small muted" style="margin:0">Academic year</label><select id="fy" style="width:auto">${FEE_YEARS.map((y) => `<option ${y === F.y ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
       <div id="ftot" class="row" style="gap:12px;margin-top:12px"></div></div>
