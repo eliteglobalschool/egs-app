@@ -929,7 +929,7 @@ table.srt th{cursor:pointer;user-select:none;white-space:nowrap}table.srt th:not
 .navtog{display:flex!important;align-items:center;gap:10px;width:100%;border:0;background:none;color:#9AA1B6;font:inherit;font-size:12px;font-weight:700;padding:6px 10px;margin-bottom:4px;border-radius:8px;cursor:pointer}
 .navtog:hover{background:#F4F6FB;color:var(--navy,#24336A)}
 .navtog .nt-i{font-size:16px;width:20px;text-align:center}
-body.navmini .adm{grid-template-columns:64px minmax(0,1fr)}
+body.navmini .adm{grid-template-columns:64px minmax(0,1fr);max-width:none}
 body.navmini .side{padding:8px 6px;overflow-x:hidden}
 body.navmini .side button:not(.sgh){justify-content:center;padding:9px 0}
 body.navmini .side button span:not(.nt-i){display:none}
