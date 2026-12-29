@@ -1036,3 +1036,6 @@ svg.rch .rpt .rdot{opacity:0;transition:opacity .1s}svg.rch .rpt:hover .rdot{opa
 .rmv{text-align:right;color:#5E6782}.rmv b{color:#1B2333}.rmv small{color:#9AA1B6;margin-left:3px}
 .rkpis .kpi .l{line-height:1.3;min-height:15px}
 .rkpis .kpi .v{margin-top:6px}
+
+/* links inside table cells sit on the text line */
+td .linkbtn{display:inline;margin:0;padding:0}
