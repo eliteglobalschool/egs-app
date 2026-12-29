@@ -263,7 +263,12 @@ service cloud.firestore {
       allow update: if isAdmin() && resource.data.status == 'approved' && request.resource.data.status == 'cancelled'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledBy', 'cancelledAt', 'cancelNote']);
       allow update: if isAdmin() && resource.data.status == 'pending' && request.resource.data.status in ['approved', 'rejected']
+        && (resource.data.get('escalatedTo', null) == null || resource.data.escalatedTo.uid == request.auth.uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedBy', 'decidedByUid', 'decidedAt', 'decisionNote']);
+      // Management can send a request to the Correspondent to decide, and the sender can take it back
+      allow update: if isAdmin() && resource.data.status == 'pending' && request.resource.data.status == 'pending'
+        && (resource.data.get('escalatedTo', null) == null || resource.data.escalatedBy.uid == request.auth.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['escalatedTo', 'escalatedBy', 'escalatedAt', 'escalateNote']);
     }
 
     // Fee receipts – one per payment. Parents see their own; the office / accounts make them; Management can mark one cancelled.

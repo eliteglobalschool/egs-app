@@ -67,10 +67,11 @@ document.addEventListener('input', (e) => {
   const t = e.target; if (!t || !t.matches || !t.matches(NAME_SEL) || t.value === t.value.toUpperCase()) return;
   const a = t.selectionStart, b = t.selectionEnd; t.value = t.value.toUpperCase(); try { t.setSelectionRange(a, b); } catch (x) { /* not a text box */ }
 });
-function askBox(msg, { input = false, value = '', ok = 'OK', cancel = 'Cancel', danger = false, optional = false } = {}) {
+function askBox(msg, { input = false, value = '', ok = 'OK', cancel = 'Cancel', danger = false, optional = false, chips = [] } = {}) {
   return new Promise((resolve) => {
     const m = document.createElement('div'); m.className = 'askbg';
     m.innerHTML = `<div class="askbox" role="dialog" aria-modal="true"><div class="askmsg">${esc(String(msg)).replace(/\n/g, '<br>')}</div>
+      ${input && chips.length ? `<div class="row" style="gap:6px;margin:8px 0 6px;flex-wrap:wrap">${chips.map((c) => `<button type="button" class="pill askchip" style="cursor:pointer;border:1px solid #c9cfe0;background:#F3F5FA;padding:5px 10px">${esc(c)}</button>`).join('')}</div>` : ''}
       ${input ? `<textarea class="askin" rows="2">${esc(value)}</textarea><div class="err askerr"></div>` : ''}
       <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">${cancel ? `<button class="btn ghost small askno">${esc(cancel)}</button>` : ''}<button class="btn small askok" ${danger ? 'style="background:#B3261E;border-color:#B3261E"' : ''}>${esc(ok)}</button></div></div>`;
     document.body.appendChild(m);
@@ -79,6 +80,7 @@ function askBox(msg, { input = false, value = '', ok = 'OK', cancel = 'Cancel', 
     const key = (e) => { if (e.key === 'Escape') done(input ? null : false); if (e.key === 'Enter' && !e.shiftKey && input) { e.preventDefault(); okf(); } };
     document.addEventListener('keydown', key);
     m.querySelector('.askok').onclick = okf;
+    m.querySelectorAll('.askchip').forEach((c) => (c.onclick = () => { const t = c.textContent, v = inp.value.trim(); inp.value = !v ? t : v.includes(t) ? v : v + '. ' + t; inp.focus(); }));
     if (m.querySelector('.askno')) m.querySelector('.askno').onclick = () => done(input ? null : false);
     m.onclick = (e) => { if (e.target === m) done(input ? null : false); };
     setTimeout(() => (inp || m.querySelector('.askok')).focus(), 30);
@@ -7880,20 +7882,24 @@ async function paneConcessions() {
     [list, studs] = await Promise.all([getDocs(cq).then((q) => q.docs.map((d) => ({ id: d.id, ...d.data() }))), loadStudents()]);
     if (myRole() === 'admin') {
       try { const d = await getDoc(doc(db, 'settings', 'concession')); cfg = d.exists() ? d.data() : {}; } catch (e) { /* none */ }
-      try { admins = (await getDocs(query(collection(db, 'users'), where('role', '==', 'admin')))).docs.map((d) => d.data()); } catch (e) { /* none */ }
+      try { admins = (await getDocs(query(collection(db, 'users'), where('role', '==', 'admin')))).docs.map((d) => ({ uid: d.id, ...d.data() })); } catch (e) { /* none */ }
     }
   } catch (e) { pane.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
   list = list.filter((c) => campusOk(c.campus)).sort((a, b) => String(b.requestedAt || '').localeCompare(String(a.requestedAt || '')));
   const pending = list.filter((c) => c.status === 'pending'), isAdm = myRole() === 'admin';
   const studTxt = (x) => `${x.name} · ${x.grade || ''} · ${campusShort(x.campus)} · ${x.parentName || ''} ${x.parentMobile || ''}${x.appSlNo ? ' · ' + x.appSlNo : ''}${x.admissionNo ? ' · ' + x.admissionNo : ''}`;
   const pre = S.concFor ? studs.find((x) => x.id === S.concFor) : null; S.concFor = null;
+  const corr = admins.find((a) => a.employeeId === 'EGS001A');
   const row = (c) => `<div class="item" data-c="${esc(c.id)}" style="align-items:flex-start"><div class="grow">
       <a href="#" class="nlink" data-cbk="${esc(c.id)}"><b>${esc(c.studentName)}</b></a> <span class="small muted">· ${esc(c.grade)} · ${esc(campusShort(c.campus))}</span> ${concPill(c.status)}
       <div>${concText(c)}${c.estimate ? ` <span class="muted">(about ${rupees(c.estimate)})</span>` : ''}</div>
       <div class="small muted">Reason: ${esc(c.reason || '')}</div>
+      ${c.escalatedTo && c.status === 'pending' ? `<div class="small" style="margin-top:4px"><span class="pill gold">Sent to ${esc(c.escalatedTo.name)}</span> by ${esc(c.escalatedBy?.name || '')} on ${esc(fmtDate(c.escalatedAt))}${c.escalateNote ? ` · “${esc(c.escalateNote)}”` : ''}</div>` : ''}
       <div class="small muted">Asked by ${esc(c.requestedBy?.name || '')} on ${esc(fmtDate(c.requestedAt))}${c.decidedBy ? ` · ${c.status === 'approved' ? 'Approved' : 'Not approved'} by ${esc(c.decidedBy)} on ${esc(fmtDate(c.decidedAt))}` : ''}${c.decisionNote ? ` · “${esc(c.decisionNote)}”` : ''}</div>
       ${c.status === 'cancelled' ? `<div class="small muted">Cancelled by ${esc(c.cancelledBy || '')} on ${esc(fmtDate(c.cancelledAt))}${c.cancelNote ? ` · “${esc(c.cancelNote)}”` : ''}</div>` : ''}</div>
-      ${c.status === 'pending' && isAdm ? `<div class="row" style="gap:6px;flex:none"><button class="btn small" data-ok="${esc(c.id)}">Approve</button><button class="btn ghost small" data-no="${esc(c.id)}">Reject</button></div>` : ''}${c.status === 'approved' && isAdm ? `<button class="btn ghost small" data-ccan="${esc(c.id)}" style="flex:none">Cancel concession</button>` : ''}</div>`;
+      ${c.status === 'pending' && isAdm ? (c.escalatedTo && c.escalatedTo.uid !== S.profile.id
+        ? `<div style="flex:none;text-align:right"><div class="small muted" style="margin-bottom:6px">Waiting for ${esc(c.escalatedTo.name)}</div>${c.escalatedBy?.uid === S.profile.id ? `<button class="btn ghost small" data-cback="${esc(c.id)}">Take it back</button>` : ''}</div>`
+        : `<div class="row" style="gap:6px;flex:none"><button class="btn small" data-ok="${esc(c.id)}">Approve</button><button class="btn ghost small" data-no="${esc(c.id)}">Reject</button>${!c.escalatedTo && corr && corr.uid !== S.profile.id ? `<button class="btn ghost small" data-cesc="${esc(c.id)}">Ask the Correspondent</button>` : ''}</div>`) : ''}${c.status === 'approved' && isAdm ? `<button class="btn ghost small" data-ccan="${esc(c.id)}" style="flex:none">Cancel concession</button>` : ''}</div>`;
   pane.innerHTML = `<div class="card" data-fold="open" data-key="conc-wait"><h2>Waiting for approval <span class="pill ${pending.length ? 'y' : ''}">${pending.length}</span></h2>
       <p class="muted small" style="margin:0 0 8px">${isAdm ? 'Approve or reject. An approved concession is applied to the child straight away and recorded with your name.' : 'The Correspondent, Principal or Vice Principal approves these. You will get a notification when it is decided.'}</p>
       <div class="list">${pending.length ? pending.map(row).join('') : '<p class="muted">Nothing waiting.</p>'}</div></div>
@@ -7914,8 +7920,15 @@ async function paneConcessions() {
   const bindDecide = (root) => {
     $$('[data-ccan]', root).forEach((b) => (b.onclick = () => busy(b, async () => { const c = list.find((x) => x.id === b.dataset.ccan); const note = await askText(`Cancel the concession for ${c.studentName}? The fee goes back to the full amount. Reason:`, ''); if (note === null) return; if (!note.trim()) return toast('Please write the reason.');
       try { const now = new Date().toISOString(), by = S.profile.name || S.profile.mobile; const bt = writeBatch(db); bt.update(doc(db, 'concessions', c.id), { status: 'cancelled', cancelledBy: by, cancelledAt: now, cancelNote: note.trim() }); if (c.studentId) { const sd = (await getDoc(doc(db, 'students', c.studentId))).data() || {}; bt.update(doc(db, 'students', c.studentId), { concessions: (sd.concessions || []).filter((x) => x.id !== c.id), history: arrayUnion(historyEntry(`Concession cancelled: ${c.label} – ${note.trim()}`)) }); } await bt.commit(); Object.assign(c, { status: 'cancelled', cancelledBy: by, cancelledAt: now, cancelNote: note.trim() }); cacheClear(); toast('Concession cancelled.'); drawAll(); } catch (e) { toast(niceError(e)); } })));
-    $$('[data-ok]', root).forEach((b) => (b.onclick = () => busy(b, async () => { const c = list.find((x) => x.id === b.dataset.ok); const note = await askText('Note (optional):', '') ?? null; if (note === null) return; try { await decideConcession(c, true, note.trim()); toast('Approved and applied to the child.'); paneConcessions(); } catch (e) { toast(niceError(e)); } })));
-    $$('[data-no]', root).forEach((b) => (b.onclick = () => busy(b, async () => { const c = list.find((x) => x.id === b.dataset.no); const note = await askText('Why is it not approved? (the person who asked will see this)', ''); if (note === null) return; if (!note.trim()) return toast('Please write a short reason.'); try { await decideConcession(c, false, note.trim()); toast('Marked as not approved.'); paneConcessions(); } catch (e) { toast(niceError(e)); } })));
+    $$('[data-ok]', root).forEach((b) => (b.onclick = () => busy(b, async () => { const c = list.find((x) => x.id === b.dataset.ok); const note = await askBox('Note (optional):', { input: true, optional: true, ok: 'Approve', chips: c.escalatedTo ? ['Approved by the Correspondent', 'Approved as a special case'] : ['As per the agreed staff benefit', 'As per the agreed concessions', 'Fee breakup checked', 'Approved as a special case'] }); if (note === null) return; try { await decideConcession(c, true, note.trim()); toast('Approved and applied to the child.'); paneConcessions(); } catch (e) { toast(niceError(e)); } })));
+    $$('[data-cesc]', root).forEach((b) => (b.onclick = () => busy(b, async () => { const c = list.find((x) => x.id === b.dataset.cesc);
+      const note = await askBox(`Send to ${corr.name} to decide? It stays waiting until he approves or rejects it.`, { input: true, ok: 'Send', chips: ['Not in our agreed concessions – please decide', 'More than the agreed %', 'Please check and approve'] }); if (note === null) return;
+      try { const at = new Date().toISOString();
+        await updateDoc(doc(db, 'concessions', c.id), { escalatedTo: { uid: corr.uid, name: corr.name }, escalatedBy: { uid: S.profile.id, name: S.profile.name || '' }, escalatedAt: at, escalateNote: note.trim() });
+        try { await setDoc(doc(collection(db, 'notes')), { uid: corr.uid, title: `Concession for your decision: ${c.studentName}`, body: `${concText(c)} – sent by ${S.profile.name || ''}${note.trim() ? ' – ' + note.trim() : ''}`.slice(0, 300), link: '?tab=conc', tag: 'fees', at, read: false }); } catch (e) { /* bell only */ }
+        toast(`Sent to ${corr.name}.`); paneConcessions(); } catch (e) { toast(niceError(e)); } })));
+    $$('[data-cback]', root).forEach((b) => (b.onclick = () => busy(b, async () => { try { await updateDoc(doc(db, 'concessions', b.dataset.cback), { escalatedTo: null, escalatedBy: null, escalatedAt: '', escalateNote: '' }); toast('Taken back – you can decide it now.'); paneConcessions(); } catch (e) { toast(niceError(e)); } })));
+    $$('[data-no]', root).forEach((b) => (b.onclick = () => busy(b, async () => { const c = list.find((x) => x.id === b.dataset.no); const note = await askBox('Why is it not approved? (the person who asked will see this)', { input: true, ok: 'Reject', danger: true, chips: ['Not in the agreed concessions', 'The % is more than agreed', 'Already has a concession', 'Please send again with the correct details'] }); if (note === null) return; if (!note.trim()) return toast('Please write a short reason.'); try { await decideConcession(c, false, note.trim()); toast('Marked as not approved.'); paneConcessions(); } catch (e) { toast(niceError(e)); } })));
   };
   bindDecide(pane.querySelector('[data-key=conc-wait]'));
   $('#cf2').onchange = drawAll; drawAll();
