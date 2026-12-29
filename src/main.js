@@ -1257,7 +1257,6 @@ const PARENT_FAQ = () => [
     ['What does the fee include?', 'The Term 1 fee is inclusive of the learning kit and accessories – books, notebooks, uniform material, school bag and stationery. They are not sold separately.'],
     ['Is there an Enrolment Fee for Pre-KG?', 'No. Pre-KG has no Enrolment Fee. The Pre-KG fee is ₹48,700 for the year: Term 1 ₹34,000 (inclusive of the learning kit) and Term 2 ₹14,700.'],
     ['If we change our mind, is the fee refunded?', 'The Enrolment Fee and the term fees are <b>not refunded once paid</b>. Only the ₹10,000 Advance Enrolment Fee is refunded, as above. See <a href="refunds.html" target="_blank" rel="noopener">Refunds &amp; Cancellations</a>.'],
-    ['Can I pay in parts?', 'Yes. Each part must be at least ₹20,000, or the full balance if it is less than that.'],
   ]],
   ['Returning families – 2027–28', [
     ['What is the Journey with Elite form, and by when?', () => `On the Home screen, tap <b>Review the 2027–28 plans</b>, then <b>Start</b> with your child\'s name and choose <b>Staying with Elite</b> or <b>Moving on from Elite</b>, on or before <b>${esc(niceDay(CONT_DEADLINE()))}</b>. You can change your answer until then.`],
@@ -2935,7 +2934,6 @@ function paneSettings() {
     <label class="chk" style="margin-top:10px"><input type="checkbox" id="cfon" ${S.app.cashfree ? 'checked' : ''}> Use Cashfree for parent payments</label>
     <label class="chk" style="margin-top:6px"><input type="checkbox" id="advoff" ${S.app.advOffline ? 'checked' : ''}> ₹10,000 Advance Enrolment Fee: pay at the campus office only (no online payment until Easy Split is ready)</label>
     <label class="chk"><input type="checkbox" id="waon" ${S.app.waAuto !== false ? 'checked' : ''}> Send WhatsApp messages automatically (login link, payment receipt, slot, admission offer)</label>
-    <div class="grid2"><div><label for="mp">Minimum part payment (₹)</label><input id="mp" inputmode="numeric" value="${esc(String(S.app.minPart || 20000))}"></div></div>
     <button class="btn" id="scf" style="margin-top:12px">Save</button>
     ${S.profile.role === 'admin' ? `<div class="note" style="margin-top:16px"><b>Cashfree keys</b> <span class="muted small">– paste from Cashfree → Developers → API Keys. They go straight to the school server (not stored in the app) and are checked at once.</span>
     <div class="grid2" style="margin-top:8px"><div><label for="ckm">Mode</label><select id="ckm"><option value="production">Live (real payments)</option><option value="sandbox">Test (sandbox)</option></select></div>
@@ -3096,7 +3094,7 @@ function paneSettings() {
       try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, ...v }); await setDoc(doc(db, 'settings', 'age'), v); Object.assign(S.app, v); toast('Saved. The enquiry and application forms use it now.'); } catch (e) { toast(niceError(e)); }
     }); }
   $('#scf').onclick = () => busy($('#scf'), async () => {
-    const v = { waAuto: $('#waon').checked, cashfree: $('#cfon').checked, advOffline: $('#advoff').checked, minPart: Number($('#mp').value.replace(/\D/g, '')) || 20000 };
+    const v = { waAuto: $('#waon').checked, cashfree: $('#cfon').checked, advOffline: $('#advoff').checked };
     if (v.cashfree && !S.app.uploadUrl) return toast('First save the Apps Script address.');
     try { await setDoc(doc(db, 'settings', 'app'), { ...S.app, ...v }); Object.assign(S.app, v); toast('Saved.'); } catch (e) { toast(niceError(e)); }
   });
@@ -4242,24 +4240,17 @@ async function afterCashfree(orderId) {
   $('#go').onclick = () => route();
   if ($('#again')) $('#again').onclick = () => afterCashfree(orderId);
 }
-// Balance: pay all, or a part of at least ₹20,000 (or the whole balance if it is ₹20,000 or less)
+// Balance: paid in full (no part payments)
 function viewPayAmount(k, balance, onPay) {
-  const min = Math.min(Number(S.app.minPart) || 20000, balance);
   document.body.dataset.view = 'parent';
   render(`<div class="wrap">${topBar('Pay fees', `${k.name} · ${campusShort(k.campus)}`)}<div class="body"><section class="card paybox">
     <div class="small muted">${esc(N('enrolFee'))} – balance</div><div class="amt">₹${balance.toLocaleString('en-IN')}</div>
-    <div class="pick" style="grid-template-columns:1fr;text-align:left"><label><input type="radio" name="how" value="full" checked><b>Pay full ₹${balance.toLocaleString('en-IN')}</b></label>
-    ${balance > min ? `<label><input type="radio" name="how" value="part"><b>Pay part</b><span>Minimum ₹${min.toLocaleString('en-IN')}</span></label>` : ''}</div>
-    <div id="partBox" style="display:none;text-align:left"><label for="amt">Amount (₹)</label><input id="amt" inputmode="numeric" placeholder="${min}"></div>
     <div class="err" id="err"></div>
     <div class="navrow"><button class="btn ghost" id="back">Back</button><button class="btn grow" id="go">Pay now</button></div></section></div></div>`);
   bindOut();
-  $$('input[name=how]').forEach((r) => (r.onchange = () => ($('#partBox').style.display = radio('how') === 'part' ? '' : 'none')));
   $('#back').onclick = () => viewParent();
   $('#go').onclick = () => busy($('#go'), async () => {
-    const amt = radio('how') === 'part' ? Number(($('#amt').value || '').replace(/\D/g, '')) : balance;
-    if (amt > balance) return ($('#err').textContent = `That is more than the balance of ₹${balance.toLocaleString('en-IN')}.`);
-    if (amt < min) return ($('#err').textContent = `Minimum part payment is ₹${min.toLocaleString('en-IN')}, or pay the full balance.`);
+    const amt = balance;
     try { await onPay(amt); } catch (e) { $('#err').textContent = e.message || niceError(e); }
   });
 }
@@ -6336,7 +6327,7 @@ function collectFee(s, y, done) {
     <div><label for="cday">Date received</label><input id="cday" type="date" value="${todayIso()}"></div></div>
     <button class="btn block" id="csave2" style="margin-top:12px">Save and make receipt</button>`);
   const amtFor = (f) => (/^Term 1/.test(f) ? du.t1 : /^Term 2/.test(f) ? du.t2 : /^Full year/.test(f) ? du.full : /2026–27/.test(f) ? r.pending : 0);
-  const fill = () => { const f = $('#cfor', m).value, a = amtFor(f); $('#camt', m).value = a || ''; $('#camtw', m).textContent = a ? 'Filled in from the fee – change it for a part payment.' : /Transport|Other/.test(f) ? 'Type the amount.' : 'Nothing due for this.'; };
+  const fill = () => { const f = $('#cfor', m).value, a = amtFor(f); $('#camt', m).value = a || ''; $('#camtw', m).textContent = a ? 'Filled in from the fee.' : /Transport|Other/.test(f) ? 'Type the amount.' : 'Nothing due for this.'; };
   if (y === '2027–28') $('#cfor', m).value = du.t1 ? FOR[0] : du.t2 ? FOR[1] : FOR[0];
   $('#cfor', m).onchange = fill; fill();
   $('#csave2', m).onclick = () => busy($('#csave2', m), async () => {
