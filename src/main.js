@@ -8003,24 +8003,38 @@ async function paneViewAs() {
     users = (await getDocs(query(collection(db, 'users'), limit(3000)))).docs.map((d) => ({ id: d.id, ...d.data() })).filter((u) => u.role && !['backup', 'server'].includes(u.role));
     fams = await cachedList('families-all', async () => (await getDocs(query(collection(db, 'families'), limit(5000)))).docs.map((d) => ({ id: d.id, ...d.data() })));
   } catch (e) { pane.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
+  let studs = []; try { studs = await loadStudents(); } catch (e) { /* search by child is extra */ }
   // parents without a login yet still have a family – include them so you can see their screen too
   const withLogin = new Set(users.map((u) => u.familyId).filter(Boolean));
   const people = [...users.map((u) => ({ kind: 'user', id: u.id, name: u.name || '', mobile: u.mobile || '', role: u.role, campus: u.campus || '', familyId: u.familyId || '', staffRole: u.staffRole || '' })),
     // staff from the staff list who have no login yet (teachers and others) – see the screen they will get
-    ...(() => { const ph = new Set(users.map((u) => String(u.mobile || ''))); return staff.filter((x) => !ph.has(mobile10(x.mobile))).map((x) => ({ kind: 'staff', id: x.id, name: x.name || '', mobile: mobile10(x.mobile) || '', role: x.access && x.access !== 'none' ? x.access : 'teacher', campus: x.campus || 'BOTH', familyId: '', staffRole: x.designation || '', nologin: true })); })(),
+    ...(() => { const ph = new Set(users.map((u) => mobile10(u.mobile)).filter(Boolean)); return staff.filter((x) => !ph.has(mobile10(x.mobile))).map((x) => ({ kind: 'staff', id: x.id, name: x.name || '', mobile: mobile10(x.mobile) || '', role: x.access && x.access !== 'none' ? x.access : 'teacher', campus: x.campus || 'BOTH', familyId: '', staffRole: x.designation || '', nologin: true })); })(),
     ...fams.filter((f) => !withLogin.has(f.id)).map((f) => ({ kind: 'family', id: f.id, name: f.parentName || '', mobile: f.parentMobile || f.id, role: 'parent', campus: '', familyId: f.id, nologin: true }))];
   if (myRole() !== 'admin') people.splice(0, people.length, ...people.filter((p) => p.role === 'parent'));
+  // one search text per person: login name, staff name, Employee ID, designation, the family's parents, children and admission numbers
+  const norm = (v) => String(v || '').toLowerCase().replace(/[.\s]+/g, ' ').trim();
+  const sByMob = {}, sById = {}; staff.forEach((x) => { sById[x.id] = x; if (mobile10(x.mobile)) sByMob[mobile10(x.mobile)] = x; });
+  const famById = {}; fams.forEach((f) => (famById[f.id] = f));
+  const kidsOf = {}; studs.filter((k) => k.familyId && k.status !== 'Withdrawn').forEach((k) => (kidsOf[k.familyId] = kidsOf[k.familyId] || []).push(k));
+  people.forEach((p) => {
+    const st = p.kind === 'staff' ? sById[p.id] : sByMob[mobile10(p.mobile)], f = famById[p.familyId] || {}, kids = kidsOf[p.familyId] || [];
+    if (!p.name && st) p.name = st.name || '';
+    if (!p.name && p.role === 'parent') p.name = f.parentName || f.fatherName || f.motherName || '';
+    p.empId = st ? st.id : ''; p.desig = st ? st.designation || '' : ''; p.kids = kids.map((k) => k.name).filter(Boolean);
+    p.hay = norm([p.name, st && st.name, p.empId, p.desig, f.parentName, f.fatherName, f.motherName, ...kids.flatMap((k) => [k.name, k.admissionNo])].join(' '));
+  });
   const roles = [...new Set(people.map((p) => p.role))];
   pane.innerHTML = `<div class="card"><h2>${myRole() === 'admin' ? 'View the app as someone' : 'See what a parent sees'}</h2>
     <p class="muted small" style="margin:0 0 10px">Search a parent or a staff member and open the app exactly as they see it – their children and steps, or their menu, lists and campus. <b>Nothing you do there is saved or sent.</b></p>
-    <div class="row" style="gap:8px"><input id="vq" class="grow" placeholder="Search name or mobile" style="min-width:240px" autocomplete="off">
+    <div class="row" style="gap:8px"><input id="vq" class="grow" placeholder="Search name, mobile, child, admission no. or Employee ID" style="min-width:240px" autocomplete="off">
       <select id="vr" style="width:auto"><option value="">Everyone</option>${roles.map((r) => `<option value="${r}">${esc(ROLE_NAME[r] || r)}</option>`).join('')}</select></div>
     <div id="vcnt" class="small muted" style="margin:8px 0"></div><div class="list" id="vlist"></div></div>`;
   const draw = () => {
-    const q = $('#vq').value.trim().toLowerCase(), r = $('#vr').value, dq = q.replace(/\D/g, '');
-    const l = people.filter((p) => (!r || p.role === r) && (!q || p.name.toLowerCase().includes(q) || (dq.length >= 3 && String(p.mobile).includes(dq)))).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 60);
+    const q = norm($('#vq').value), r = $('#vr').value, dq = q.replace(/\D/g, ''), words = q.split(' ').filter(Boolean);
+    const hit = (p) => !q || words.every((w) => p.hay.includes(w)) || (dq.length >= 3 && dq.length === q.replace(/\s/g, '').length && String(p.mobile).includes(dq));
+    const l = people.filter((p) => (!r || p.role === r) && hit(p)).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 60);
     $('#vcnt').textContent = `${l.length}${l.length === 60 ? '+' : ''} shown – type to search`;
-    $('#vlist').innerHTML = l.map((p) => `<div class="item"><div class="grow"><b>${esc(p.name || '(no name)')}</b> <span class="small muted">· ${esc(p.mobile)}</span><br><span class="small"><span class="pill">${esc(p.staffRole || ROLE_NAME[p.role] || p.role)}</span>${p.campus && p.campus !== 'BOTH' ? ` ${esc(campusShort(p.campus))}` : ''}${p.nologin ? ' <span class="small muted">no login yet</span>' : ''}${p.role !== 'parent' && p.familyId ? ' <span class="small muted">· also a parent</span>' : ''}</span></div>
+    $('#vlist').innerHTML = l.map((p) => `<div class="item"><div class="grow"><b>${esc(p.name || '(no name)')}</b> <span class="small muted">· ${esc(p.mobile)}</span><br><span class="small"><span class="pill">${esc(p.staffRole || ROLE_NAME[p.role] || p.role)}</span>${p.campus && p.campus !== 'BOTH' ? ` ${esc(campusShort(p.campus))}` : ''}${p.empId ? ` <span class="small muted">· ${esc(p.empId)}${p.desig ? ' · ' + esc(p.desig) : ''}</span>` : ''}${p.kids.length ? ` <span class="small muted">· ${esc(p.kids.join(', '))}</span>` : ''}${p.nologin ? ' <span class="small muted">no login yet</span>' : ''}${p.role !== 'parent' && p.familyId ? ' <span class="small muted">· also a parent</span>' : ''}</span></div>
       <button class="btn small" data-va="${esc(p.kind)}|${esc(p.id)}">View as</button></div>`).join('') || '<p class="muted">Nobody found.</p>';
     $$('[data-va]').forEach((b) => (b.onclick = () => { const [k, id] = b.dataset.va.split('|'); startViewAs(people.find((p) => p.kind === k && p.id === id)); }));
   };
