@@ -6212,7 +6212,7 @@ function feeRow(s, y) {
     const f = s.fees2627; if (!f) return null;
     const total = Number(f.total) || 0, disc = Number(f.discount) || 0, paid = (Number(f.paid) || 0) + inApp, overdue = Number(f.overdue) || 0;
     const base = f.pending !== undefined && f.pending !== '' ? Number(f.pending) : total - disc - (Number(f.paid) || 0);
-    return { total, disc, paid, pending: Math.max(0, base - inApp), overdue, t1: 0 };
+    return { total, disc, paid, pending: Math.max(0, base - inApp), overdue, t1: 0, nodues: !!f.nodues };
   }
   let total = 0, disc = 0, t1 = 0;
   if (s.existing) {
@@ -6242,6 +6242,7 @@ function feeDues(s, y = '2027–28') {
   return { r, t1, t2, full: paid > 0 ? t1 + t2 : Math.max(0, fulln - extra), bal: t1 + t2 };
 }
 function feeStatus(r, y) {
+  if (r.nodues) return ['No dues', 'g'];
   if (r.pending <= 0) return ['Paid', 'g'];
   if (y === '2026–27') return r.paid > 0 ? ['Part paid', 'y'] : ['Pending', 'r'];
   if (todayIso() > '2027-02-05' && r.paid < r.t1) return ['Overdue', 'r'];
@@ -6257,7 +6258,8 @@ async function paneFees() {
   let tester = false, unmatched = [];
   try { const ft = await getDoc(doc(db, 'settings', 'feeTest')); tester = ft.exists() && (ft.data().uids || []).includes(auth.currentUser.uid); } catch (e) { tester = false; }
   if (tester) { try { const P = (await getDocs(collection(db, 'pending2627'))).docs.map((d) => ({ id: d.id, ...d.data() })); const by = {}; P.forEach((p) => { if (p.studentId) by[p.studentId] = p; else unmatched.push(p); });
-    studs.forEach((x) => { const p = by[x.id]; if (p) x.fees2627 = { total: p.total, paid: p.paid, discount: 0, pending: p.pending, overdue: 0, _test: true }; else delete x.fees2627; }); } catch (e) { tester = false; } }
+    // children in the pending report have dues; every other 2026–27 student is not in it, so has no dues
+    studs.forEach((x) => { const p = by[x.id]; if (p) x.fees2627 = { total: p.total, paid: p.paid, discount: 0, pending: p.pending, overdue: 0, _test: true }; else if (x.existing && P.length) x.fees2627 = { nodues: true, pending: 0, _test: true }; else delete x.fees2627; }); } catch (e) { tester = false; } }
   else studs.forEach((x) => delete x.fees2627);
   const canImport = tester;
   const F = { y: S.feeYear || '2027–28', q: '', c: '', g: '', sec: '', st: '', n: 50 };
@@ -6271,7 +6273,7 @@ async function paneFees() {
       ${camp === 'BOTH' ? `<select id="fc" style="width:auto"><option value="">Both campuses</option><option value="SMART">Smart</option><option value="STAR">Star</option></select>` : ''}
       <select id="fg" style="width:auto"><option value="">All classes</option>${GRADES.map((g) => `<option>${g}</option>`).join('')}</select>
       <select id="fs" style="width:auto"><option value="">All sections</option>${['A', 'B', 'C', 'D'].map((x) => `<option>${x}</option>`).join('')}</select>
-      <select id="fst" style="width:auto"><option value="">All status</option><option>Pending</option><option>Part paid</option><option>Overdue</option><option>Paid</option></select>
+      <select id="fst" style="width:auto"><option value="">All status</option><option>Pending</option><option>Part paid</option><option>Overdue</option><option>Paid</option><option>No dues</option></select>
       <button class="btn ghost small" id="fdl">Download (Excel / CSV)</button></div>
       <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('fpg')}<span id="fcnt" class="small muted"></span></div></div>
     <div class="card"><div id="flist" class="scroll freeze"></div></div>
@@ -6289,16 +6291,16 @@ async function paneFees() {
     const box = (l, v, c) => `<div class="note" style="flex:1;min-width:150px;margin:0"><div class="small muted">${l}</div><div style="font-size:20px;font-weight:700;${c ? 'color:' + c : ''}">${rupees(v)}</div></div>`;
     const um = F.y === '2026–27' ? unmatched.filter((u) => !F.c || u.campus === F.c) : [];
     $('#ftot').innerHTML = F.y === '2026–27'
-      ? box(`Year's fee (${rows.length} children)`, tot.total) + box('Collected', tot.paid, '#0B7A1F') + box('Pending', tot.pending, '#B3261E') + (um.length ? box(`Not matched (${um.length})`, um.reduce((t, u) => t + (Number(u.pending) || 0), 0), '#B86E00') : '')
+      ? box(`Year's fee – ${rows.filter((x) => !x.r.nodues).length} children with dues`, tot.total) + box('Collected', tot.paid, '#0B7A1F') + box('Pending', tot.pending, '#B3261E') + (um.length ? box(`Not matched (${um.length})`, um.reduce((t, u) => t + (Number(u.pending) || 0), 0), '#B86E00') : '')
       : box('Total fee', tot.total) + box('Collected', tot.paid, '#0B7A1F') + box('Concessions / benefit', tot.disc) + box('Pending', tot.pending, '#B3261E');
     const none = F.y === '2026–27' && !studs.some((s) => s.fees2627), test = F.y === '2026–27';
-    $('#fnote').innerHTML = test && !none ? `<div class="card" style="border-left:4px solid #E9A13B;padding:12px 16px">🔒 <b>Test run</b> – only the VP, both Admin Managers and both accounts logins see these figures. Parents see nothing; reminders and fee collection are off until it is published.
+    $('#fnote').innerHTML = test && !none ? `<div class="card" style="border-left:4px solid #E9A13B;padding:12px 16px">🔒 <b>Test run</b> – only the VP, both Admin Managers and both accounts logins see these figures. Parents see nothing; reminders and fee collection are off until it is published. Children not in the pending report show <b>No dues</b>.
       ${um.length ? `<details style="margin-top:8px"><summary><b>${um.length} children in the report not matched</b> · ${rupees(um.reduce((t, u) => t + (Number(u.pending) || 0), 0))} – check these, not counted in the list</summary><div class="scroll"><table data-tbl-own style="font-size:13px;margin-top:6px"><tr><th>Campus</th><th>Name in the report</th><th>Class</th><th>Mobile</th><th>Pending</th><th>Why</th></tr>${um.map((u) => `<tr><td>${esc(campShort(u.campus))}</td><td><b>${esc(String(u.nameInFile || '').toUpperCase())}</b></td><td>${esc(u.classInFile || '')}</td><td>${esc(u.mobile || '')}</td><td>${rupees(u.pending)}</td><td class="small muted">${esc(u.why || '')}</td></tr>`).join('')}</table></div></details>` : ''}</div>` : '';
     $('#fcnt').innerHTML = none ? '' : `<b>${rows.length}</b> children`;
     $('#flist').innerHTML = none ? `<p class="muted">${tester ? 'No 2026–27 pending loaded yet – load the pending report below.' : '2026–27 pending is not published yet.'}</p>` : `
       <table class="stu" data-tbl-own><tr><th>Adm. No.</th><th>Name</th><th>Father</th><th>Class</th>${F.c || camp !== 'BOTH' ? '' : '<th>Campus</th>'}<th>${test ? 'Year\'s fee' : 'Fee (after concession)'}</th><th>Paid</th><th>Pending</th><th>Status</th><th></th></tr>
       ${fpg.slice(rows).map(({ s, r }) => { const st = feeStatus(r, F.y); return `<tr><td>${esc(s.admissionNo || '–')}</td><td><b>${esc(s.name)}</b></td><td class="small">${esc(s.fatherName || s.parentName || '')}</td><td class="nowrap">${esc(cls(s))}</td>${F.c || camp !== 'BOTH' ? '' : `<td class="small">${campShort(s.campus)}</td>`}
-        <td>${rupees(r.total - r.disc)}</td><td>${rupees(r.paid)}</td><td><b>${rupees(r.pending)}</b></td><td><span class="pill ${st[1]}">${st[0]}</span></td>
+        <td>${r.nodues ? '<span class="muted">–</span>' : rupees(r.total - r.disc)}</td><td>${r.nodues ? '<span class="muted">–</span>' : rupees(r.paid)}</td><td><b>${rupees(r.pending)}</b></td><td><span class="pill ${st[1]}">${st[0]}</span></td>
         <td style="white-space:nowrap">${r.pending > 0 && !test ? `<button class="btn small" data-col="${esc(s.id)}">Collect fee</button> <a class="btn ghost small" target="_blank" rel="noopener" href="https://wa.me/91${esc(mobile10(s.parentMobile))}?text=${encodeURIComponent(feeReminder(s, r, F.y))}">Remind</a> ` : ''}<button class="btn ghost small" data-vw="${esc(s.id)}">View</button></td></tr>`; }).join('')}</table>
 `;
     $$('[data-col]').forEach((b) => (b.onclick = () => collectFee(studs.find((x) => x.id === b.dataset.col), F.y, () => paneFees())));
