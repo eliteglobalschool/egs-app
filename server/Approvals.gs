@@ -610,6 +610,92 @@ Object.assign(ACTIONS, {
     return { list: out };
   },
 });
+// =====================================================================================================
+// One person's complete history (HR / Management): everything about a staff member, by Employee ID.
+// Leave: the Leave Portal (all statuses) + the old Google Form log (Jul–Sep 2026). Pay: payroll master,
+// every payroll line, payslips and the HR team's CTC sheet. Plus retention, HR changes and documents.
+// =====================================================================================================
+const OLD_LEAVE_SHEET = '1aBbXqI9Pmh6w2B66fw8H8a_-i1sv-ntON09k4vuWILs', CTC_SHEET = '1DpOFu1j56PYIDOGWCUtX8x7s1WWenLljKvNL9ejhJKQ';
+function tab_(ssId, name, headerRowHint) {
+  try {
+    const sh = SpreadsheetApp.openById(ssId).getSheetByName(name); if (!sh || sh.getLastRow() < 2) return { h: [], rows: [] };
+    const v = sh.getDataRange().getValues(); let hi = 0;
+    if (headerRowHint) hi = v.findIndex(function (r) { return r.some(function (c) { return String(c).trim() === headerRowHint; }); });
+    if (hi < 0) hi = 0;
+    return { h: v[hi].map(function (x) { return String(x).trim(); }), rows: v.slice(hi + 1) };
+  } catch (e) { return { h: [], rows: [], error: e.message }; }
+}
+const iso_ = function (d) { if (!d) return ''; if (Object.prototype.toString.call(d) === '[object Date]') return isNaN(d) ? '' : Utilities.formatDate(d, 'Asia/Kolkata', 'yyyy-MM-dd'); const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d)); return m ? m[0] : String(d).slice(0, 10); };
+const val_ = function (v) { return Object.prototype.toString.call(v) === '[object Date]' ? iso_(v) : v; };
+function pick_(T, r, keys) { const o = {}; keys.forEach(function (k) { const i = T.h.indexOf(k); if (i >= 0) o[k] = val_(r[i]); }); return o; }
+
+Object.assign(ACTIONS, {
+  staffhist: function (b, me) {
+    mustHr_(me);
+    const id = String(b.empId || '').toUpperCase(); if (!/^EGS\d{3,4}A?$/.test(id)) throw new Error('Unknown Employee ID.');
+    const EM = SpreadsheetApp.openById(EMP_SHEET);
+    const E = tab_(EMP_SHEET, EMP_TAB), ei = E.h.indexOf('Employee ID'), row = E.rows.filter(function (r) { return String(r[ei]).trim().toUpperCase() === id; })[0];
+    if (!row) throw new Error(id + ' is not in the Employee Master.');
+    const g = function (k) { const i = colOf_(E.h, k); return i >= 0 ? val_(row[i]) : ''; };
+    const name = String(g('Employee Name')).trim(), lname = name.toLowerCase(), emails = [g('Email'), g('Official Email')].map(function (x) { return String(x || '').trim().toLowerCase(); }).filter(Boolean);
+    const mask = function (v) { v = String(v || '').replace(/\s/g, ''); return v ? '••••' + v.slice(-4) : ''; };
+    const person = { id: id, name: name, designation: g('Designation'), campus: g('Campus'), department: g('Department'), gender: g('Gender'), status: g('Employment Status'), active: g('Active Status') || 'Active',
+      mobile: g('Mobile Number'), email: g('Email'), officialEmail: g('Official Email'), joined: g('Date of Joining'), left: g('Date of Leaving'), exitType: g('Exit Type'), exitReason: g('Exit Reason'),
+      openingCl: g('Opening CL Used'), openingSl: g('Opening SL Used'), openingPerm: g('Opening Permission Hours'), aadhaar: mask(g('Aadhar No')), pan: mask(g('PAN No')), bank: g('Bank Name'), account: mask(g('Account Number')) };
+
+    // leave – the portal (every status) …
+    const L = tab_(EMP_SHEET, 'Leave Log'), li = function (k) { return L.h.indexOf(k); };
+    const leave = L.rows.filter(function (r) { const eid = li('Employee ID') >= 0 ? String(r[li('Employee ID')]).trim().toUpperCase() : ''; return eid ? eid === id : String(r[li('Employee Name')]).trim().toLowerCase() === lname; })
+      .map(function (r) { const o = pick_(L, r, ['Leave Type', 'Duration', 'From Date', 'To Date', 'From Time', 'To Time', 'Days Requested', 'Permission Hours', 'Reason', 'Status', 'Compliance Flag', 'Rejection Reason', 'Decided By', 'Revoke Status', 'Document Status', 'Timestamp']);
+        return { src: 'Leave Portal', type: o['Leave Type'], duration: o['Duration'], from: iso_(o['From Date']), to: iso_(o['To Date']), time: o['From Time'] ? o['From Time'] + '–' + o['To Time'] : '', days: Number(o['Days Requested']) || 0, hours: Number(o['Permission Hours']) || 0,
+          reason: o['Reason'], status: o['Revoke Status'] === 'Revoked' ? 'Revoked' : o['Status'], lop: /LOP/.test(String(o['Compliance Flag'] || '')), flag: o['Compliance Flag'], note: o['Rejection Reason'] || '', by: o['Decided By'], doc: o['Document Status'], sent: iso_(o['Timestamp']) }; });
+    // … and the old Google Form log (before the portal)
+    const O = tab_(OLD_LEAVE_SHEET, 'Form responses 1'), oi = function (k) { return O.h.findIndex(function (x) { return x.toLowerCase().indexOf(k) === 0; }); };
+    O.rows.forEach(function (r) {
+      const nm = String(r[oi('name')] || '').trim().toLowerCase(), em = String(r[oi('email')] || '').trim().toLowerCase();
+      if (!(nm === lname || (em && emails.indexOf(em) >= 0))) return;
+      const f = iso_(r[oi('from date')]), t = iso_(r[oi('to date')]) || f;
+      const days = f && t ? Math.round((new Date(t) - new Date(f)) / 864e5) + 1 : 1;
+      leave.push({ src: 'Old leave form', type: String(r[oi('leave type')] || ''), from: f, to: t, days: days, hours: 0, reason: String(r[oi('reason')] || ''), status: String(r[oi('status')] || '') || 'Recorded', note: String(r[oi('remarks')] || ''), by: String(r[oi('approved by')] || ''), sent: iso_(r[oi('timestamp')]) });
+    });
+    leave.sort(function (a, b) { return String(b.from).localeCompare(String(a.from)); });
+
+    // pay
+    const PM = tab_(EMP_SHEET, 'Payroll Master'), pmr = PM.rows.filter(function (r) { return String(r[PM.h.indexOf('Employee ID')]).trim().toUpperCase() === id; })[0];
+    const master = pmr ? pick_(PM, pmr, ['Gross Salary', 'PF Applicable', 'ESI Applicable', 'Payment Mode', 'CBSE Status', 'Reduced From', 'Updated By', 'Updated On']) : null;
+    const RU = tab_(EMP_SHEET, 'Payroll Runs'), runs = {}; RU.rows.forEach(function (r) { runs[String(r[0])] = pick_(RU, r, ['Month', 'Status', 'Approved By', 'Sent On']); });
+    const PL = tab_(EMP_SHEET, 'Payroll Lines'), seen = {};
+    const pay = PL.rows.filter(function (r) { return String(r[PL.h.indexOf('Employee ID')]).trim().toUpperCase() === id; }).map(function (r) {
+      const o = pick_(PL, r, ['Run ID', 'Gross', 'Month Days', 'Paid Days', 'LOP Days', 'Late Days Deduction', 'Total Earnings', 'PF', 'ESI', 'Salary Advance', 'Other Deduction', 'Total Deductions', 'Net Pay', 'Employer PF', 'Employer ESI', 'CTC Monthly', 'Remarks']);
+      const run = runs[String(o['Run ID'])] || {}; o.month = iso_(run['Month']).slice(0, 7) || String(run['Month'] || ''); o.runStatus = run['Status'] || ''; return o;
+    }).filter(function (o) { const k = o.month + '|' + o['Run ID']; if (seen[k]) return false; seen[k] = 1; return true; })   // repeated lines (e.g. October) counted once
+      .sort(function (a, b) { return String(b.month).localeCompare(String(a.month)); });
+    const PR = tab_(EMP_SHEET, 'Payslip Register');
+    const slips = PR.rows.filter(function (r) { return String(r[PR.h.indexOf('Employee ID')]).trim().toUpperCase() === id; }).map(function (r) { return pick_(PR, r, ['Slip No', 'Month', 'Net Pay', 'Paid Days', 'Issued On', 'Status']); });
+    let ctc = null;
+    const C = tab_(CTC_SHEET, 'CTC 2026-2027', 'EMP ID');
+    if (C.h.length) { const ci = C.h.indexOf('EMP ID'), cr = C.rows.filter(function (r) { return String(r[ci]).trim().toUpperCase() === id; })[0];
+      if (cr) { const at = function (k, off) { const i = C.h.indexOf(k); const v = i >= 0 ? cr[i + (off || 0)] : null; return typeof v === 'number' ? v : null; };
+        ctc = { currentSalary: at('2026-2027'), grossMonthly: at('GROSS SALARY'), grossAnnual: at('GROSS SALARY', 1), takeHome: at('Take Home Salary'), employerPf: at('Employer contribution'), employerEsi: at('Employer contribution', 1),
+          monthly: at('MONTHLY CTC'), annual: at('ANNUAL CTC'), designation: String(cr[C.h.indexOf('Promotion/Designation')] || '') }; } }
+
+    // retention, HR changes, documents
+    const RR = tab_(EMP_SHEET, 'Retention Responses'), RT = tab_(EMP_SHEET, 'Retention Rounds'), rt = {}; RT.rows.forEach(function (r) { rt[String(r[0])] = String(r[RT.h.indexOf('Title')] || r[0]); });
+    const retention = RR.rows.filter(function (r) { return String(r[RR.h.indexOf('Employee ID')]).trim().toUpperCase() === id; }).map(function (r) { const o = pick_(RR, r, ['Round ID', 'Willing to Continue', 'Reasons', 'Other Reason', 'What Could Change Your Mind', 'Expectations', 'How Long', 'Submitted On', 'Retention Status', 'Management Decision', 'Decision Date', 'Remarks', 'Reviewed By']); o.round = rt[o['Round ID']] || o['Round ID']; return o; });
+    const HC = tab_(EMP_SHEET, 'HR Change Log');
+    const changes = HC.rows.filter(function (r) { return String(r[HC.h.indexOf('Employee ID')]).trim().toUpperCase() === id; }).map(function (r) { return pick_(HC, r, ['Changed On', 'Changed By', 'Field', 'From', 'To', 'Effective Date', 'Note']); }).reverse();
+    const SD = tab_(EMP_SHEET, EMP_DOCS_TAB);
+    const docs = SD.rows.filter(function (r) { return String(r[SD.h.indexOf('Employee ID')]).trim().toUpperCase() === id; }).map(function (r) { return pick_(SD, r, ['Doc ID', 'Type', 'File Name', 'File ID', 'Letter Date', 'Added By', 'Added On']); });
+
+    // recruitment and joining (from the app)
+    let cand = null, onboard = null;
+    try { const j = fsReq_('post', FS.slice(0, -1) + ':runQuery', { structuredQuery: { from: [{ collectionId: 'candidates' }], where: { fieldFilter: { field: { fieldPath: 'employeeId' }, op: 'EQUAL', value: { stringValue: id } } }, limit: 1 } });
+      const hit = (j || []).filter(function (x) { return x.document; })[0]; if (hit) { const d = fromFields_(hit.document.fields || {}); cand = { id: hit.document.name.split('/').pop(), no: d.no, position: d.position, stage: d.stage, decision: d.decision, directHire: !!d.directHire, rounds: d.rounds || [], onboarding: d.onboarding || {}, joinedOn: d.joinedOn || '', offeredSalary: d.offeredSalary || d.salary || '' }; } } catch (e) { /* none */ }
+    try { const o = fsGet_('onboard/' + id); if (o) onboard = { status: o.data.status, submittedAt: o.data.submittedAt || '', source: o.data.source || 'App joining form', docs: Object.keys(o.data.docs || {}), answers: Object.keys(o.data.answers || {}).filter(function (k) { return String(o.data.answers[k] || '').trim(); }).length }; } catch (e) { /* none */ }
+
+    return { person: person, leave: leave, pay: pay, slips: slips, master: master, ctc: ctc, retention: retention, changes: changes, docs: docs, cand: cand, onboard: onboard, sources: { oldLeave: O.error || 'ok', ctc: C.error || (C.h.length ? 'ok' : 'not found') } };
+  },
+});
 function obOf_(b) {
   const t = String(b.token || ''); if (!/^[a-f0-9]{40}$/.test(t)) throw new Error('This link is not valid. Please ask HR for a new one.');
   const j = fsReq_('post', FS.slice(0, -1) + ':runQuery', { structuredQuery: { from: [{ collectionId: 'onboard' }], where: { fieldFilter: { field: { fieldPath: 'tokenHash' }, op: 'EQUAL', value: { stringValue: hash_(t) } } }, limit: 1 } });
