@@ -7888,10 +7888,10 @@ async function paneConcessions() {
   const studTxt = (x) => `${x.name} · ${x.grade || ''} · ${campusShort(x.campus)} · ${x.parentName || ''} ${x.parentMobile || ''}${x.appSlNo ? ' · ' + x.appSlNo : ''}${x.admissionNo ? ' · ' + x.admissionNo : ''}`;
   const pre = S.concFor ? studs.find((x) => x.id === S.concFor) : null; S.concFor = null;
   const row = (c) => `<div class="item" data-c="${esc(c.id)}" style="align-items:flex-start"><div class="grow">
-      <a href="#" class="nlink" data-cbk="${esc(c.id)}"><b>${esc(c.studentName)}</b></a> <span class="small muted">· ${esc(c.grade)} · ${esc(campusShort(c.campus))}</span> ${concPill(c.status)} <button class="linkbtn small" data-cbk="${esc(c.id)}">See the fee breakup</button>
+      <a href="#" class="nlink" data-cbk="${esc(c.id)}"><b>${esc(c.studentName)}</b></a> <span class="small muted">· ${esc(c.grade)} · ${esc(campusShort(c.campus))}</span> ${concPill(c.status)}
       <div>${concText(c)}${c.estimate ? ` <span class="muted">(about ${rupees(c.estimate)})</span>` : ''}</div>
       <div class="small muted">Reason: ${esc(c.reason || '')}</div>
-      <div class="small muted">Asked by ${esc(c.requestedBy?.name || '')} on ${esc(fmtDate(c.requestedAt))}${c.decidedBy ? ` · ${c.status === 'approved' ? 'Approved' : 'Not approved'} by ${esc(c.decidedBy)} on ${esc(fmtDate(c.decidedAt))}` : ''}${c.decisionNote ? ` · “${esc(c.decisionNote)}”` : ''}</div></div>
+      <div class="small muted">Asked by ${esc(c.requestedBy?.name || '')} on ${esc(fmtDate(c.requestedAt))}${c.decidedBy ? ` · ${c.status === 'approved' ? 'Approved' : 'Not approved'} by ${esc(c.decidedBy)} on ${esc(fmtDate(c.decidedAt))}` : ''}${c.decisionNote ? ` · “${esc(c.decisionNote)}”` : ''}</div>
       ${c.status === 'cancelled' ? `<div class="small muted">Cancelled by ${esc(c.cancelledBy || '')} on ${esc(fmtDate(c.cancelledAt))}${c.cancelNote ? ` · “${esc(c.cancelNote)}”` : ''}</div>` : ''}</div>
       ${c.status === 'pending' && isAdm ? `<div class="row" style="gap:6px;flex:none"><button class="btn small" data-ok="${esc(c.id)}">Approve</button><button class="btn ghost small" data-no="${esc(c.id)}">Reject</button></div>` : ''}${c.status === 'approved' && isAdm ? `<button class="btn ghost small" data-ccan="${esc(c.id)}" style="flex:none">Cancel concession</button>` : ''}</div>`;
   pane.innerHTML = `<div class="card" data-fold="open" data-key="conc-wait"><h2>Waiting for approval <span class="pill ${pending.length ? 'y' : ''}">${pending.length}</span></h2>
