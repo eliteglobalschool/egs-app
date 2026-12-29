@@ -7841,6 +7841,37 @@ async function decideConcession(c, approve, note) {
   try { await callScript({ action: 'concNotify', id: c.id, event: 'decided' }); } catch (e) { /* notification only */ }
 }
 
+// The fee breakup behind a concession: every fee head, the Elite family benefit, the concession worked out, and Term 1 / Term 2
+// before and after – so it can be checked before approving. (Staff only; the kit amount is never shown to parents.)
+function concBreakdown(s, c) {
+  const R = rupees, p = s.existing ? contPlan(s) : null;
+  const g = p ? p.next : ((s.application || {}).grade || s.grade), pre = g === 'Pre-KG';
+  const term0 = pre ? PREKG_2728.term : TERM_FEE_2728[g] || 0, benefit = p ? p.benefit : 0, term = term0 - benefit, kit = pre ? PREKG_2728.kit : KIT_FEE_2728;
+  if (!term0) return modalBox('Fee breakup', `<p class="muted" style="margin-top:10px">No 2027–28 fee is set for ${esc(g || 'this class')}.</p>`);
+  const base = concBase(s, c.appliesTo), est = concEstimate(s, c), had = concOff2728(s);
+  const others = (s.concessions || []).filter((x) => ['term', 'kit', 'all'].includes(x.appliesTo));
+  const split = (off) => { const t1 = (pre ? PREKG_2728.t1 : Math.round(term * 0.6) + kit), t2 = term + kit - t1, o1 = Math.round(off * 0.6); return { t1: t1 - o1, t2: t2 - (off - o1), year: term + kit - off, full: term + kit - 2000 - off, o1, o2: off - o1 }; };
+  const A = split(had), B = split(had + (['term', 'kit', 'all'].includes(c.appliesTo) ? est : 0));
+  const onAfter = c.mode === 'pct' && benefit && c.appliesTo !== 'kit' ? Math.round(((term + (c.appliesTo === 'all' ? kit : 0)) * (Number(c.value) || 0)) / 100) : 0;
+  const ln = (a, b, st = '') => `<tr><td>${a}</td><td style="text-align:right;${st}">${b}</td></tr>`;
+  modalBox(`Fee breakup – ${esc(s.name)}`, `<p class="small muted" style="margin:8px 0">${esc(s.name)} · now ${esc(s.grade || '')} · <b>${esc(g)} in 2027–28</b>${p && p.star5 ? ' at Smart Campus' : ''} · ${esc(campusShort((p && p.campus) || s.campus))}</p>
+    <div class="lvwrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px">
+      <div><b>2027–28 fee</b><table>${ln(`Term (tuition) fee – ${esc(g)}`, R(term0))}${benefit ? ln(`Elite family benefit${p && p.star5 ? ' (incl. ₹2,000 Star → Smart)' : ''}`, '− ' + R(benefit), 'color:#0B7A1F') + ln('Tuition after the benefit', R(term)) : ''}${ln('Learning kit (part of Term 1)', R(kit))}${ln('<b>Year total</b>', `<b>${R(term + kit)}</b>`)}${!s.existing && !pre ? ln('Enrolment Fee (new admission, once)', R(FEE.enrol)) : ''}</table></div>
+      <div><b>This concession</b><table>${ln('Type', esc(c.label || ''))}${ln('On', esc(concHeadName(c.appliesTo)))}${c.mode === 'pct' ? ln(`${esc(String(c.value))}% of`, R(base)) : ''}${ln('<b>Concession</b>', `<b>− ${R(est)}</b>`, 'color:#0B7A1F')}${had ? ln('Already approved before', '− ' + R(had)) : ''}</table>
+        ${onAfter && onAfter !== est ? `<div class="lvwarn" style="margin-top:6px">Worked out on ${R(base)} – the fee <b>before</b> the Elite family benefit. On the fee after the benefit (${R(term + (c.appliesTo === 'all' ? kit : 0))}) it would be ${R(onAfter)}.</div>` : ''}
+        ${others.length ? `<div class="small muted" style="margin-top:6px">Approved before: ${others.map((x) => esc(concText(x))).join('; ')}</div>` : ''}</div></div>
+    <b style="display:block;margin-top:12px">Term 1 and Term 2 (the concession is shared 60 : 40)</b>
+    <div class="scroll"><table><tr><th></th><th>Term 1</th><th>Term 2</th><th>Year</th><th>Full year paid at once</th></tr>
+      <tr><td>Before this concession</td><td>${R(A.t1)}</td><td>${R(A.t2)}</td><td>${R(A.year)}</td><td>${R(A.full)}</td></tr>
+      <tr><td>Concession in each term</td><td style="color:#0B7A1F">− ${R(B.o1 - A.o1)}</td><td style="color:#0B7A1F">− ${R(B.o2 - A.o2)}</td><td style="color:#0B7A1F">− ${R(B.year === A.year ? 0 : A.year - B.year)}</td><td style="color:#0B7A1F">− ${R(A.full - B.full)}</td></tr>
+      <tr><td><b>After approval</b></td><td><b>${R(B.t1)}</b></td><td><b>${R(B.t2)}</b></td><td><b>${R(B.year)}</b></td><td><b>${R(B.full)}</b></td></tr></table></div>
+    <p class="small muted" style="margin:8px 0 0">Term 1 includes the learning kit. Full year at once = year total − ₹2,000. Referral credits, transport and optional programmes are not included here.</p>`, true);
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('[data-cbk]'); if (!b) return; e.preventDefault();
+  try { const c = await getDoc(doc(db, 'concessions', b.dataset.cbk)); if (!c.exists()) return toast('Not found.'); const cd = c.data(); const st = await getDoc(doc(db, 'students', cd.studentId)); if (!st.exists()) return toast('Child not found.'); concBreakdown({ id: st.id, ...st.data() }, { id: c.id, ...cd }); }
+  catch (err) { toast(niceError(err)); }
+});
 async function paneConcessions() {
   const pane = $('#pane'); pane.innerHTML = '<p class="muted">Loading…</p>';
   let list = [], studs = [], cfg = {}, admins = [];
@@ -7857,7 +7888,7 @@ async function paneConcessions() {
   const studTxt = (x) => `${x.name} · ${x.grade || ''} · ${campusShort(x.campus)} · ${x.parentName || ''} ${x.parentMobile || ''}${x.appSlNo ? ' · ' + x.appSlNo : ''}${x.admissionNo ? ' · ' + x.admissionNo : ''}`;
   const pre = S.concFor ? studs.find((x) => x.id === S.concFor) : null; S.concFor = null;
   const row = (c) => `<div class="item" data-c="${esc(c.id)}" style="align-items:flex-start"><div class="grow">
-      <b>${esc(c.studentName)}</b> <span class="small muted">· ${esc(c.grade)} · ${esc(campusShort(c.campus))}</span> ${concPill(c.status)}
+      <a href="#" class="nlink" data-cbk="${esc(c.id)}"><b>${esc(c.studentName)}</b></a> <span class="small muted">· ${esc(c.grade)} · ${esc(campusShort(c.campus))}</span> ${concPill(c.status)} <button class="linkbtn small" data-cbk="${esc(c.id)}">See the fee breakup</button>
       <div>${concText(c)}${c.estimate ? ` <span class="muted">(about ${rupees(c.estimate)})</span>` : ''}</div>
       <div class="small muted">Reason: ${esc(c.reason || '')}</div>
       <div class="small muted">Asked by ${esc(c.requestedBy?.name || '')} on ${esc(fmtDate(c.requestedAt))}${c.decidedBy ? ` · ${c.status === 'approved' ? 'Approved' : 'Not approved'} by ${esc(c.decidedBy)} on ${esc(fmtDate(c.decidedAt))}` : ''}${c.decisionNote ? ` · “${esc(c.decisionNote)}”` : ''}</div></div>
