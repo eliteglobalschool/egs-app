@@ -359,6 +359,8 @@ Object.assign(ACTIONS, {
     const c = fsGet_('candidates/' + cand); if (!c) throw new Error('Unknown candidate.');
     if (c.data.employeeId) return { id: c.data.employeeId };
     if (['Offer', 'Onboarding'].indexOf(c.data.stage) < 0) throw new Error('The Employee ID is given after the candidate is selected.');
+    const bl = fsGet_('blacklist/' + String(c.data.phone || '').replace(/\D/g, '').slice(-10));
+    if (bl) throw new Error('This mobile number is on the do-not-rehire list (' + (bl.data.name || '') + ': ' + (bl.data.reason || '') + '). No Employee ID can be given.');
     // already on the staff (same mobile)? Then they keep that Employee ID – never a second one
     const mob = String(c.data.phone || '').replace(/\D/g, '').slice(-10), same = mob.length === 10 ? staffAll_().filter(function (s) { return s.mobile === mob; }) : [];
     if (same.length === 1) { fsPatch_('candidates/' + cand, { employeeId: same[0].id, empIdAt: new Date().toISOString(), empIdNote: 'already on the staff' }); return { id: same[0].id, existing: same[0].name }; }
@@ -546,7 +548,9 @@ const EMP_MAP = [['name', 'Employee Name'], ['designation', 'Designation'], ['ge
 function empWant_(sh, x) {
   const w = {};
   if (x.name !== undefined) w['Employee Name'] = String(x.name || '').trim();
-  ['designation', 'gender', 'department'].forEach(function (k) { if (x[k] !== undefined) w[EMP_MAP.filter(function (m) { return m[0] === k; })[0][1]] = String(x[k] || '').trim(); });
+  ['designation', 'gender'].forEach(function (k) { if (x[k] !== undefined) w[EMP_MAP.filter(function (m) { return m[0] === k; })[0][1]] = String(x[k] || '').trim(); });
+  // the sheet allows only these departments (data validation); "Management" stays in the app only
+  if (['Teaching', 'Non Teaching', 'Arabic'].indexOf(String(x.department || '')) >= 0) w['Department'] = x.department;
   // a school address (@eliteglobalschools.com) is the Official Email; any other is the personal Email
   if (x.email) { const e = String(x.email).trim(); w[e.toLowerCase().slice(-DOMAIN.length) === DOMAIN ? 'Official Email' : 'Email'] = e; }
   if (x.campus) w['Campus'] = campusText_(sh, x.campus);
@@ -559,7 +563,13 @@ function empWant_(sh, x) {
 const same_ = function (a, b, k) {
   a = String(a == null ? '' : a).trim(); b = String(b == null ? '' : b).trim();
   if (k === 'Mobile Number') return a.replace(/\D/g, '').slice(-10) === b.replace(/\D/g, '').slice(-10);
-  if (k === 'Date of Joining') { const d = function (v) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v) || /^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/.exec(v); return !m ? v : m[1].length === 4 ? m[1] + m[2] + m[3] : m[3] + ('0' + m[2]).slice(-2) + ('0' + m[1]).slice(-2); }; return d(a) === d(b); }
+  if (/Date|Last Working/.test(k)) {   // the sheet may show 24-Dec-2026, 24/12/2026 or 2026-12-24 – same day, no rewrite
+    const MO = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+    const d = function (v) { let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v); if (m) return m[1] + m[2] + m[3];
+      m = /^(\d{1,2})[\s\/-]([A-Za-z]{3})[A-Za-z]*[\s\/-](\d{4})$/.exec(v); if (m && MO[m[2].toLowerCase()]) return m[3] + ('0' + MO[m[2].toLowerCase()]).slice(-2) + ('0' + m[1]).slice(-2);
+      m = /^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/.exec(v); return m ? m[3] + ('0' + m[2]).slice(-2) + ('0' + m[1]).slice(-2) : v; };
+    return d(a) === d(b);
+  }
   return a.toLowerCase().replace(/\s+/g, ' ') === b.toLowerCase().replace(/\s+/g, ' ');
 };
 function empRow_(sh, h, id) { const r = rowOfId_(sh, h, id); return r < 0 ? null : { r: r, v: sh.getRange(r, 1, 1, h.length).getDisplayValues()[0] }; }
