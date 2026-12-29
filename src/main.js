@@ -71,7 +71,7 @@ function askBox(msg, { input = false, value = '', ok = 'OK', cancel = 'Cancel', 
   return new Promise((resolve) => {
     const m = document.createElement('div'); m.className = 'askbg';
     m.innerHTML = `<div class="askbox" role="dialog" aria-modal="true"><div class="askmsg">${esc(String(msg)).replace(/\n/g, '<br>')}</div>
-      ${input && chips.length ? `<div class="row" style="gap:6px;margin:8px 0 6px;flex-wrap:wrap">${chips.map((c) => `<button type="button" class="pill askchip" style="cursor:pointer;border:1px solid #c9cfe0;background:#F3F5FA;padding:5px 10px">${esc(c)}</button>`).join('')}</div>` : ''}
+      ${input && chips.length ? `<div class="row" style="gap:6px;margin:8px 0 6px;flex-wrap:wrap">${chips.map((c) => `<button type="button" class="pill askchip" style="cursor:pointer;font:inherit;font-size:13px;border:1px solid #c9cfe0;background:#F3F5FA;padding:5px 10px">${esc(c)}</button>`).join('')}</div>` : ''}
       ${input ? `<textarea class="askin" rows="2">${esc(value)}</textarea><div class="err askerr"></div>` : ''}
       <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">${cancel ? `<button class="btn ghost small askno">${esc(cancel)}</button>` : ''}<button class="btn small askok" ${danger ? 'style="background:#B3261E;border-color:#B3261E"' : ''}>${esc(ok)}</button></div></div>`;
     document.body.appendChild(m);
