@@ -7472,17 +7472,19 @@ async function obListCard(box) {
   box.innerHTML = '<div class="card"><h2>Joining forms</h2><p class="muted small">Loading…</p></div>';
   let list = [];
   try { list = (await callAppr({ action: 'oblist' })).list; } catch (e) { box.innerHTML = `<div class="card"><h2>Joining forms</h2><p class="err">${esc(niceError(e))}</p></div>`; return; }
+  try { const des = {}; (await getDocs(collection(db, 'staff'))).docs.forEach((d) => (des[d.id] = d.data().designation || '')); list.forEach((x) => { if (!x.position) x.position = des[x.empId] || ''; }); } catch (e) { /* position stays as given */ }
   const st = (x) => x.status === 'submitted' ? '<span class="pill g">Submitted</span>' : x.status === 'draft' ? '<span class="pill y">Filling in</span>' : '<span class="pill">Link sent</span>';
-  box.innerHTML = `<div class="card" data-fold data-key="ob-list"><h2>Joining forms <span class="pill">${list.length}</span> <span class="fsum">${list.filter((x) => x.status === 'submitted').length} submitted</span></h2>
+  const nSt = (k) => list.filter((x) => x.status === k).length;
+  box.innerHTML = `<div class="card" data-fold data-key="ob-list2"><h2>Joining forms <span class="pill">${list.length}</span> <span class="fsum">${[[nSt('submitted'), 'submitted'], [nSt('draft'), 'filling in'], [list.length - nSt('submitted') - nSt('draft'), 'link sent']].filter((a) => a[0]).map((a) => a.join(' ')).join(' · ')}</span></h2>
     <div class="scroll"><table class="srt"><tr><th>Employee ID</th><th>Name</th><th>Position</th><th>Status</th><th>Answers</th><th>Documents</th><th>Submitted</th><th></th></tr>
     ${list.sort((a, b) => String(a.empId).localeCompare(String(b.empId))).map((x) => `<tr><td><b>${esc(x.empId)}</b></td><td>${esc(x.name)}</td><td class="small">${esc(x.position || '')}</td><td>${st(x)}</td><td>${x.filled || 0}</td>
       <td class="nowrap">${x.docs.length ? `<button class="linkbtn" data-obdl="${esc(x.empId)}">${x.docs.length} of ${OB_DOCS.length}</button>` : `<span class="muted">0 of ${OB_DOCS.length}</span>`}</td>
       <td class="nowrap small">${esc(x.submittedAt ? dmy(x.submittedAt.slice(0, 10)) : '–')}</td>
       <td class="nowrap"><div class="row" style="gap:12px;flex-wrap:nowrap"><button class="linkbtn" data-oblk="${esc(x.empId)}">Link</button>${x.status === 'submitted' ? `<button class="linkbtn" data-obro="${esc(x.empId)}">Re-open</button>` : ''}</div></td></tr>`).join('') || '<tr><td colspan="8" class="muted">No joining forms yet. Give a selected candidate an Employee ID, then send the link.</td></tr>'}</table></div>
     ${myRole() === 'admin' ? '<p class="small" style="margin:10px 0 0"><button class="btn ghost small" id="obimp">Bring in the old Google Form answers</button> <span class="muted">staff who already filled “EGS Staff Details” keep their answers and files – nobody fills twice</span></p>' : ''}
-    <details style="margin-top:12px"><summary><b>Do not rehire</b> <span class="small muted">absconded or dismissed – flagged if they apply again</span></summary><div id="blbox" class="small muted">Loading…</div>
-      <div class="row" style="gap:8px;margin-top:8px;align-items:end"><div><label for="bln">Name</label><input id="bln" style="text-transform:uppercase"></div><div><label for="blm">Mobile</label><input id="blm" inputmode="numeric"></div><div class="grow"><label for="blr">Reason</label><input id="blr" placeholder="e.g. Absconded after 1 day"></div><button class="btn ghost small" id="bladd">Add</button></div></details>
-    <div class="row" style="gap:8px;margin-top:10px;align-items:end"><div><label for="obeid">Existing staff with details missing</label><input id="obeid" placeholder="Employee ID, e.g. EGS045" style="text-transform:uppercase"></div><button class="btn ghost small" id="obeg">Send joining form</button></div></div>`;
+    <div class="row" style="gap:8px;margin-top:10px;align-items:end"><div><label for="obeid">Existing staff with details missing</label><input id="obeid" placeholder="Employee ID, e.g. EGS045" style="text-transform:uppercase"></div><button class="btn ghost small" id="obeg">Send joining form</button></div></div>
+    <div class="card" data-fold data-key="ob-bl"><h2>Do not rehire <span class="fsum">absconded or dismissed – flagged if they apply again</span></h2><div id="blbox" class="small muted">Loading…</div>
+      <div class="row" style="gap:8px;margin-top:8px;align-items:end"><div><label for="bln">Name</label><input id="bln" style="text-transform:uppercase"></div><div><label for="blm">Mobile</label><input id="blm" inputmode="numeric"></div><div class="grow"><label for="blr">Reason</label><input id="blr" placeholder="e.g. Absconded after 1 day"></div><button class="btn ghost small" id="bladd">Add</button></div></div>`;
   const obView = (b) => busy(b, async () => { const [id, k] = b.dataset.obhv.split('|'); try { showFile(`${id} · ${(OB_DOCS.find((d) => d[0] === k) || [, k])[1]}`, await callAppr({ action: 'obdoc', empId: id, key: k })); } catch (e) { toast(niceError(e)); } });
   $$('[data-obdl]', box).forEach((b) => (b.onclick = () => { const x = list.find((y) => y.empId === b.dataset.obdl); if (!x) return;
     const m = modalBox(`Documents – ${esc(x.name)} (${esc(x.empId)})`, `<p class="small muted" style="margin:6px 0 10px">${x.docs.length} of ${OB_DOCS.length} uploaded. Tap a document to open it.</p>
@@ -7803,7 +7805,27 @@ const concOffEnrol = (s) => (s.concessions || []).filter((c) => c.appliesTo === 
 function concEstimate(s, c) { if (c.mode === 'amt') return Number(c.value) || 0; const b = concBase(s, c.appliesTo); return b ? Math.round((b * (Number(c.value) || 0)) / 100) : 0; }
 const concText = (c) => `${esc(c.label)} – ${c.mode === 'pct' ? `${esc(String(c.value))}%` : rupees(c.value)} on the ${esc(concHeadName(c.appliesTo).toLowerCase())}`;
 const canAskConc = () => ['admin', 'office', 'accounts'].includes(myRole());
-const concPill = (st) => `<span class="pill ${st === 'approved' ? 'g' : st === 'pending' ? 'y' : 'r'}">${st === 'approved' ? 'Approved' : st === 'pending' ? 'Waiting for approval' : st === 'cancelled' ? 'Cancelled' : 'Not approved'}</span>`;
+const concPill = (st) => st === 'withdrawn' ? '<span class="pill">Withdrawn</span>' : `<span class="pill ${st === 'approved' ? 'g' : st === 'pending' ? 'y' : 'r'}">${st === 'approved' ? 'Approved' : st === 'pending' ? 'Waiting for approval' : st === 'cancelled' ? 'Cancelled' : 'Not approved'}</span>`;
+// Change or withdraw a request before it is decided (the person who asked, or Management)
+async function concEdit(c, studs, done) {
+  const st = studs.find((x) => x.id === c.studentId) || (await getDoc(doc(db, 'students', c.studentId)).then((d) => (d.exists() ? { id: d.id, ...d.data() } : null)));
+  if (!st) return toast('Child not found.');
+  const m = modalBox(`Change the request – ${esc(c.studentName)}`, `<p class="small muted" style="margin:6px 0 4px">Now: ${esc(concText(c))}${c.estimate ? ` (about ${rupees(c.estimate)})` : ''}. It stays waiting for approval with the new details.</p>${concFormHtml()}
+    <div class="row" style="gap:8px;margin-top:12px;justify-content:space-between"><button class="btn ghost small" id="cewd" style="color:#B3261E;border-color:#E3B3AE">Withdraw the request</button><button class="btn small" id="cesv">Save the change</button></div><div id="ceout"></div>`);
+  const read = bindConcForm(() => st, m), q = (x) => m.querySelector(x);
+  q('#ct2').value = c.type; q('#ct2').dispatchEvent(new Event('change')); q('#ch2').value = c.appliesTo; q('#cm2').value = c.mode; q('#cv2').value = c.value; q('#cr2').value = c.reason || ''; q('#cv2').dispatchEvent(new Event('input'));
+  const by = S.profile.name || S.profile.mobile, at = new Date().toISOString();
+  q('#cesv').onclick = () => busy(q('#cesv'), async () => {
+    try { const { c: n } = read();
+      if (n.type === c.type && n.mode === c.mode && n.value === c.value && n.appliesTo === c.appliesTo && n.reason === (c.reason || '')) return toast('Nothing changed.');
+      await updateDoc(doc(db, 'concessions', c.id), { ...n, appliesToName: concHeadName(n.appliesTo), estimate: concEstimate(st, n), editedAt: at, editedBy: by, edits: arrayUnion({ at, by, was: `${concText(c)}${c.estimate ? ` (about ${rupees(c.estimate)})` : ''}` }) });
+      m.remove(); toast('Changed – still waiting for approval.'); done(); } catch (e) { q('#ceout').innerHTML = `<p class="err">${esc(niceError(e))}</p>`; }
+  });
+  q('#cewd').onclick = () => busy(q('#cewd'), async () => {
+    const note = await askBox('Withdraw this request? It will not go for approval.', { input: true, ok: 'Withdraw', danger: true, chips: ['Asked by mistake', 'Wrong child', 'Wrong concession – asking again', 'Parent no longer needs it'] }); if (note === null) return;
+    try { await updateDoc(doc(db, 'concessions', c.id), { status: 'withdrawn', withdrawnBy: by, withdrawnAt: at, withdrawNote: note.trim() }); m.remove(); toast('Withdrawn.'); done(); } catch (e) { toast(niceError(e)); }
+  });
+}
 
 function concFormHtml(s) {
   return `<div class="grid2">
@@ -7813,7 +7835,8 @@ function concFormHtml(s) {
     <div><label>Works out to</label><div id="ce2" class="muted" style="padding:10px 0">–</div></div></div>
     <label>Reason / details * <span class="small muted">(for example: staff name and post, referring family, sibling's name)</span></label><textarea id="cr2" rows="2"></textarea>`;
 }
-function bindConcForm(getStudent) {
+function bindConcForm(getStudent, root = document) {
+  const $ = (q) => root.querySelector(q);
   const typeSet = () => { const t = CONC_TYPES.find((x) => x[0] === $('#ct2').value); $('#cm2').value = t[2]; $('#cv2').value = t[3] || ''; est(); };
   const est = () => { const st = getStudent(); const c = { mode: $('#cm2').value, value: Number($('#cv2').value), appliesTo: $('#ch2').value }; const e = st ? concEstimate(st, c) : 0;
     $('#ce2').textContent = !st ? 'Choose the child first' : e ? `about ${rupees(e)}${c.mode === 'pct' ? ` (${c.value}% of ${rupees(concBase(st, c.appliesTo))})` : ''}` : c.mode === 'pct' ? 'The fee for this class is not set yet' : '–'; };
@@ -7899,12 +7922,15 @@ async function paneConcessions() {
       <a href="#" class="nlink" data-cbk="${esc(c.id)}"><b>${esc(c.studentName)}</b></a> <span class="small muted">· ${esc(c.grade)} · ${esc(campusShort(c.campus))}</span> ${concPill(c.status)}
       <div>${concText(c)}${c.estimate ? ` <span class="muted">(about ${rupees(c.estimate)})</span>` : ''}</div>
       <div class="small muted">Reason: ${esc(c.reason || '')}</div>
+      ${c.editedAt ? `<div class="small muted">Changed by ${esc(c.editedBy || '')} on ${esc(fmtDate(c.editedAt))}${(c.edits || []).length ? ` · was ${esc(c.edits[c.edits.length - 1].was)}` : ''}</div>` : ''}
+      ${c.status === 'withdrawn' ? `<div class="small muted">Withdrawn by ${esc(c.withdrawnBy || '')} on ${esc(fmtDate(c.withdrawnAt))}${c.withdrawNote ? ` · “${esc(c.withdrawNote)}”` : ''}</div>` : ''}
       ${c.escalatedTo && c.status === 'pending' ? `<div class="small" style="margin-top:4px"><span class="pill gold">Sent to ${esc(c.escalatedTo.name)}</span> by ${esc(c.escalatedBy?.name || '')} on ${esc(fmtDate(c.escalatedAt))}${c.escalateNote ? ` · “${esc(c.escalateNote)}”` : ''}</div>` : ''}
       <div class="small muted">Asked by ${esc(c.requestedBy?.name || '')} on ${esc(fmtDate(c.requestedAt))}${c.decidedBy ? ` · ${c.status === 'approved' ? 'Approved' : 'Not approved'} by ${esc(c.decidedBy)} on ${esc(fmtDate(c.decidedAt))}` : ''}${c.decisionNote ? ` · “${esc(c.decisionNote)}”` : ''}</div>
       ${c.status === 'cancelled' ? `<div class="small muted">Cancelled by ${esc(c.cancelledBy || '')} on ${esc(fmtDate(c.cancelledAt))}${c.cancelNote ? ` · “${esc(c.cancelNote)}”` : ''}</div>` : ''}</div>
+      ${c.status === 'pending' && !isAdm && c.requestedBy?.uid === S.profile.id ? `<div class="row" style="gap:6px;flex:none"><button class="btn ghost small" data-cedit="${esc(c.id)}">Edit or withdraw</button></div>` : ''}
       ${c.status === 'pending' && isAdm ? (c.escalatedTo && c.escalatedTo.uid !== S.profile.id
         ? `<div style="flex:none;text-align:right"><div class="small muted" style="margin-bottom:6px">Waiting for ${esc(c.escalatedTo.name)}</div>${c.escalatedBy?.uid === S.profile.id ? `<button class="btn ghost small" data-cback="${esc(c.id)}">Take it back</button>` : ''}</div>`
-        : `<div class="row" style="gap:6px;flex:none"><button class="btn small" data-ok="${esc(c.id)}">Approve</button><button class="btn ghost small" data-no="${esc(c.id)}">Reject</button>${!c.escalatedTo && corr && corr.uid !== S.profile.id ? `<button class="btn ghost small" data-cesc="${esc(c.id)}">Ask the Correspondent</button>` : ''}</div>`) : ''}${c.status === 'approved' && isAdm ? `<button class="btn ghost small" data-ccan="${esc(c.id)}" style="flex:none">Cancel concession</button>` : ''}</div>`;
+        : `<div class="row" style="gap:6px;flex:none"><button class="btn small" data-ok="${esc(c.id)}">Approve</button><button class="btn ghost small" data-no="${esc(c.id)}">Reject</button><button class="btn ghost small" data-cedit="${esc(c.id)}">Edit</button>${!c.escalatedTo && corr && corr.uid !== S.profile.id ? `<button class="btn ghost small" data-cesc="${esc(c.id)}">Ask the Correspondent</button>` : ''}</div>`) : ''}${c.status === 'approved' && isAdm ? `<button class="btn ghost small" data-ccan="${esc(c.id)}" style="flex:none">Cancel concession</button>` : ''}</div>`;
   pane.innerHTML = `<div class="card" data-fold="open" data-key="conc-wait"><h2>Waiting for approval <span class="pill ${pending.length ? 'y' : ''}">${pending.length}</span></h2>
       <p class="muted small" style="margin:0 0 8px">${isAdm ? 'Approve or reject. An approved concession is applied to the child straight away and recorded with your name.' : 'The Correspondent, Principal or Vice Principal approves these. You will get a notification when it is decided.'}</p>
       <div class="list">${pending.length ? pending.map(row).join('') : '<p class="muted">Nothing waiting.</p>'}</div></div>
@@ -7914,7 +7940,7 @@ async function paneConcessions() {
       ${concFormHtml()}
       <div class="row" style="margin-top:10px"><button class="btn" id="cgo2">Send for approval</button></div><div id="cout2"></div></div>` : ''}
     <div class="card" data-fold data-key="conc-all"><h2>All concessions <span class="pill">${list.length}</span></h2>
-      <div class="row" style="margin-bottom:8px"><select id="cf2" style="width:auto"><option value="">All</option><option value="approved">Approved</option><option value="pending">Waiting</option><option value="rejected">Not approved</option><option value="cancelled">Cancelled</option></select>
+      <div class="row" style="margin-bottom:8px"><select id="cf2" style="width:auto"><option value="">All</option><option value="approved">Approved</option><option value="pending">Waiting</option><option value="rejected">Not approved</option><option value="cancelled">Cancelled</option><option value="withdrawn">Withdrawn</option></select>
       <button class="btn ghost small" id="cdl2">Download (CSV)</button></div><div class="list" id="call2"></div></div>
     ${isAdm ? `<div class="card" data-fold data-key="conc-who"><h2>Who approves <span class="fsum">${(cfg.approvers || []).length ? esc((cfg.approvers || []).map((a) => a.name).join(', ')) : 'All Management logins'}</span></h2>
       <p class="muted small" style="margin:0 0 8px">These people get the email and app notification for every new request. Any Management login can approve in the app.</p>
@@ -7926,6 +7952,7 @@ async function paneConcessions() {
     $$('[data-ccan]', root).forEach((b) => (b.onclick = () => busy(b, async () => { const c = list.find((x) => x.id === b.dataset.ccan); const note = await askText(`Cancel the concession for ${c.studentName}? The fee goes back to the full amount. Reason:`, ''); if (note === null) return; if (!note.trim()) return toast('Please write the reason.');
       try { const now = new Date().toISOString(), by = S.profile.name || S.profile.mobile; const bt = writeBatch(db); bt.update(doc(db, 'concessions', c.id), { status: 'cancelled', cancelledBy: by, cancelledAt: now, cancelNote: note.trim() }); if (c.studentId) { const sd = (await getDoc(doc(db, 'students', c.studentId))).data() || {}; bt.update(doc(db, 'students', c.studentId), { concessions: (sd.concessions || []).filter((x) => x.id !== c.id), history: arrayUnion(historyEntry(`Concession cancelled: ${c.label} – ${note.trim()}`)) }); } await bt.commit(); Object.assign(c, { status: 'cancelled', cancelledBy: by, cancelledAt: now, cancelNote: note.trim() }); cacheClear(); toast('Concession cancelled.'); drawAll(); } catch (e) { toast(niceError(e)); } })));
     $$('[data-ok]', root).forEach((b) => (b.onclick = () => busy(b, async () => { const c = list.find((x) => x.id === b.dataset.ok); const note = await askBox('Note (optional):', { input: true, optional: true, ok: 'Approve', chips: c.escalatedTo ? ['Approved by the Correspondent', 'Approved as a special case'] : ['As per the agreed staff benefit', 'As per the agreed concessions', 'Fee breakup checked', 'Approved as a special case'] }); if (note === null) return; try { await decideConcession(c, true, note.trim()); toast('Approved and applied to the child.'); paneConcessions(); } catch (e) { toast(niceError(e)); } })));
+    $$('[data-cedit]', root).forEach((b) => (b.onclick = () => concEdit(list.find((x) => x.id === b.dataset.cedit), studs, paneConcessions)));
     $$('[data-cesc]', root).forEach((b) => (b.onclick = () => busy(b, async () => { const c = list.find((x) => x.id === b.dataset.cesc);
       const note = await askBox(`Send to ${corr.name} to decide? It stays waiting until he approves or rejects it.`, { input: true, ok: 'Send', chips: ['Not in our agreed concessions – please decide', 'More than the agreed %', 'Please check and approve'] }); if (note === null) return;
       try { const at = new Date().toISOString();

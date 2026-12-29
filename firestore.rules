@@ -265,6 +265,10 @@ service cloud.firestore {
       allow update: if isAdmin() && resource.data.status == 'pending' && request.resource.data.status in ['approved', 'rejected']
         && (resource.data.get('escalatedTo', null) == null || resource.data.escalatedTo.uid == request.auth.uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedBy', 'decidedByUid', 'decidedAt', 'decisionNote']);
+      // Before it is decided, the person who asked (or Management) can change the request or withdraw it
+      allow update: if (isAdmin() || resource.data.requestedBy.uid == request.auth.uid) && resource.data.status == 'pending'
+        && request.resource.data.status in ['pending', 'withdrawn']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['type', 'label', 'mode', 'value', 'appliesTo', 'appliesToName', 'reason', 'estimate', 'editedAt', 'editedBy', 'edits', 'status', 'withdrawnBy', 'withdrawnAt', 'withdrawNote']);
       // Management can send a request to the Correspondent to decide, and the sender can take it back
       allow update: if isAdmin() && resource.data.status == 'pending' && request.resource.data.status == 'pending'
         && (resource.data.get('escalatedTo', null) == null || resource.data.escalatedBy.uid == request.auth.uid)
