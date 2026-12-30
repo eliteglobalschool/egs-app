@@ -2926,8 +2926,11 @@ function paneSettings() {
     <label>Daily summary at 7 pm <span class="small muted">(default: you and both Admin Managers)</span></label><input id="nem1" placeholder="emails, separated by commas">
     <label>Weekly reports every Monday 8 am – admissions and school <span class="small muted">(default: you)</span></label><input id="nem2" placeholder="emails, separated by commas">
     <label>Monthly report on the 1st <span class="small muted">(default: you)</span></label><input id="nem3" placeholder="emails, separated by commas">
+    <label>Admissions follow-up report – every day at 8 pm, with graphs and a PDF <span class="small muted">(default: the approvers – you, the Correspondent and the Principal)</span></label><input id="nem4" placeholder="emails, separated by commas">
     <p class="small muted" style="margin:8px 0">The daily backup (Excel, about 9 pm) goes to you, both Admin Managers and the accountant.</p>
-    <button class="btn small" id="nemsave">Save</button></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn small" id="nemsave">Save</button><button class="btn ghost small" id="admtest">Send me today's admissions report now</button></div><div id="admtout" class="small" style="margin-top:6px"></div>
+    <h3 style="margin:14px 0 4px;font-size:15px">Test email delivery</h3><p class="small muted" style="margin:0 0 6px">Sends a short test from the app's email to any address – use a personal Gmail to check that school emails reach the inbox, not Spam.</p>
+    <div class="row" style="gap:8px;align-items:end"><div class="grow"><input id="mtto" placeholder="e.g. yourname@gmail.com"></div><button class="btn ghost small" id="mtgo">Send test email</button></div><div id="mtout" class="small" style="margin-top:6px"></div></div>
   <div class="card" data-fold="open"><h2>WhatsApp check</h2>
     <p class="muted small" style="margin:0 0 8px">Sends the enquiry-form WhatsApp to <b>your own</b> mobile through Gallabox and shows exactly what Gallabox answered. Use it whenever parents say they did not get a message.</p>
     <div class="row" style="gap:8px"><input id="wtm" placeholder="Your mobile (10 digits)" value="${esc(S.profile.mobile || '')}" style="width:200px"><button class="btn small" id="wtgo">Send a test to me</button></div>
@@ -2988,12 +2991,14 @@ function paneSettings() {
     const v = {}; $$('[data-wk]').forEach((i) => { const t = i.value.trim(); if (t && !/^[a-z0-9_]+$/.test(t)) throw toast(`"${t}" – template names use only small letters, numbers and _`); v[i.dataset.wk] = t; });
     try { await setDoc(doc(db, 'settings', 'whatsapp'), { ...v, updated: serverTimestamp() }); toast('Saved. The server uses the new names within 5 minutes.'); } catch (e) { toast(niceError(e)); }
   });
-  (async () => { try { const d = await getDoc(doc(db, 'settings', 'notify')); const v = d.exists() ? d.data() : {}; $('#nem1').value = (v.digest || []).join(', '); $('#nem2').value = (v.weekly || []).join(', '); $('#nem3').value = (v.monthly || []).join(', '); } catch (e) { /* none */ } })();
+  (async () => { try { const d = await getDoc(doc(db, 'settings', 'notify')); const v = d.exists() ? d.data() : {}; $('#nem1').value = (v.digest || []).join(', '); $('#nem2').value = (v.weekly || []).join(', '); $('#nem3').value = (v.monthly || []).join(', '); $('#nem4').value = (v.admDaily || []).join(', '); } catch (e) { /* none */ } })();
+  $('#admtest').onclick = () => busy($('#admtest'), async () => { $('#admtout').textContent = 'Working it out – this takes about a minute…'; try { const r = await callAppr({ action: 'admreport' }); $('#admtout').innerHTML = `✓ Sent to <b>${esc(r.sentTo.join(', '))}</b>. Check your inbox.`; } catch (e) { $('#admtout').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; } });
+  $('#mtgo').onclick = () => busy($('#mtgo'), async () => { try { const r = await callAppr({ action: 'mailtest', to: $('#mtto').value.trim() }); $('#mtout').innerHTML = `✓ Sent from <b>${esc(r.from)}</b> to <b>${esc(r.sentTo)}</b>. Open it in Gmail on a computer → ⋮ → <b>Show original</b>: SPF, DKIM and DMARC should all say PASS.`; } catch (e) { $('#mtout').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; } });
   $('#nemsave').onclick = () => busy($('#nemsave'), async () => {
     const list = (id) => $(id).value.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
-    const bad = [...list('#nem1'), ...list('#nem2'), ...list('#nem3')].filter((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
+    const bad = [...list('#nem1'), ...list('#nem2'), ...list('#nem3'), ...list('#nem4')].filter((e) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
     if (bad.length) return toast('Please check: ' + bad.join(', '));
-    try { await setDoc(doc(db, 'settings', 'notify'), { digest: list('#nem1'), weekly: list('#nem2'), monthly: list('#nem3'), updated: serverTimestamp() }, { merge: true }); toast('Saved.'); } catch (e) { toast(niceError(e)); }
+    try { await setDoc(doc(db, 'settings', 'notify'), { digest: list('#nem1'), weekly: list('#nem2'), monthly: list('#nem3'), admDaily: list('#nem4'), updated: serverTimestamp() }, { merge: true }); toast('Saved.'); } catch (e) { toast(niceError(e)); }
   });
   $('#wtgo').onclick = () => busy($('#wtgo'), async () => {
     $('#wtout').innerHTML = 'Asking Gallabox…';

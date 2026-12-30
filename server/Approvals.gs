@@ -957,3 +957,182 @@ function setup() {
   const s = fsGet_('settings/approvers');
   Logger.log('Database OK. Approvers set up in the app: ' + ((s && s.data.list) || []).length);
 }
+
+// =====================================================================================
+// Admissions follow-up – daily report (new admissions only): numbers, graphs and a PDF,
+// every evening to Management (Settings → Emails → "Admissions follow-up report").
+// Run setupAdmReport() once from the editor to start the 8 pm schedule.
+// =====================================================================================
+function setupAdmReport() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'admDailyReport') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('admDailyReport').timeBased().atHour(20).nearMinute(0).everyDays(1).inTimezone('Asia/Kolkata').create();
+  return 'Admissions report scheduled every day at 8 pm.';
+}
+function admDailyReport() { return admReportSend_(null); }
+
+function fsAll_(col, fields) {
+  const out = []; let tok = '';
+  for (let i = 0; i < 60; i++) {
+    let url = FS + col + '?pageSize=300' + fields.map(function (f) { return '&mask.fieldPaths=' + encodeURIComponent(f); }).join('') + (tok ? '&pageToken=' + encodeURIComponent(tok) : '');
+    const j = fsReq_('get', url); if (!j) break;
+    (j.documents || []).forEach(function (d) { const o = fromFields_(d.fields || {}); o.id = d.name.split('/').pop(); out.push(o); });
+    tok = j.nextPageToken || ''; if (!tok) break;
+  }
+  return out;
+}
+function admRecipients_() {
+  const s = fsGet_('settings/notify'), list = ((s && s.data.admDaily) || []).filter(function (x) { return /@/.test(x); });
+  if (list.length) return list;
+  return approverList_().map(function (a) { return a.email; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+}
+function admDay_(v) {   // IST calendar day of a stored date
+  if (!v) return '';
+  const s = String(v);
+  if (/T\d{2}:\d{2}/.test(s) && /Z$|[+-]\d{2}:\d{2}$/.test(s)) return Utilities.formatDate(new Date(s), 'Asia/Kolkata', 'yyyy-MM-dd');
+  return s.slice(0, 10);
+}
+function admData_() {
+  const leads = fsAll_('leads', ['year', 'stage', 'campus', 'source', 'leadDate', 'created', 'calls', 'telecaller', 'nextCall', 'reason']);
+  const studs = fsAll_('students', ['existing', 'status', 'campus', 'created', 'appFee', 'admissionNo', 'slot', 'familyId', 'name', 'grade', 'history']).filter(function (s) { return !s.existing; });
+  let enq = []; try { enq = fsAll_('enquiries', ['created']); } catch (e) { /* none */ }
+  return { leads: leads, studs: studs, enq: enq };
+}
+function admCalc_(D) {
+  const tz = 'Asia/Kolkata', now = new Date(), today = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+  const dayN = function (n) { return Utilities.formatDate(new Date(now.getTime() - n * 864e5), tz, 'yyyy-MM-dd'); };
+  const yest = dayN(1), wk = dayN(7);
+  const years = {}; D.leads.forEach(function (l) { if (l.year) years[l.year] = (years[l.year] || 0) + 1; });
+  const year = Object.keys(years).sort().pop() || '';
+  const L = D.leads.filter(function (l) { return !year || l.year === year; });
+  const St = D.studs.filter(function (s) { const st = s.status || ''; return st !== '' ; });
+  const INT = ['Form sent', 'Enquiry', 'Visited', 'Applied'];
+  const cnt = function (arr, f) { return arr.filter(f).length; };
+  const isInt = function (o) { return /^Interested/i.test(o || ''); }, isNA = function (o) { return /not answer|no answer|switched off|busy|not reachable/i.test(o || ''); };
+  const appDay = function (s) { return s.appFee ? admDay_(s.appFee.at || s.appFee.paidAt || s.appFee.date || '') : ''; };
+  const hDay = function (s, re) { const h = (s.history || []).filter(function (x) { return re.test(String((x && (x.what || x.text || x.t)) || x || '')); }); return h.length ? admDay_(h[h.length - 1].at || h[h.length - 1].when || '') : ''; };
+  // funnel (cumulative, this admission year)
+  const f = {
+    leads: L.length + D.enq.length,
+    reached: L.length - cnt(L, function (l) { return ['New', 'Not answered', 'Junk'].indexOf(l.stage) >= 0; }) + D.enq.length,
+    interested: cnt(L, function (l) { return INT.indexOf(l.stage) >= 0; }) + D.enq.length,
+    applied: cnt(St, function (s) { return !!s.appFee; }),
+    slot: cnt(St, function (s) { return !!s.slot; }),
+    offered: cnt(St, function (s) { return !!s.admissionNo; }),
+    confirmed: cnt(St, function (s) { return s.status === 'Enrolment Confirmed'; }),
+  };
+  // per day for the last 14 days
+  const days = []; for (let i = 13; i >= 0; i--) days.push(dayN(i));
+  const per = {}; days.forEach(function (d) { per[d] = { leads: 0, calls: 0, interested: 0, applied: 0 }; });
+  const callers = {}, todayAll = { calls: 0, fam: {}, int: 0, na: 0 };
+  L.forEach(function (l) {
+    const ld = admDay_(l.leadDate || l.created); if (per[ld]) per[ld].leads++;
+    (l.calls || []).forEach(function (c) {
+      const d = admDay_(c.at); if (per[d]) { per[d].calls++; if (isInt(c.outcome)) per[d].interested++; }
+      if (d === today) {
+        const k = c.by || 'Unknown', r = callers[k] = callers[k] || { calls: 0, fam: {}, int: 0, na: 0, due: 0, over: 0, all: 0, allInt: 0 };
+        r.calls++; r.fam[l.id] = 1; if (isInt(c.outcome)) r.int++; if (isNA(c.outcome)) r.na++;
+        todayAll.calls++; todayAll.fam[l.id] = 1; if (isInt(c.outcome)) todayAll.int++; if (isNA(c.outcome)) todayAll.na++;
+      }
+      const k2 = c.by || 'Unknown', r2 = callers[k2] = callers[k2] || { calls: 0, fam: {}, int: 0, na: 0, due: 0, over: 0, all: 0, allInt: 0 };
+      r2.all++; if (isInt(c.outcome)) r2.allInt++;
+    });
+    if (l.nextCall && ['Lost', 'Junk', 'Applied'].indexOf(l.stage) < 0) {
+      const k = l.telecaller || 'Not assigned', r = callers[k] = callers[k] || { calls: 0, fam: {}, int: 0, na: 0, due: 0, over: 0, all: 0, allInt: 0 };
+      if (l.nextCall === today) r.due++; else if (l.nextCall < today) r.over++;
+    }
+  });
+  D.enq.forEach(function (e) { const d = admDay_(e.created); if (per[d]) { per[d].leads++; per[d].interested++; } });
+  St.forEach(function (s) { const d = appDay(s); if (per[d]) per[d].applied++; });
+  // today's movement
+  const mv = {
+    applied: St.filter(function (s) { return appDay(s) === today; }),
+    offered: St.filter(function (s) { return s.admissionNo && hDay(s, /offer/i) === today; }),
+    confirmed: St.filter(function (s) { return s.status === 'Enrolment Confirmed' && hDay(s, /confirm/i) === today; }),
+  };
+  // sources, campus, lost
+  const src = {}; L.forEach(function (l) { const k = l.source || 'Not set', r = src[k] = src[k] || { n: 0, i: 0, a: 0 }; r.n++; if (INT.indexOf(l.stage) >= 0) r.i++; if (l.stage === 'Applied') r.a++; });
+  const camp = { STAR: { leads: 0, applied: 0, offered: 0, confirmed: 0, target: 100 }, SMART: { leads: 0, applied: 0, offered: 0, confirmed: 0, target: 600 } };
+  L.forEach(function (l) { if (camp[l.campus]) camp[l.campus].leads++; });
+  St.forEach(function (s) { const c = camp[s.campus]; if (!c) return; if (s.appFee) c.applied++; if (s.admissionNo) c.offered++; if (s.status === 'Enrolment Confirmed') c.confirmed++; });
+  const lost = {}; L.filter(function (l) { return ['Lost', 'Junk'].indexOf(l.stage) >= 0; }).forEach(function (l) { const k = l.reason || l.stage; lost[k] = (lost[k] || 0) + 1; });
+  // needs attention
+  const open = L.filter(function (l) { return ['Lost', 'Junk', 'Applied'].indexOf(l.stage) < 0; });
+  const lastCall = function (l) { const c = (l.calls || []).slice(-1)[0]; return c ? admDay_(c.at) : ''; };
+  const att = {
+    overdue: cnt(open, function (l) { return l.nextCall && l.nextCall < today; }),
+    dueToday: cnt(open, function (l) { return l.nextCall === today; }),
+    neverCalled: cnt(open, function (l) { return !(l.calls || []).length; }),
+    intCold: cnt(L, function (l) { return INT.indexOf(l.stage) >= 0 && l.stage !== 'Applied' && lastCall(l) && lastCall(l) < wk; }),
+    noSlot: cnt(St, function (s) { return s.appFee && !s.slot && ['Admission could not be offered', 'Withdrawn'].indexOf(s.status) < 0; }),
+  };
+  const yd = per[yest] || { leads: 0, calls: 0, interested: 0, applied: 0 }, td = per[today];
+  return { today: today, year: year, f: f, days: days, per: per, callers: callers, todayAll: todayAll, mv: mv, src: src, camp: camp, lost: lost, att: att, yd: yd, td: td };
+}
+function admHtml_(R, forPdf) {
+  const F = 'font-family:Arial,Helvetica,sans-serif;', NAVY = '#1B2A5E', OR = '#F47230', GR = '#1f7a4d', BL = '#257de0', GY = '#5E6782';
+  const n = function (x) { return Number(x || 0).toLocaleString('en-IN'); }, pc = function (a, b) { return b ? Math.round(100 * a / b) + '%' : '–'; };
+  const dd = function (iso) { return Utilities.formatDate(new Date(iso + 'T12:00:00+05:30'), 'Asia/Kolkata', 'dd MMM'); };
+  const ch = function (a, b) { const d = a - b; return d === 0 ? '<span style="color:' + GY + '">same as yesterday</span>' : '<span style="color:' + (d > 0 ? GR : '#B42318') + '">' + (d > 0 ? '▲ ' : '▼ ') + Math.abs(d) + ' vs yesterday</span>'; };
+  const card = function (t, inner, sub) { return '<div style="background:#fff;border:1px solid #E6E9F0;border-radius:10px;padding:14px 16px;margin:0 0 14px"><div style="' + F + 'font-size:16px;font-weight:bold;color:' + NAVY + ';margin:0 0 ' + (sub ? 2 : 10) + 'px">' + t + '</div>' + (sub ? '<div style="' + F + 'font-size:12px;color:' + GY + ';margin:0 0 10px">' + sub + '</div>' : '') + inner + '</div>'; };
+  const hbar = function (rows, color) {   // [label, value, note]
+    const max = Math.max.apply(null, [1].concat(rows.map(function (r) { return r[1]; })));
+    return '<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse">' + rows.map(function (r) {
+      return '<tr><td style="' + F + 'font-size:13px;color:#1A1F36;padding:4px 8px 4px 0;width:38%;vertical-align:middle">' + esc_(r[0]) + '</td><td style="padding:4px 0;vertical-align:middle"><div style="background:' + (r[3] || color) + ';height:16px;border-radius:3px;width:' + Math.max(1, Math.round(100 * r[1] / max)) + '%"></div></td>' +
+        '<td style="' + F + 'font-size:13px;font-weight:bold;color:#1A1F36;padding:4px 0 4px 8px;white-space:nowrap;width:1%;vertical-align:middle">' + n(r[1]) + (r[2] ? ' <span style="font-weight:normal;color:' + GY + '">' + r[2] + '</span>' : '') + '</td></tr>';
+    }).join('') + '</table>';
+  };
+  const cols = function (key, color, label) {   // 14-day column chart
+    const vals = R.days.map(function (d) { return R.per[d][key]; }), max = Math.max.apply(null, [1].concat(vals)), H = 70;
+    return '<div style="' + F + 'font-size:13px;font-weight:bold;color:#1A1F36;margin:6px 0 4px">' + label + ' <span style="font-weight:normal;color:' + GY + '">· 14 days: ' + n(vals.reduce(function (a, b) { return a + b; }, 0)) + '</span></div>' +
+      '<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed"><tr>' + vals.map(function (v) {
+        return '<td style="vertical-align:bottom;padding:0 2px;height:' + (H + 14) + 'px;text-align:center"><div style="' + F + 'font-size:10px;color:' + GY + '">' + (v || '') + '</div><div style="background:' + color + ';height:' + Math.max(v ? 3 : 1, Math.round(H * v / max)) + 'px;border-radius:2px 2px 0 0;' + (v ? '' : 'opacity:.25') + '"></div></td>';
+      }).join('') + '</tr><tr>' + R.days.map(function (d, i) { return '<td style="' + F + 'font-size:9px;color:' + GY + ';text-align:center;padding-top:2px">' + (i % 2 === 1 || i === 13 ? dd(d).replace(' ', '<br>') : '') + '</td>'; }).join('') + '</tr></table>';
+  };
+  const kpi = function (label, v, sub) { return '<td style="padding:5px;width:25%;vertical-align:top"><div style="background:#F3F5FA;border-radius:8px;padding:10px"><div style="' + F + 'font-size:11px;color:' + GY + '">' + label + '</div><div style="' + F + 'font-size:22px;font-weight:bold;color:' + NAVY + '">' + n(v) + '</div><div style="' + F + 'font-size:11px">' + (sub || '&nbsp;') + '</div></div></td>'; };
+  const f = R.f, t = R.td, y = R.yd;
+  const funnel = [['Leads + online enquiries', f.leads, ''], ['Reached on the phone', f.reached, pc(f.reached, f.leads)], ['Interested', f.interested, pc(f.interested, f.leads)], ['Applied (fee paid)', f.applied, pc(f.applied, f.leads)], ['Interaction Slot booked', f.slot, pc(f.slot, f.applied) + ' of applied'], ['Admission offered', f.offered, pc(f.offered, f.applied) + ' of applied'], ['Enrolment confirmed', f.confirmed, pc(f.confirmed, f.leads) + ' of leads']];
+  const cl = Object.keys(R.callers).map(function (k) { return [k, R.callers[k]]; }).filter(function (x) { return x[1].calls || x[1].due || x[1].over; }).sort(function (a, b) { return b[1].calls - a[1].calls || b[1].over - a[1].over; });
+  const callerTbl = '<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;' + F + 'font-size:12px"><tr style="background:#F3F5FA;color:' + GY + '"><th align="left" style="padding:6px">Caller</th><th style="padding:6px">Calls today</th><th style="padding:6px">Families</th><th style="padding:6px">Interested</th><th style="padding:6px">Not answered</th><th style="padding:6px">Due today</th><th style="padding:6px">Overdue</th><th style="padding:6px">Interested rate (all calls)</th></tr>' +
+    cl.map(function (x) { const v = x[1]; return '<tr><td style="padding:6px;border-bottom:1px solid #EEF0F6"><b>' + esc_(x[0]) + '</b></td><td align="center" style="border-bottom:1px solid #EEF0F6">' + n(v.calls) + '</td><td align="center" style="border-bottom:1px solid #EEF0F6">' + Object.keys(v.fam).length + '</td><td align="center" style="border-bottom:1px solid #EEF0F6;color:' + GR + ';font-weight:bold">' + n(v.int) + '</td><td align="center" style="border-bottom:1px solid #EEF0F6">' + n(v.na) + '</td><td align="center" style="border-bottom:1px solid #EEF0F6">' + n(v.due) + '</td><td align="center" style="border-bottom:1px solid #EEF0F6;color:' + (v.over ? '#B42318' : '#1A1F36') + ';font-weight:' + (v.over ? 'bold' : 'normal') + '">' + n(v.over) + '</td><td align="center" style="border-bottom:1px solid #EEF0F6">' + pc(v.allInt, v.all) + '</td></tr>'; }).join('') + '</table>';
+  const srcRows = Object.keys(R.src).map(function (k) { return [k, R.src[k]]; }).sort(function (a, b) { return b[1].n - a[1].n; }).slice(0, 8);
+  const campRow = function (k, name) { const c = R.camp[k]; return '<td style="padding:5px;width:50%;vertical-align:top"><div style="background:#F3F5FA;border-radius:8px;padding:10px"><div style="' + F + 'font-size:14px;font-weight:bold;color:' + NAVY + ';margin-bottom:6px">' + name + '</div>' + hbar([['Leads', c.leads], ['Applied', c.applied], ['Offered', c.offered], ['Confirmed', c.confirmed, 'of ' + c.target + ' target']], k === 'STAR' ? OR : BL) +
+    '<div style="' + F + 'font-size:12px;color:' + GY + ';margin-top:6px">Target ' + c.target + ' · ' + pc(c.confirmed, c.target) + ' reached · <b>' + n(Math.max(0, c.target - c.confirmed)) + ' to go</b></div></div></td>'; };
+  const lostRows = Object.keys(R.lost).map(function (k) { return [k, R.lost[k]]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 8);
+  const A = R.att, att = [['Follow-up calls overdue', A.overdue, '#B42318'], ['Calls due today not yet done', A.dueToday, OR], ['Families never called', A.neverCalled, OR], ['Interested, no call in 7 days', A.intCold, OR], ['Applied, no Interaction Slot yet', A.noSlot, OR]];
+  const mvl = function (arr) { return arr.length ? arr.slice(0, 12).map(function (s) { return esc_(String(s.name || '').toUpperCase()) + (s.grade ? ' (' + esc_(s.grade) + ')' : ''); }).join(', ') + (arr.length > 12 ? ' and ' + (arr.length - 12) + ' more' : '') : '–'; };
+  const body =
+    '<div style="background:' + NAVY + ';border-radius:10px;padding:16px;margin:0 0 14px"><div style="' + F + 'font-size:12px;color:#C9D1EC">Elite Global School · Admissions ' + esc_(R.year) + '</div><div style="' + F + 'font-size:20px;font-weight:bold;color:#fff">Admissions follow-up – daily report</div><div style="' + F + 'font-size:13px;color:#C9D1EC">' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'EEEE, dd MMM yyyy') + ' · new admissions only</div></div>' +
+    card('Today at a glance', '<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse"><tr>' + kpi('New leads today', t.leads, ch(t.leads, y.leads)) + kpi('Calls made today', t.calls, ch(t.calls, y.calls)) + kpi('Interested today', t.interested, ch(t.interested, y.interested)) + kpi('Applications today', t.applied, ch(t.applied, y.applied)) + '</tr><tr>' +
+      kpi('Families reached today', Object.keys(R.todayAll.fam).length, '') + kpi('Not answered today', R.todayAll.na, '') + kpi('Offered today', R.mv.offered.length, '') + kpi('Confirmed today', R.mv.confirmed.length, '') + '</tr></table>') +
+    card('Conversion funnel', hbar(funnel, NAVY), 'All of ' + esc_(R.year) + ' so far – how many families reach each step, and the % of leads') +
+    card('Last 14 days', cols('leads', BL, 'New leads') + cols('calls', NAVY, 'Follow-up calls made') + cols('interested', GR, '"Interested" results') + cols('applied', OR, 'Applications (fee paid)')) +
+    card('Callers', cl.length ? callerTbl : '<div style="' + F + 'font-size:13px;color:' + GY + '">No calls recorded today.</div>', 'Today, by caller. Due and overdue are counted for the caller the family is assigned to.') +
+    card('Where admissions come from', hbar(srcRows.map(function (x) { return [x[0], x[1].n, x[1].i + ' interested (' + pc(x[1].i, x[1].n) + ') · ' + x[1].a + ' applied']; }), BL), 'Leads by source, with how many turn into interested families and applications') +
+    card('Campus against target', '<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse"><tr>' + campRow('STAR', 'Star Campus, Villivakkam') + campRow('SMART', 'Smart Campus, Madhavaram') + '</tr></table>') +
+    card('Today\'s movement', '<div style="' + F + 'font-size:13px;line-height:1.6"><b>Applied (' + R.mv.applied.length + '):</b> ' + mvl(R.mv.applied) + '<br><b>Offered (' + R.mv.offered.length + '):</b> ' + mvl(R.mv.offered) + '<br><b>Confirmed (' + R.mv.confirmed.length + '):</b> ' + mvl(R.mv.confirmed) + '</div>') +
+    card('Needs attention', hbar(att.map(function (a) { return [a[0], a[1], '', a[2]]; }), OR)) +
+    (lostRows.length ? card('Why families were lost', hbar(lostRows, '#B42318'), 'All of ' + esc_(R.year) + ' so far') : '') +
+    '<div style="' + F + 'font-size:12px;color:' + GY + ';text-align:center;margin:10px 0">' + (forPdf ? '' : '<a href="https://eliteglobalschool.github.io/egs-app/?tab=home" style="color:' + NAVY + ';font-weight:bold">Open the full report in the app</a><br>') + 'Sent every day at 8 pm to Management. The same report is attached as a PDF.</div>';
+  return '<div style="background:#F3F5FA;padding:' + (forPdf ? '0' : '18px 10px') + '"><div style="max-width:720px;margin:0 auto">' + body + '</div></div>';
+}
+function admReportSend_(onlyTo) {
+  const R = admCalc_(admData_());
+  const html = admHtml_(R, false), pdfHtml = '<html><head><meta charset="utf-8"></head><body style="margin:16px">' + admHtml_(R, true) + '</body></html>';
+  const name = 'Admissions follow-up ' + R.today + '.pdf';
+  const pdf = Utilities.newBlob(pdfHtml, 'text/html', 'r.html').getAs('application/pdf').setName(name);
+  const to = onlyTo ? [onlyTo] : admRecipients_();
+  if (!to.length) throw new Error('No recipients – add them in Settings → Emails.');
+  const subj = 'Admissions follow-up – ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd MMM yyyy') + ' · ' + R.td.calls + ' calls, ' + R.td.interested + ' interested, ' + R.td.applied + ' applied';
+  MailApp.sendEmail({ to: to.join(','), subject: subj, name: 'Elite Global School – Admissions', htmlBody: html, body: 'Admissions follow-up – daily report. Open the attached PDF.', attachments: [pdf] });
+  return { sentTo: to, calls: R.td.calls, leads: R.f.leads };
+}
+// The app: Management sends a test of the report to themselves, or a plain test email to check delivery
+ACTIONS.admreport = function (b, me) { mustAdmin_(me); return admReportSend_(me.email); };
+ACTIONS.mailtest = function (b, me) {
+  mustAdmin_(me);
+  const to = String(b.to || me.email || '').trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) throw new Error('Enter a valid email address.');
+  MailApp.sendEmail({ to: to, subject: 'Test email from the EGS app – ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd MMM yyyy, h:mm a'), name: 'Elite Global School',
+    htmlBody: '<p style="font-family:Arial">This is a test from the Elite Global School app, sent by ' + esc_(me.name) + '.</p><p style="font-family:Arial">If it reached the inbox (not Spam), emails from the app are being delivered.</p>', body: 'Test email from the EGS app.' });
+  return { sentTo: to, from: Session.getEffectiveUser().getEmail() };
+};
