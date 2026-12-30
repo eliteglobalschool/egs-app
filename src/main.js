@@ -1237,7 +1237,7 @@ const PARENT_FAQ = () => [
     ['I have more than one child in the school.', 'One login shows all your children. Each child has a separate card on the Home screen.'],
     ['Can the other parent also log in?', 'Yes. Open <b>Family</b>, add the other parent\'s name and mobile number, press Save, then <b>Give … an app login</b> and send them the link. They set their own PIN and see the same children.'],
     ["I'm not getting notifications.", 'Allow notifications when the app asks. On iPhone, add the app to the Home Screen first, then allow notifications.'],
-    ['My mobile number, email or address has changed.', 'Update your email, address and the other parent\'s details under <b>Family</b> in this app. To change the login mobile number, please call the campus office.'],
+    ['My mobile number, email or address has changed.', 'Update your email, address and the other parent\'s details under <b>Family</b> in this app. To change the login mobile number, please call or WhatsApp the campus office – they change it and send the login link to the new number.'],
   ]],
   ['New admission – steps', [
     ['What are the admission steps?', '1. ₹500 Application &amp; Registration Fee, then the application form and documents · 2. Book an Interaction Slot · 3. Bring the original documents on the slot day · 4. Student Interaction and Parents Meeting · 5. Admission Offered · 6. Pay the balance fees · 7. Enrolment Confirmed. Your child\'s card shows where you are.'],
@@ -1308,6 +1308,7 @@ const STAFF_FAQ = () => [
   ]],
   ['Offer, refund and withdrawal', ['office', 'accounts'], [
     ['Offering admission.', 'Use the next-step button on the student page after the interaction and Parents Meeting. The admission number (SMT27…/STR27…) is given automatically at Admission Offered.'],
+    ['A parent gave a wrong mobile number, or changed it.', 'Open the child (Students), then <b>Family → Change login mobile</b>. Type the new number and press the button: all the brothers and sisters move with it, the old number stops opening them, and the login link is made for the new number to send on WhatsApp.'],
     ['Admission could not be offered, or the parent withdraws.', 'Mark it on the student page (<b>Mark withdrawn</b> needs the written request). Then <b>Record refund</b> of the ₹10,000 with the mode and reference, within 7 working days. The parent sees it in the app.'],
     ['Fees are paid but the child is not "Enrolment Confirmed".', 'Confirm the enrolment and set the class section (<b>Save class &amp; section</b>). The Follow-up page lists who is waiting.'],
   ]],
@@ -2346,7 +2347,7 @@ async function studentDetail(s) {
   <div class="card" data-fold><h2>Family <span class="fsum">${esc(fam.parentName || s.parentName || '')} · ${esc(fam.parentMobile || s.parentMobile || '')}${sibs.length ? ` · ${sibs.length} sibling${sibs.length > 1 ? 's' : ''}` : ''}</span></h2><p style="margin:0"><b>${esc(fam.parentName || s.parentName || '')}</b> · ${esc(fam.parentMobile || s.parentMobile || '')}${fam.area ? ` · ${esc(fam.area)}` : ''}</p>
   ${fam.email || fam.address || fam.otherMobile ? `<p class="small" style="margin:6px 0 0">${fam.email ? `✉️ ${esc(fam.email)}${(await emailVerified(fam.email)) ? ' <span style="color:#1f7a4d">✓ verified</span>' : ' <span class="muted">(not verified)</span>'}` : ''}${fam.address ? `<br>🏠 ${esc(fam.address)}` : ''}${fam.otherMobile ? `<br>👤 ${esc(fam.otherRelation || 'Other parent')}: ${esc(fam.otherName || '')} · ${esc(fam.otherMobile)}` : ''}${fam.parentUpdated ? `<br><span class="muted">Updated by the parent on ${esc(fmtDate(fam.parentUpdated))}</span>` : ''}</p>` : ''}
   ${sibs.length ? `<p class="muted small">Brothers and sisters: ${sibs.map((x) => `${esc(x.name)} (${esc(x.grade)}, ${x.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')}</p>` : ''}
-  <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button>${['admin', 'office'].includes(myRole()) && s.familyId ? ` <button class="btn ghost small" data-rpinfam="${esc(s.familyId)}">Reset parent's PIN</button>` : ''}${S.profile.role === 'admin' ? ' <button class="btn ghost small" id="pvs">See what the parent sees</button>' : ''}</div><div id="invout"></div></div>
+  <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button>${['admin', 'office'].includes(myRole()) && s.familyId ? ` <button class="btn ghost small" data-rpinfam="${esc(s.familyId)}">Reset parent's PIN</button> <button class="btn ghost small" id="chmob">Change login mobile</button>` : ''}${S.profile.role === 'admin' ? ' <button class="btn ghost small" id="pvs">See what the parent sees</button>' : ''}</div><div id="invout"></div></div>
   ${concCardHtml(s)}
   ${R.__strip ? '' : refStaffCard(s)}
   ${R.__strip ? `<div class="card" data-fold><h2>More <span class="fsum">class &amp; section · withdraw · corrections</span></h2>${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}
@@ -2376,6 +2377,36 @@ async function studentDetail(s) {
   if ($('#pvs')) $('#pvs').onclick = () => startViewAs({ kind: 'family', id: s.familyId, name: fam.parentName || s.parentName || 'Parent', mobile: fam.parentMobile || s.parentMobile || s.familyId, role: 'parent', familyId: s.familyId });
   $('#inv').onclick = () => busy($('#inv'), () => makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: fam.parentMobile || s.parentMobile, familyId: s.familyId }, $('#invout'), [s.name, ...sibs.map((x) => x.name)].join(' & ')));
   const reload = async () => { const fresh = await getDoc(doc(db, 'students', s.id)); studentDetail({ id: s.id, ...fresh.data() }); };
+  // Change the parent's login mobile for the whole family: every child moves with it, the old number stops working, then the login link goes to the new number
+  if ($('#chmob')) $('#chmob').onclick = () => {
+    const old = mobile10(fam.parentMobile || s.parentMobile || ''), kids = [s, ...sibs];
+    const m = modalBox(`Change login mobile – ${esc(fam.parentName || s.parentName || '')}`, `<p class="small muted" style="margin:6px 0 10px">Now: <b>${esc(old)}</b>. The new number becomes the login for ${esc(kids.map((k) => k.name).join(', '))}. The old number will no longer open these children.</p>
+      <label for="cm_new">New mobile number</label><input id="cm_new" inputmode="numeric" maxlength="10" placeholder="10-digit mobile">
+      <label for="cm_why">Reason</label><select id="cm_why"><option>Wrong number given</option><option>Parent changed the number</option><option>Other parent will use the app</option></select>
+      <div class="err" id="cm_err"></div><div class="row" style="gap:8px;margin-top:12px"><button class="btn" id="cm_go">Change and send the login link</button></div><div id="cm_out"></div>`);
+    $('#cm_go', m).onclick = () => busy($('#cm_go', m), async () => {
+      const nw = mobile10($('#cm_new', m).value), why = $('#cm_why', m).value, err = $('#cm_err', m); err.textContent = '';
+      if (nw.length !== 10 || !/^[6-9]/.test(nw)) return (err.textContent = 'Enter a valid 10-digit mobile number.');
+      if (nw === old) return (err.textContent = 'That is the same number.');
+      try {
+        // the new number must not already belong to another family (that would join two families by mistake)
+        const [fA, fB] = await Promise.all([getDoc(doc(db, 'families', nw)), getDocs(query(collection(db, 'families'), where('parentMobile', '==', nw), limit(2)))]);
+        const other = (fA.exists() && fA.id !== s.familyId) ? fA : fB.docs.find((d) => d.id !== s.familyId);
+        if (other) return (err.innerHTML = `This number is already the login of another family (${esc(other.data().parentName || other.id)}). If they are the same family, use <b>Merge</b> under More instead.`);
+        const at = new Date().toISOString(), by = S.profile.name || S.profile.mobile, b = writeBatch(db);
+        b.update(doc(db, 'families', s.familyId), { parentMobile: nw, oldMobiles: arrayUnion(old), mobileChangedAt: at, mobileChangedBy: by, ...(mobile10(fam.otherMobile || '') === nw ? { otherMobile: '', otherName: '', otherRelation: '' } : {}) });
+        kids.forEach((k) => b.update(doc(db, 'students', k.id), { parentMobile: nw, history: arrayUnion(historyEntry(`Login mobile changed ${old} → ${nw} (${why})`)) }));
+        await b.commit();
+        // the old number's login no longer opens this family (Management only – others leave it to Management)
+        let note = '';
+        if (myRole() === 'admin' && old) { try { const u = await getDocs(query(collection(db, 'users'), where('mobile', '==', old), limit(3))); for (const d of u.docs) if (d.data().familyId === s.familyId && d.data().role === 'parent') await updateDoc(doc(db, 'users', d.id), { familyId: '' }); } catch (e) { note = ' The old login could not be switched off – tell Management.'; } }
+        else if (old) note = ' Ask Management to switch off the old number\'s login if it was someone else\'s.';
+        $('#cm_out', m).innerHTML = `<p class="small" style="margin:10px 0 6px">✓ Changed to <b>${esc(nw)}</b>.${note}</p><div id="cm_inv"></div>`;
+        await makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: nw, familyId: s.familyId }, $('#cm_inv', m), kids.map((k) => k.name).join(' & '));
+        $('#cm_go', m).remove(); m.addEventListener('click', (e) => { if (e.target.closest('[data-x]')) reload(); });
+      } catch (e) { err.textContent = niceError(e); }
+    });
+  };
   if (s.existing) { if ($('#cf_go')) $('#cf_go').onclick = () => collectFee(s, '2027–28', reload); } else bindOfficeSteps(s, reload);
   bindRefStaff(s, reload);
   bindRounds(s, R, reload);
