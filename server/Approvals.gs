@@ -992,7 +992,7 @@ function admDay_(v) {   // IST calendar day of a stored date
   return s.slice(0, 10);
 }
 function admData_() {
-  const leads = fsAll_('leads', ['year', 'stage', 'campus', 'source', 'leadDate', 'created', 'calls', 'telecaller', 'nextCall', 'reason']);
+  const leads = fsAll_('leads', ['year', 'stage', 'campus', 'source', 'leadDate', 'created', 'calls', 'telecaller', 'nextCall', 'reason', 'enquiry.heardFrom']);
   const studs = fsAll_('students', ['existing', 'status', 'campus', 'created', 'appFee', 'admissionNo', 'slot', 'familyId', 'name', 'grade', 'history']).filter(function (s) { return !s.existing; });
   let enq = []; try { enq = fsAll_('enquiries', ['created']); } catch (e) { /* none */ }
   return { leads: leads, studs: studs, enq: enq };
@@ -1050,7 +1050,7 @@ function admCalc_(D) {
     confirmed: St.filter(function (s) { return s.status === 'Enrolment Confirmed' && hDay(s, /confirm/i) === today; }),
   };
   // sources, campus, lost
-  const src = {}; L.forEach(function (l) { const k = l.source || 'Not set', r = src[k] = src[k] || { n: 0, i: 0, a: 0 }; r.n++; if (INT.indexOf(l.stage) >= 0) r.i++; if (l.stage === 'Applied') r.a++; });
+  const src = {}; L.forEach(function (l) { const hf = l.enquiry && l.enquiry.heardFrom, k = (l.source === 'Online form' && hf && hf !== 'Other') ? hf : (l.source || 'Not set'), r = src[k] = src[k] || { n: 0, i: 0, a: 0 }; r.n++; if (INT.indexOf(l.stage) >= 0) r.i++; if (l.stage === 'Applied') r.a++; });
   const camp = { STAR: { leads: 0, applied: 0, offered: 0, confirmed: 0, target: 100 }, SMART: { leads: 0, applied: 0, offered: 0, confirmed: 0, target: 600 } };
   L.forEach(function (l) { if (camp[l.campus]) camp[l.campus].leads++; });
   St.forEach(function (s) { const c = camp[s.campus]; if (!c) return; if (s.appFee) c.applied++; if (s.admissionNo) c.offered++; if (s.status === 'Enrolment Confirmed') c.confirmed++; });
