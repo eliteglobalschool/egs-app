@@ -213,7 +213,7 @@ function accessFor(desig) {
 }
 const campusCode = (v) => (/both/i.test(v || '') ? 'BOTH' : /smart|madhav/i.test(v || '') ? 'SMART' : /star|villi/i.test(v || '') ? 'STAR' : 'BOTH');
 const campusName = (c) => (c === 'BOTH' ? 'Both' : c === 'SMART' ? 'Smart' : 'Star');
-const SOURCES = ['Facebook / Instagram ad', 'YouTube', 'Google search', 'School website', 'Friend or parent referral', 'Poster / hoarding', 'Newspaper', 'Walked past the school', 'Other'];
+const SOURCES = ['Facebook / Instagram ad', 'YouTube', 'Google search', 'School website', 'Friend or parent referral', 'Hoarding / banner', 'Flyer / pamphlet', 'Mobile van', 'Newspaper', 'Walked past the school', 'Other'];
 const STATUS = ['Enquiry', 'Application submitted', 'Slot booked', 'Documents verified', 'Interaction done', 'Parents Meeting done', 'Admission Offered', 'Enrolment Confirmed'];
 const DEFAULT_NAMES = {
   appFee: 'Application & Registration Fee',
@@ -3417,7 +3417,7 @@ async function paneLeads() {
   $('#ldl').onclick = () => downloadCsv(`EGS leads ${todayIso()}.csv`, [['Lead No.', 'Enquiry No.', 'Date', 'Parent', 'Mobile', 'Children', 'Area', 'Campus', 'Source', 'Campaign', 'Caller', 'Calls', 'Last outcome', 'Next call', 'Stage', 'Reason', 'Remarks'],
     ...rows.map((l) => [leadNoOf(l), enqNoOf(l), l.leadDate?.slice(0, 10), l.parentName, l.mobile, (l.children || []).map((k) => `${k.name} (${k.grade})`).join('; '), l.area, l.campus, l.source, l.campaign, l.telecaller, l.callsMade, l.lastOutcome, l.nextCall, l.stage, l.reason, l.remarks])]);
   $('#ladd').onclick = () => {
-    $('#laddbox').innerHTML = `<div class="grid2" style="margin-top:10px">${fld('nn', 'Parent name')}${fld('nm', 'WhatsApp number', '', 'type="tel" inputmode="numeric" maxlength="14"')}${fld('nk', 'Child name')}<div><label for="ng">Class</label><select id="ng">${opt(GRADES, '')}</select></div>${fld('na', 'Area')}<div><label for="no">Source</label><select id="no">${opt(['Meta ads', 'Phone call', 'Walk-in', 'Handwritten register', 'Referral', 'Banner / flyer', 'Other'], 'Phone call')}</select></div></div><button class="btn small" id="nsave" style="margin-top:10px">Save lead</button>`;
+    $('#laddbox').innerHTML = `<div class="grid2" style="margin-top:10px">${fld('nn', 'Parent name')}${fld('nm', 'WhatsApp number', '', 'type="tel" inputmode="numeric" maxlength="14"')}${fld('nk', 'Child name')}<div><label for="ng">Class</label><select id="ng">${opt(GRADES, '')}</select></div>${fld('na', 'Area')}<div><label for="no">Source</label><select id="no">${opt(['Meta ads', 'Phone call', 'Walk-in', 'Handwritten register', 'Referral', 'Hoarding / banner', 'Flyer / pamphlet', 'Mobile van', 'Other'], 'Phone call')}</select></div></div><button class="btn small" id="nsave" style="margin-top:10px">Save lead</button>`;
     $('#nsave').onclick = () => busy($('#nsave'), async () => {
       const m = mobile10($('#nm').value);
       if (m.length !== 10) return toast('Enter a 10-digit mobile number.');
