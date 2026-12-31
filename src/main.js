@@ -1096,19 +1096,26 @@ const allNotes = () => {
   return [...seen.values()].filter((x) => !x.read || x.same.some((y) => ra[y.id] && now - ra[y.id] < NOTE_GONE_MS))
     .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
 };
-function paintBell() {
+function paintBell(clear) {
   const n = allNotes().filter((x) => !x.read).length, b = $('#belln');
   if (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n); }
   try { if (n && navigator.setAppBadge) navigator.setAppBadge(n); else if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) { /* not supported */ }
+  // the number on the phone's app icon comes from notifications left in the phone's tray: once everything is read here, clear them,
+  // and clear any whose message is already read in the bell, so the icon never shows a number the bell does not
+  if (clear && !S.preview && !S.viewAs) (async () => { try {
+    const reg = await navigator.serviceWorker.getRegistration(); if (!reg || !reg.getNotifications) return;
+    const unread = allNotes().filter((x) => !x.read);
+    (await reg.getNotifications()).forEach((t) => { if (!unread.some((x) => x.title === t.title && (x.body || '') === (t.body || ''))) t.close(); });
+  } catch (e) { /* not supported */ } })();
 }
 function bindBell() {
   const bell = $('#bell'); if (!bell) return;
   if (S.preview || S.viewAs) { bell.style.display = 'none'; return; }
-  paintBell(); pullTray().then(() => Promise.all([loadNotes(), loadContNotes()])).then(() => { paintBell(); popNew(); });
+  paintBell(); pullTray().then(() => Promise.all([loadNotes(), loadContNotes()])).then(() => { paintBell(true); popNew(); });
   bell.onclick = () => openNotes();
 }
 setInterval(() => { if (document.visibilityState === 'visible' && auth.currentUser) Promise.all([loadNotes(true), loadContNotes('tick')]).then(() => { paintBell(); popNew(); }); }, 60000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && auth.currentUser) pullTray().then(() => Promise.all([loadNotes(true), loadContNotes(true)])).then(paintBell); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && auth.currentUser) pullTray().then(() => Promise.all([loadNotes(true), loadContNotes(true)])).then(() => paintBell(true)); });
 const noteIcon = (t) => (/^cont|continu/i.test(t) ? '🎓' : /conc/.test(t) ? '🏷️' : /slot/.test(t) ? '📅' : /pay|paid|receipt/.test(t) ? '💳' : /offer/.test(t) ? '🎉' : /enq|lead/.test(t) ? '📝' : '🔔');
 // mark one shown note (and every copy of it) as read
 async function readNote(x) {
