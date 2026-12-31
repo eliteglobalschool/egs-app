@@ -1039,6 +1039,10 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
 });
 // Continue 2027–28 answers from parents show in the bell for the office and Management (read state kept on this device)
 const CONTN = { list: [], at: 0 };
+// Phone-tray copies are kept per device; what has been read is kept in the account (noteReads/{uid}.tray), so the laptop, tablet and phone agree
+const TRAY_READ = new Set();
+const trayReadAdd = (keys) => { const nw = keys.filter((k) => k && !TRAY_READ.has(k)); nw.forEach((k) => TRAY_READ.add(k)); if (S.profile?.id && nw.length) setDoc(doc(db, 'noteReads', S.profile.id), { tray: arrayUnion(...nw.slice(0, 50)), at: serverTimestamp() }, { merge: true }).catch(() => {}); };
+const trayApplyRead = () => { const t = trayGet(); let ch = 0; t.forEach((y) => { if (!y.read && TRAY_READ.has(noteKey(y))) { y.read = true; ch++; } }); if (ch) traySet(t); };
 // Read-state is kept in the person's account (noteReads/{uid}), so reading on the laptop also clears it on the phone.
 const CONT_READ = { ids: new Set(), at: 0 };
 const contReadLocal = () => { try { return JSON.parse(localStorage.getItem('egs_contn_read') || '[]'); } catch (e) { return []; } };
@@ -1052,6 +1056,8 @@ async function loadContRead() {
   if (!S.profile?.id) return;
   try {
     const x = (await getDoc(doc(db, 'noteReads', S.profile.id))).data() || {}, ids = x.cont || [];
+    (x.tray || []).forEach((k) => TRAY_READ.add(k)); trayApplyRead();
+    if ((x.tray || []).length > 600) setDoc(doc(db, 'noteReads', S.profile.id), { tray: x.tray.slice(-300) }, { merge: true }).catch(() => {});
     CONT_READ.ids = new Set(ids); CONT_READ.at = Date.now();
     // first time on this account: copy what this device already marked as read
     const loc = contReadLocal().filter((i) => !CONT_READ.ids.has(i));
@@ -1114,7 +1120,7 @@ function bindBell() {
   paintBell(); pullTray().then(() => Promise.all([loadNotes(), loadContNotes()])).then(() => { paintBell(true); popNew(); });
   bell.onclick = () => openNotes();
 }
-setInterval(() => { if (document.visibilityState === 'visible' && auth.currentUser) Promise.all([loadNotes(true), loadContNotes('tick')]).then(() => { paintBell(); popNew(); }); }, 60000);
+setInterval(() => { if (document.visibilityState === 'visible' && auth.currentUser) pullTray().then(() => Promise.all([loadNotes(true), loadContNotes('tick')])).then(() => { paintBell(true); popNew(); }); }, 60000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && auth.currentUser) pullTray().then(() => Promise.all([loadNotes(true), loadContNotes(true)])).then(() => paintBell(true)); });
 const noteIcon = (t) => (/^cont|continu/i.test(t) ? '🎓' : /conc/.test(t) ? '🏷️' : /slot/.test(t) ? '📅' : /pay|paid|receipt/.test(t) ? '💳' : /offer/.test(t) ? '🎉' : /enq|lead/.test(t) ? '📝' : '🔔');
 // mark one shown note (and every copy of it) as read
@@ -1122,6 +1128,7 @@ async function readNote(x) {
   const all = x.same || [x], b = writeBatch(db); let srv = 0;
   readAtSet([x.id, ...all.map((y) => y.id)]);
   const loc = all.filter((y) => y.local).map((y) => y.id); if (loc.length) { const t = trayGet(); t.forEach((y) => { if (loc.includes(y.id)) y.read = true; }); traySet(t); }
+  trayReadAdd(all.map(noteKey));
   const cn = all.filter((y) => y.cont).map((y) => y.id); if (cn.length) { contReadAdd(cn); CONTN.list.forEach((y) => { if (cn.includes(y.id)) y.read = true; }); }
   all.filter((y) => !y.local && !y.cont && !y.read).forEach((y) => { b.update(doc(db, 'notes', y.id), { read: true }); y.read = true; srv++; });
   x.read = true; if (srv) try { await b.commit(); } catch (e) { /* ignore */ }
