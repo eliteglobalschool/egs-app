@@ -8143,7 +8143,9 @@ function tpCardHtml(s) {
   if (!y && !t.uses2728 && c !== T_YES && !edit) return '';
   const sum = [y ? `2026–27: ${esc(y.route)} · ${esc(y.stop)}` : '2026–27: no', f ? `2027–28: ${esc(f.band)} · ${rupees(f.year)}` : t.uses2728 === false ? '2027–28: no' : c === T_YES ? '2027–28: asked for – band to set' : ''].filter(Boolean).join(' · ');
   return `<div class="card" data-fold><h2>Transport <span class="fsum">${sum}</span></h2>
-    ${y ? `<p style="margin:0 0 6px">🚌 <b>2026–27:</b> Route <b>${esc(y.route)}</b>${y.vehicle ? ' (' + esc(y.vehicle) + ')' : ''} · stop <b>${esc(y.stop)}</b>${y.pickup ? ` · pick-up ${esc(y.pickup)}` : ''}${y.drop ? ` · drop ${esc(y.drop)}` : ''}${t.km ? ` · about ${esc(String(t.km))} km` : ''}</p>` : '<p class="small muted" style="margin:0 0 6px">Not on a school route in 2026–27.</p>'}
+    ${y ? `<p style="margin:0 0 6px">🚌 <b>2026–27:</b> Route <b>${esc(y.route)}</b>${y.vehicle ? ' (' + esc(y.vehicle) + ')' : ''} · stop <b>${esc(y.stop)}</b>${y.pickup ? ` · pick-up ${esc(y.pickup)}` : ''}${y.drop ? ` · drop ${esc(y.drop)}` : ''}${t.km ? ` · about ${esc(String(t.km))} km` : ''}${y.shuttle ? `<br><span class="small">＋ shuttle between campuses: <b>${esc(y.shuttle)}</b></span>` : ''}</p>` : '<p class="small muted" style="margin:0 0 6px">Not on a school route in 2026–27.</p>'}
+    ${edit ? `<details style="margin:0 0 8px"><summary class="small">Change the 2026–27 route or stop</summary><div class="grid2" style="margin-top:6px"><div><label for="tp_rt">Route</label><input id="tp_rt" value="${esc((y || {}).route || '')}" placeholder="e.g. M1, V3"></div><div><label for="tp_st">Stop</label><input id="tp_st" value="${esc((y || {}).stop || '')}"></div></div>
+      <label for="tp_sh">Also the shuttle between campuses (if any)</label><input id="tp_sh" value="${esc((y || {}).shuttle || '')}" placeholder="e.g. Star → Smart by M1 bus"><div class="row" style="margin-top:6px"><button class="btn ghost small" id="tp_rsave">Save route</button><button class="btn ghost small" id="tp_rclear" style="color:#B3261E">Not on transport</button></div></details>` : ''}
     ${s.tp2627 && s.tp2627.pending ? `<p class="small" style="margin:0 0 6px;color:#B3261E">2026–27 transport dues: <b>${rupees(s.tp2627.pending)}</b> (${esc(s.tp2627.route || '')})</p>` : ''}
     ${c ? `<p class="small muted" style="margin:0 0 6px">Parent's answer in the 2027–28 form: <b>${esc(c)}</b>${(s.cont2728.bus || {}).stop ? ` · ${esc(s.cont2728.bus.stop)}` : ''}</p>` : ''}
     ${edit ? `<div class="grid2" style="margin-top:6px"><div><label for="tp_use">School transport in 2027–28</label><select id="tp_use"><option value="">Not decided</option><option value="yes" ${t.uses2728 === true ? 'selected' : ''}>Yes</option><option value="no" ${t.uses2728 === false ? 'selected' : ''}>No</option></select></div>
@@ -8152,6 +8154,15 @@ function tpCardHtml(s) {
       : f ? `<p class="small" style="margin:0">2027–28 transport: ${esc(f.band)} – <b>${rupees(f.year)}</b> for 11 months</p>` : ''}</div>`;
 }
 function bindTpCard(s, reload) {
+  const rs = $('#tp_rsave'), rc = $('#tp_rclear');
+  if (rs) rs.onclick = () => busy(rs, async () => {
+    const route = $('#tp_rt').value.trim(), stop = $('#tp_st').value.trim(), shuttle = $('#tp_sh').value.trim();
+    if (!route || !stop) return toast('Enter the route and the stop.');
+    try { const t = s.transport || {}; await updateDoc(doc(db, 'students', s.id), { transport: { ...t, y2627: { ...(t.y2627 || {}), route, stop, shuttle }, src: 'Set by hand', at: new Date().toISOString(), by: S.profile.name || '' }, history: arrayUnion(historyEntry(`Transport 2026–27: ${route} · ${stop}${shuttle ? ' + shuttle ' + shuttle : ''}`)) }); toast('Route saved.'); reload(); } catch (e) { toast(niceError(e)); }
+  });
+  if (rc) rc.onclick = () => busy(rc, async () => {
+    try { const t = { ...(s.transport || {}) }; delete t.y2627; await updateDoc(doc(db, 'students', s.id), { transport: t, history: arrayUnion(historyEntry('Transport 2026–27: not on transport')) }); toast('Saved.'); reload(); } catch (e) { toast(niceError(e)); }
+  });
   const b = $('#tp_save'); if (!b) return;
   b.onclick = () => busy(b, async () => {
     const u = $('#tp_use').value, band = $('#tp_band').value;
