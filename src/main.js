@@ -1132,6 +1132,7 @@ async function readNote(x) {
   const cn = all.filter((y) => y.cont).map((y) => y.id); if (cn.length) { contReadAdd(cn); CONTN.list.forEach((y) => { if (cn.includes(y.id)) y.read = true; }); }
   all.filter((y) => !y.local && !y.cont && !y.read).forEach((y) => { b.update(doc(db, 'notes', y.id), { read: true }); y.read = true; srv++; });
   x.read = true; if (srv) try { await b.commit(); } catch (e) { /* ignore */ }
+  all.forEach((y) => closeTray(y)); setTimeout(() => paintBell(true), 300);   // the phone's tray copy goes too, so the app icon number drops at once
 }
 async function openNotes() {
   await pullTray(); await Promise.all([loadNotes(true), loadContNotes(true)]);
