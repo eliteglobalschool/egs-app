@@ -6266,10 +6266,12 @@ function feeRow(s, y) {
   const inApp = pays.reduce((t, p) => t + (Number(p.amount) || 0), 0);
   if (y === '2026–27') {
     const f = s.fees2627, tp = s.tp2627; if (!f && !tp) return null;
-    const g = f || { nodues: true }, total = Number(g.total) || 0, disc = Number(g.discount) || 0, paid = (Number(g.paid) || 0) + inApp, overdue = Number(g.overdue) || 0;
+    const g = f || { nodues: true }, total = Number(g.total) || 0, disc = Number(g.discount) || 0, overdue = Number(g.overdue) || 0;
+    const inTp = pays.filter((p) => p.for === 'Transport').reduce((t, p) => t + (Number(p.amount) || 0), 0), inFee = inApp - inTp;
     const base = g.pending !== undefined && g.pending !== '' ? Number(g.pending) : total - disc - (Number(g.paid) || 0);
-    const tpd = tp ? Number(tp.pending) || 0 : 0;   // school transport dues, kept apart and added in
-    return { total: total + (tp ? Number(tp.total) || 0 : 0), disc, paid: paid + (tp ? Number(tp.paid) || 0 : 0), pending: Math.max(0, (g.nodues ? 0 : base) - inApp) + tpd, overdue, t1: 0, nodues: !!g.nodues && !tpd, tp: tpd, tpRoute: tp ? tp.route || '' : '' };
+    const tpd = tp ? Math.max(0, (Number(tp.pending) || 0) - inTp) : 0;   // school transport dues, kept apart and added in
+    const feeP = Math.max(0, (g.nodues ? 0 : base) - inFee);
+    return { total: total + (tp ? Number(tp.total) || 0 : 0), disc, paid: (Number(g.paid) || 0) + inApp + (tp ? Number(tp.paid) || 0 : 0), pending: feeP + tpd, feeP, overdue, t1: 0, nodues: !!g.nodues && !tpd && !inApp, tp: tpd, tpRoute: tp ? tp.route || '' : '', inApp };
   }
   let total = 0, disc = 0, t1 = 0;
   if (s.existing) {
@@ -6336,7 +6338,7 @@ async function paneFees() {
       ${camp === 'BOTH' ? `<select id="fc" style="width:auto"><option value="">Both campuses</option><option value="SMART">Smart</option><option value="STAR">Star</option></select>` : ''}
       <select id="fg" style="width:auto"><option value="">All classes</option>${GRADES.map((g) => `<option>${g}</option>`).join('')}</select>
       <select id="fs" style="width:auto"><option value="">All sections</option>${['A', 'B', 'C', 'D'].map((x) => `<option>${x}</option>`).join('')}</select>
-      <select id="fst" style="width:auto"><option value="">All status</option><option>Pending</option><option>Part paid</option><option>Overdue</option><option>Paid</option><option>No dues</option><option value="tp">Transport</option></select>
+      <select id="fst" style="width:auto"><option value="">All status</option><option>Pending</option><option>Part paid</option><option>Overdue</option><option>Paid</option><option>No dues</option><option value="tp">Transport dues</option><option value="tpyes">Uses transport</option></select>
       <button class="btn ghost small" id="fdl">Download (Excel / CSV)</button></div>
       <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('fpg')}<span id="fcnt" class="small muted"></span></div></div>
     <div class="card"><div id="flist" class="scroll freeze"></div></div>
@@ -6355,7 +6357,7 @@ async function paneFees() {
     const tot = rows.reduce((t, x) => ({ total: t.total + x.r.total, paid: t.paid + x.r.paid, disc: t.disc + x.r.disc, pending: t.pending + x.r.pending, overdue: t.overdue + x.r.overdue }), { total: 0, paid: 0, disc: 0, pending: 0, overdue: 0 });
     rows = rows.filter(({ s, r }) => {
       const t = [s.name, s.admissionNo, s.fatherName, s.parentName, s.parentMobile].join(' ').toLowerCase();
-      return (!F.q || t.includes(F.q)) && (!F.g || s.grade === F.g) && (!F.sec || s.section === F.sec) && (!F.st || (F.st === 'tp' ? r.tp > 0 : feeStatus(r, F.y)[0] === F.st));
+      return (!F.q || t.includes(F.q)) && (!F.g || s.grade === F.g) && (!F.sec || s.section === F.sec) && (!F.st || (F.st === 'tp' ? r.tp > 0 : F.st === 'tpyes' ? !!((s.transport || {}).y2627 || s.tp2627 || r.tpBand) : feeStatus(r, F.y)[0] === F.st));
     }).sort((a, b) => GRADES.indexOf(a.s.grade) - GRADES.indexOf(b.s.grade) || String(a.s.section || '').localeCompare(String(b.s.section || '')) || String(a.s.name).localeCompare(String(b.s.name)));
     const box = (l, v, c) => `<div class="note" style="flex:1;min-width:150px;margin:0"><div class="small muted">${l}</div><div style="font-size:20px;font-weight:700;${c ? 'color:' + c : ''}">${rupees(v)}</div></div>`;
     const um = F.y === '2026–27' ? unmatched.filter((u) => !F.c || u.campus === F.c) : [];
@@ -6367,10 +6369,10 @@ async function paneFees() {
       ${um.length ? `<details style="margin-top:8px"><summary><b>${um.length} children in the report not matched</b> · ${rupees(um.reduce((t, u) => t + (Number(u.pending) || 0), 0))} – check these, not counted in the list</summary><div class="scroll"><table data-tbl-own style="font-size:13px;margin-top:6px"><tr><th>Campus</th><th>Name in the report</th><th>Class</th><th>Mobile</th><th>Pending</th><th>Why</th></tr>${um.map((u) => `<tr><td>${esc(campShort(u.campus))}</td><td><b>${esc(String(u.nameInFile || '').toUpperCase())}</b></td><td>${esc(u.classInFile || '')}</td><td>${esc(u.mobile || '')}</td><td>${rupees(u.pending)}</td><td class="small muted">${esc(u.why || '')}</td></tr>`).join('')}</table></div></details>` : ''}</div>` : '';
     $('#fcnt').innerHTML = none ? '' : `<b>${rows.length}</b> children`;
     $('#flist').innerHTML = none ? `<p class="muted">${tester ? 'No 2026–27 pending loaded yet – load the pending report below.' : '2026–27 pending is not published yet.'}</p>` : `
-      <table class="stu" data-tbl-own><tr><th>Adm. No.</th><th>Name</th><th>Father</th><th>Class</th>${F.c || camp !== 'BOTH' ? '' : '<th>Campus</th>'}<th>${test ? 'Year\'s fee' : 'Fee (after concession)'}</th><th>Paid</th><th>Pending</th><th>Status</th><th></th></tr>
+      <table class="stu" data-tbl-own><tr><th>Adm. No.</th><th>Name</th><th>Father</th><th>Class</th>${F.c || camp !== 'BOTH' ? '' : '<th>Campus</th>'}<th>${test ? 'Year\'s fee' : 'Fee (after concession)'}</th><th>Paid</th><th>Pending</th>${test ? '<th>Transport</th>' : ''}<th>Status</th><th></th></tr>
       ${fpg.slice(rows).map(({ s, r }) => { const st = feeStatus(r, F.y); return `<tr><td>${esc(s.admissionNo || '–')}</td><td><a href="#" class="nlink" data-vw="${esc(s.id)}"><b>${esc(s.name)}</b></a></td><td class="small">${esc(s.fatherName || s.parentName || '')}</td><td>${esc(cls(s))}</td>${F.c || camp !== 'BOTH' ? '' : `<td class="small">${campShort(s.campus)}</td>`}
-        <td>${r.nodues ? '<span class="muted">–</span>' : rupees(r.total - r.disc)}</td><td>${r.nodues ? '<span class="muted">–</span>' : rupees(r.paid)}</td><td><b>${rupees(r.pending)}</b>${r.tp ? `<div class="small muted nowrap">🚌 ${test ? 'transport ' + rupees(r.tp) : esc(r.tpBand) + ' · ' + rupees(r.tp)}</div>` : ''}</td><td><span class="pill ${st[1]}">${st[0]}</span></td>
-        <td>${r.pending > 0 && !test ? `<div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn small" data-col="${esc(s.id)}">Collect</button><a class="btn ghost small" target="_blank" rel="noopener" href="https://wa.me/91${esc(mobile10(s.parentMobile))}?text=${encodeURIComponent(feeReminder(s, r, F.y))}">Remind</a></div>` : ''}</td></tr>`; }).join('')}</table>
+        <td>${r.nodues ? '<span class="muted">–</span>' : rupees(r.total - r.disc)}</td><td>${r.nodues ? '<span class="muted">–</span>' : rupees(r.paid)}</td><td><b>${rupees(r.pending)}</b>${r.tp ? `<div class="small muted nowrap">🚌 ${test ? 'transport ' + rupees(r.tp) : esc(r.tpBand) + ' · ' + rupees(r.tp)}</div>` : ''}</td>${test ? `<td class="small nowrap">${(s.transport || {}).y2627 ? `Yes · ${esc(s.transport.y2627.route)}` : s.tp2627 ? `Yes · ${esc(s.tp2627.route || '')}` : '<span class="muted">No</span>'}</td>` : ''}<td><span class="pill ${st[1]}">${st[0]}</span></td>
+        <td>${r.pending > 0 ? `<div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn small" data-col="${esc(s.id)}">Collect</button>${test ? '' : `<a class="btn ghost small" target="_blank" rel="noopener" href="https://wa.me/91${esc(mobile10(s.parentMobile))}?text=${encodeURIComponent(feeReminder(s, r, F.y))}">Remind</a>`}</div>` : ''}</td></tr>`; }).join('')}</table>
 `;
     $$('[data-col]').forEach((b) => (b.onclick = () => collectFee(studs.find((x) => x.id === b.dataset.col), F.y, () => paneFees())));
     $$('[data-vw]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); studentDetail(studs.find((x) => x.id === b.dataset.vw)); }));
@@ -6399,20 +6401,27 @@ function collectFee(s, y, done) {
   const m = modalBox(`Collect fee – ${esc(s.name)}`, `<p class="small muted">${esc(s.grade || '')} · ${campShort(s.campus)} Campus · Adm. No. ${esc(s.admissionNo || '–')} · ${y} pending <b>${rupees(r.pending)}</b></p>
     <div class="grid2"><div><label for="cfor">For</label><select id="cfor">${FOR.map((x) => `<option>${x}</option>`).join('')}</select></div>
     <div><label for="camt">Amount (₹)</label><input id="camt" type="number" min="1" value=""><div class="small muted" id="camtw"></div></div>
-    <div><label for="cmode">Mode</label><select id="cmode">${['Cash', 'UPI', 'Card', 'Cheque', 'Bank transfer'].map((x) => `<option>${x}</option>`).join('')}</select></div>
-    <div><label for="cref">Reference (UPI / cheque no.)</label><input id="cref"></div>
+    <div><label for="cmode">Mode</label><select id="cmode">${['Cash', 'UPI', 'Card', 'Cheque', 'Bank transfer', ...(y === '2026–27' ? ['Paid in SchoolBridge'] : [])].map((x) => `<option>${x}</option>`).join('')}</select></div>
+    <div><label for="cref" id="creflab">Reference (UPI / cheque no.)</label><input id="cref"></div>
     <div><label for="cday">Date received</label><input id="cday" type="date" value="${todayIso()}"></div></div>
     <button class="btn block" id="csave2" style="margin-top:12px">Save and make receipt</button>`);
-  const amtFor = (f) => (/^Term 1/.test(f) ? du.t1 : /^Term 2/.test(f) ? du.t2 : /^Full year/.test(f) ? du.full : /2026–27/.test(f) ? r.pending : 0);
+  const amtFor = (f) => (/^Term 1/.test(f) ? du.t1 : /^Term 2/.test(f) ? du.t2 : /^Full year/.test(f) ? du.full : /2026–27/.test(f) ? (r.feeP ?? r.pending) : f === 'Transport' && y === '2026–27' ? r.tp || 0 : 0);
   const fill = () => { const f = $('#cfor', m).value, a = amtFor(f); $('#camt', m).value = a || ''; $('#camtw', m).textContent = a ? 'Filled in from the fee.' : /Transport|Other/.test(f) ? 'Type the amount.' : 'Nothing due for this.'; };
   if (y === '2027–28') $('#cfor', m).value = du.t1 ? FOR[0] : du.t2 ? FOR[1] : FOR[0];
   $('#cfor', m).onchange = fill; fill();
+  $('#cmode', m).onchange = () => { const sb = $('#cmode', m).value === 'Paid in SchoolBridge'; $('#creflab', m).textContent = sb ? 'SchoolBridge receipt no.' : 'Reference (UPI / cheque no.)'; $('#csave2', m).textContent = sb ? 'Save (receipt is in SchoolBridge)' : 'Save and make receipt'; };
   $('#csave2', m).onclick = () => busy($('#csave2', m), async () => {
     const amount = Number($('#camt', m).value);
     if (!(amount > 0)) return toast('Enter the amount.');
-    if (['Cheque', 'Bank transfer', 'UPI'].includes($('#cmode', m).value) && !$('#cref', m).value.trim()) return toast('Enter the reference number.');
+    const sb = $('#cmode', m).value === 'Paid in SchoolBridge';
+    if ((sb || ['Cheque', 'Bank transfer', 'UPI'].includes($('#cmode', m).value)) && !$('#cref', m).value.trim()) return toast(sb ? 'Enter the SchoolBridge receipt number.' : 'Enter the reference number.');
     try {
       const txnTotal = await dupPayCheck(s, 'fee', $('#cref', m).value.trim(), amount);
+      if (sb) {   // already receipted in SchoolBridge: recorded here so the dues are right, no second receipt
+        const rec = { amount, mode: 'Paid in SchoolBridge', ref: $('#cref', m).value.trim(), at: $('#cday', m).value + 'T' + new Date().toTimeString().slice(0, 8), by: S.profile.name || S.profile.mobile, for: $('#cfor', m).value, year: y, rno: '', schoolBridge: true };
+        await updateDoc(doc(db, 'students', s.id), { feePays: arrayUnion(rec), updated: serverTimestamp(), history: arrayUnion(historyEntry(`${rec.for} (${y}) ${rupees(amount)} – paid in SchoolBridge, receipt ${rec.ref}`)) });
+        cacheClear(); m.remove(); toast('Recorded – paid in SchoolBridge.'); done && done(); return;
+      }
       const rno = await newReceiptNo(s.campus);
       const rec = { amount, txnTotal, mode: $('#cmode', m).value, ref: $('#cref', m).value.trim(), at: $('#cday', m).value + 'T' + new Date().toTimeString().slice(0, 8), by: S.profile.name || S.profile.mobile, for: $('#cfor', m).value, year: y, rno };
       const b = writeBatch(db);
@@ -6491,7 +6500,11 @@ function matchKids(studs, list) {
   const score = (a, b) => { const A = words(a), B = words(b); return A.filter((w) => B.some((v) => v === w || v.startsWith(w.slice(0, 4)) || w.startsWith(v.slice(0, 4)))).length; };
   const mobs = (k) => [k.parentMobile, k.fatherMobile, k.motherMobile, k.otherMobile, k.extraMobile].map(mobile10).filter((m) => m.length === 10);
   const used = new Set(), plan = [], miss = [];
+  const admKey = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   list.forEach((x) => {
+    // the admission (registration) number is the surest key – spelling in the file does not matter then
+    const byAdm = x.reg && admKey(x.reg).length >= 4 ? studs.filter((k) => !used.has(k.id) && admKey(k.admissionNo) === admKey(x.reg)) : [];
+    if (byAdm.length === 1) { used.add(byAdm[0].id); plan.push({ s: byAdm[0], x, byAdm: true }); return; }
     const pool = studs.filter((k) => k.existing && k.status !== 'Withdrawn' && !used.has(k.id) && (!x.campus || !k.campus || k.campus === x.campus));
     const xm = (x.mobs || []).map(mobile10).filter((m) => m.length === 10);
     let c = pool.filter((k) => xm.some((m) => mobs(k).includes(m)) && (score(k.name, x.name) > 0 || (x.g && k.grade === x.g)));
@@ -6503,7 +6516,7 @@ function matchKids(studs, list) {
   return { plan, miss };
 }
 const tpCheck = (plan, miss, line) => `${miss.length ? `<table style="font-size:12.5px;margin-top:6px">${miss.map((m) => `<tr><td><b>${esc(m.name)}</b></td><td>${esc(m.cls || '')}</td><td>${esc(campShort(m.campus) || '')}</td><td class="small muted">${esc(m.why)}</td></tr>`).join('')}</table>` : ''}
-  <details style="margin-top:6px"><summary>Check the matches</summary><table style="font-size:12.5px">${plan.map(({ s, x }) => `<tr><td>${esc(x.name)} <span class="muted">${esc(x.cls || '')}</span></td><td>→ <b>${esc(s.name)}</b> ${esc(s.grade || '')}${s.section ? ' – ' + esc(s.section) : ''} · ${esc(campShort(s.campus))}</td><td class="small muted">${line(x)}</td></tr>`).join('')}</table></details>`;
+  <details style="margin-top:6px"><summary>Check the matches (${plan.filter((p) => p.byAdm).length} by admission number)</summary><table style="font-size:12.5px">${plan.map(({ s, x, byAdm }) => `<tr><td>${esc(x.name)} <span class="muted">${esc(x.cls || '')}</span></td><td>→ <b>${esc(s.name)}</b> ${esc(s.grade || '')}${s.section ? ' – ' + esc(s.section) : ''} · ${esc(campShort(s.campus))}${byAdm ? ' · <span style="color:#1f7a4d">adm. no. ' + esc(s.admissionNo) + '</span>' : ''}</td><td class="small muted">${line(x)}</td></tr>`).join('')}</table></details>`;
 // Riders from the EGS Transport System sheet → each child's transport (2026–27 route and stop, distance, suggested band)
 async function loadTpRegister(box, studs, done) {
   box.innerHTML = '<p class="muted small">Reading the Transport System…</p>';
@@ -6538,7 +6551,7 @@ async function loadTpList(file, box, studs, done) {
     const hi = rows.findIndex((r) => r.some((c) => /student\s*name/i.test(String(c)))); if (hi < 0) throw new Error('No “Student Name” column found.');
     const H = rows[hi].map((h) => String(h).toLowerCase().replace(/[^a-z]/g, '')), col = (k) => H.findIndex((h) => h.startsWith(k)), v = (r, k) => (col(k) >= 0 ? String(r[col(k)] || '').trim() : '');
     list = rows.slice(hi + 1).filter((r) => v(r, 'studentname')).map((r) => ({ name: v(r, 'studentname'), cls: v(r, 'class'), g: gradeOf(v(r, 'class')), campus: /smart|madhav/i.test(v(r, 'campus')) ? 'SMART' : /star|villiv/i.test(v(r, 'campus')) ? 'STAR' : '',
-      route: v(r, 'route'), stop: v(r, 'stop'), pickup: v(r, 'pickup'), drop: v(r, 'drop'), shuttle: v(r, 'shuttle'), mobs: [v(r, 'fathermobile'), v(r, 'mothermobile')] }));
+      route: v(r, 'route'), stop: v(r, 'stop'), pickup: v(r, 'pickup'), drop: v(r, 'drop'), shuttle: v(r, 'shuttle'), reg: v(r, 'admission') || v(r, 'regno') || v(r, 'admno'), mobs: [v(r, 'fathermobile'), v(r, 'mothermobile')] }));
   } catch (e) { box.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
   const { plan, miss } = matchKids(studs, list), inList = new Set(plan.map((p) => p.s.id));
   const off = studs.filter((k) => (k.transport || {}).y2627 && !inList.has(k.id));
