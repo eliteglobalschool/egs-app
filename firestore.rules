@@ -91,6 +91,7 @@ service cloud.firestore {
     function feeTester() { return signedIn() && exists(/databases/$(db)/documents/settings/feeTest)
       && request.auth.uid in get(/databases/$(db)/documents/settings/feeTest).data.uids; }
     match /pending2627/{id} { allow read, write: if feeTester(); }
+    match /transport2627/{id} { allow read, write: if feeTester(); }
     // do-not-rehire list (absconded / dismissed): HR and Management only
     match /blacklist/{mobile} { allow read, write: if isAdmin() || hasRole('hr'); }
     match /settings/feeTest {

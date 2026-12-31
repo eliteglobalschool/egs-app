@@ -1138,3 +1138,31 @@ ACTIONS.mailtest = function (b, me) {
     htmlBody: '<p style="font-family:Arial">This is a test from the Elite Global School app, sent by ' + esc_(me.name) + '.</p><p style="font-family:Arial">If it reached the inbox (not Spam), emails from the app are being delivered.</p>', body: 'Test email from the EGS app.' });
   return { sentTo: to, from: Session.getEffectiveUser().getEmail() };
 };
+
+// =====================================================================================
+// Transport register (the EGS Transport System sheet): riders with route, stop, times and an estimated distance,
+// so the app can mark who uses school transport and suggest the 2027–28 distance band.
+// =====================================================================================
+const TP_SHEET = '1glO9ocOxiEQoIjIOLzLA3HzZNIRSOnjv7xxeTtrtGns';
+ACTIONS.tpregister = function (b, me) {
+  if (['admin', 'office', 'accounts'].indexOf(me.role) < 0) throw new Error('Only Management, the office or Accounts can do this.');
+  const ss = SpreadsheetApp.openById(TP_SHEET);
+  const rows = function (n) { const sh = ss.getSheetByName(n); if (!sh) return []; const v = sh.getDataRange().getValues(), h = v[0].map(String); return v.slice(1).filter(function (r) { return r.join('') !== ''; }).map(function (r) { const o = {}; h.forEach(function (k, i) { o[k] = r[i]; }); return o; }); };
+  const set = {}; rows('Settings').forEach(function (r) { set[r.Key] = r.Value; });
+  const routes = {}; rows('Routes').forEach(function (r) { if (r.RouteID) routes[r.RouteID] = r; });
+  const stops = {}; rows('Stops').forEach(function (r) { if (r.StopID) stops[r.StopID] = r; });
+  const km = function (lat, lng, camp) {   // straight line × 1.3 for roads – a guide only
+    const a = Number(set['lat_' + camp]), o = Number(set['lng_' + camp]), la = Number(lat), lo = Number(lng); if (!a || !la) return '';
+    const R = 6371, dLa = (la - a) * Math.PI / 180, dLo = (lo - o) * Math.PI / 180, x = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(a * Math.PI / 180) * Math.cos(la * Math.PI / 180) * Math.sin(dLo / 2) * Math.sin(dLo / 2);
+    return Math.round(R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x)) * 1.3 * 10) / 10;
+  };
+  const tm = function (v) { return v instanceof Date ? Utilities.formatDate(v, 'Asia/Kolkata', 'HH:mm') : String(v || ''); };
+  const riders = rows('Riders').filter(function (r) { return r.Type === 'Student'; }).map(function (r) {
+    const rt = routes[r.RouteID] || {}, st = stops[r.StopID] || {}, camp = r.Campus || rt.Campus || '';
+    return { year: String(r.Year || ''), name: String(r.Name || ''), cls: String(r.Class || ''), sec: String(r.Section || ''), gender: String(r.Gender || ''), campus: String(camp).toUpperCase(),
+      route: String(rt.Code || ''), vehicle: String(rt.VehicleType || ''), stop: String(st.StopName || ''), pickup: tm(st.PickupTime), drop: tm(st.DropTime),
+      father: String(r.FatherName || ''), fatherMobile: String(r.FatherMobile || ''), mother: String(r.MotherName || ''), motherMobile: String(r.MotherMobile || ''), km: km(st.Lat, st.Lng, camp) };
+  });
+  const requests = rows('Requests').map(function (r) { const camp = String(r.Campus || ''); return { year: String(r.Year || ''), name: String(r.StudentName || ''), cls: String(r.Class || ''), campus: camp.toUpperCase(), place: String(r.Location || ''), mobile: String(r.ParentMobile || ''), km: km(r.HomeLat || r.Lat, r.HomeLng || r.Lng, camp) }; });
+  return { riders: riders, requests: requests };
+};

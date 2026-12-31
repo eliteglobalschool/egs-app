@@ -2364,6 +2364,7 @@ async function studentDetail(s) {
   ${sibs.length ? `<p class="muted small">Brothers and sisters: ${sibs.map((x) => `${esc(x.name)} (${esc(x.grade)}, ${x.campus === 'SMART' ? 'Smart' : 'Star'})`).join(', ')}</p>` : ''}
   <div class="row" style="margin-top:10px"><button class="btn ghost small" id="inv">Send parent login link</button>${['admin', 'office'].includes(myRole()) && s.familyId ? ` <button class="btn ghost small" data-rpinfam="${esc(s.familyId)}">Reset parent's PIN</button> <button class="btn ghost small" id="chmob">Change login mobile</button>` : ''}${S.profile.role === 'admin' ? ' <button class="btn ghost small" id="pvs">See what the parent sees</button>' : ''}</div><div id="invout"></div></div>
   ${concCardHtml(s)}
+  ${tpCardHtml(s)}
   ${R.__strip ? '' : refStaffCard(s)}
   ${R.__strip ? `<div class="card" data-fold><h2>More <span class="fsum">class &amp; section · withdraw · corrections</span></h2>${canAdm(s.campus) ? `<div class="row" style="margin-top:10px;align-items:flex-end"><div><label for="eg">Class</label><select id="eg" style="width:auto">${opt(gradesFor(s.campus).includes(s.grade) ? gradesFor(s.campus) : [s.grade, ...gradesFor(s.campus)], s.grade)}</select></div><div><label for="es">Section</label><select id="es" style="width:auto"><option value="">Not given</option>${opt(sectionsFor(s.campus, s.grade), s.section)}</select></div><button class="btn ghost small" id="savesec">Save class & section</button></div>` : `<p style="margin:10px 0 0">Section: <b>${esc(s.section || 'Not given yet')}</b></p>`}
   <div class="row" style="margin-top:12px" id="acts">
@@ -2392,6 +2393,7 @@ async function studentDetail(s) {
   if ($('#pvs')) $('#pvs').onclick = () => startViewAs({ kind: 'family', id: s.familyId, name: fam.parentName || s.parentName || 'Parent', mobile: fam.parentMobile || s.parentMobile || s.familyId, role: 'parent', familyId: s.familyId });
   $('#inv').onclick = () => busy($('#inv'), () => makeInvite({ role: 'parent', name: fam.parentName || s.parentName, mobile: fam.parentMobile || s.parentMobile, familyId: s.familyId }, $('#invout'), [s.name, ...sibs.map((x) => x.name)].join(' & ')));
   const reload = async () => { const fresh = await getDoc(doc(db, 'students', s.id)); studentDetail({ id: s.id, ...fresh.data() }); };
+  bindTpCard(s, reload);
   // Change the parent's login mobile for the whole family: every child moves with it, the old number stops working, then the login link goes to the new number
   if ($('#chmob')) $('#chmob').onclick = () => {
     const old = mobile10(fam.parentMobile || s.parentMobile || ''), kids = [s, ...sibs];
@@ -4753,6 +4755,15 @@ const TERM1_DUE = () => (S.app && S.app.term1Due) || '2027-02-05';
 const BUS_FEES = [['Shuttle service', 1850], ['Up to 5 km', 2750], ['5 – 10 km', 3250], ['Above 10 km', 3750]];
 const BUS_FEES_NEW = [['Shuttle service', 2000], ['Up to 5 km', 2750], ['5 – 10 km', 3250], ['Above 10 km', 3750]];
 const T_YES = 'Yes, we need school transport', T_NO = 'No school transport';
+// Transport on a child: s.transport = { y2627: {route, stop, pickup, drop}, km, uses2728, band, … }. The 2027–28 fee is added only when the
+// office has set the band (Yes + band) – 11 months: 6 with Term 1, 5 with Term 2.
+const TP_BANDS = BUS_FEES.map((b) => b[0]);
+const tpBandForKm = (km) => (!Number(km) ? '' : km <= 5 ? 'Up to 5 km' : km <= 10 ? '5 – 10 km' : 'Above 10 km');
+function tpFee2728(s) {
+  const t = s.transport || {}; if (!t.uses2728 || !t.band) return null;
+  const r = ((s.existing ? BUS_FEES : BUS_FEES_NEW).find((b) => b[0] === t.band) || [])[1]; if (!r) return null;
+  return { band: t.band, rate: r, t1: r * 6, t2: r * 5, year: r * 11 };
+}
 // older answers said "bus"
 const busUse = (c) => { const u = ((c || {}).bus || {}).use || ''; return u === 'Yes, we need the bus' ? T_YES : u === 'No bus' ? T_NO : u; };
 const GOOD_TO_KNOW = () => [
@@ -6254,10 +6265,11 @@ function feeRow(s, y) {
   const pays = (s.feePays || []).filter((p) => p.year === y && !p.void);
   const inApp = pays.reduce((t, p) => t + (Number(p.amount) || 0), 0);
   if (y === '2026–27') {
-    const f = s.fees2627; if (!f) return null;
-    const total = Number(f.total) || 0, disc = Number(f.discount) || 0, paid = (Number(f.paid) || 0) + inApp, overdue = Number(f.overdue) || 0;
-    const base = f.pending !== undefined && f.pending !== '' ? Number(f.pending) : total - disc - (Number(f.paid) || 0);
-    return { total, disc, paid, pending: Math.max(0, base - inApp), overdue, t1: 0, nodues: !!f.nodues };
+    const f = s.fees2627, tp = s.tp2627; if (!f && !tp) return null;
+    const g = f || { nodues: true }, total = Number(g.total) || 0, disc = Number(g.discount) || 0, paid = (Number(g.paid) || 0) + inApp, overdue = Number(g.overdue) || 0;
+    const base = g.pending !== undefined && g.pending !== '' ? Number(g.pending) : total - disc - (Number(g.paid) || 0);
+    const tpd = tp ? Number(tp.pending) || 0 : 0;   // school transport dues, kept apart and added in
+    return { total: total + (tp ? Number(tp.total) || 0 : 0), disc, paid: paid + (tp ? Number(tp.paid) || 0 : 0), pending: Math.max(0, (g.nodues ? 0 : base) - inApp) + tpd, overdue, t1: 0, nodues: !!g.nodues && !tpd, tp: tpd, tpRoute: tp ? tp.route || '' : '' };
   }
   let total = 0, disc = 0, t1 = 0;
   if (s.existing) {
@@ -6268,10 +6280,11 @@ function feeRow(s, y) {
     const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? PREKG_2728.term : 0); if (!t) return null;
     if (g === 'Pre-KG') { total = PREKG_2728.term + PREKG_2728.kit; t1 = PREKG_2728.t1; } else { total = t + KIT_FEE_2728; t1 = Math.round(t * 0.6) + KIT_FEE_2728; }
   }
+  const tpf = tpFee2728(s); if (tpf) { total += tpf.year; t1 += tpf.t1; }   // school transport, when the office has set it
   const fullPaid = y === '2027–28' && pays.some((p) => /^Full year/.test(p.for || p.feeFor || ''));
   if (fullPaid && !(s.existing && (s.cont2728 || {}).plan === 'Full year (₹2,000 off)')) disc += 2000;
   disc += Number((s.feeConc || {})[feeKey(y)] || 0) + Number(s._ref || 0) + (y === '2027–28' ? concOff2728(s) : 0);
-  return { total, disc, paid: inApp, pending: Math.max(0, total - disc - inApp), overdue: 0, t1 };
+  return { total, disc, paid: inApp, pending: Math.max(0, total - disc - inApp), overdue: 0, t1, tp: tpf ? tpf.year : 0, tpBand: tpf ? tpf.band : '' };
 }
 function feeDues(s, y = '2027–28') {
   const r = feeRow(s, y); if (!r) return null;
@@ -6280,6 +6293,7 @@ function feeDues(s, y = '2027–28') {
   if (s.existing) { const p = contPlan(s); if (!p) return null; t1n = p.t1; t2n = p.t2; fulln = p.full; }
   else { const g = (s.application || {}).grade || s.grade, t = TERM_FEE_2728[g] ?? (g === 'Pre-KG' ? PREKG_2728.term : 0); if (!t) return null; if (g === 'Pre-KG') { const tot = PREKG_2728.term + PREKG_2728.kit; t1n = PREKG_2728.t1; t2n = tot - PREKG_2728.t1; fulln = tot - 2000; } else { t1n = Math.round(t * 0.6) + KIT_FEE_2728; t2n = t - Math.round(t * 0.6); fulln = t + KIT_FEE_2728 - 2000; } }
   const co = concOff2728(s), coT1 = Math.round(co * 0.6); t1n -= coT1; t2n -= co - coT1; // an approved concession is shared 60 : 40 between the two terms
+  const tpf = tpFee2728(s); if (tpf) { t1n += tpf.t1; t2n += tpf.t2; fulln += tpf.year; }   // transport: 6 months with Term 1, 5 with Term 2
   const extra = Number((s.feeConc || {})[feeKey(y)] || 0) + Number(s._ref || 0), paid = r.paid; fulln -= co;
   const fullChosen = ((s.cont2728 || {}).plan || '').startsWith('Full year') || (s.feePays || []).some((p) => p.year === y && !p.void && /^Full year/.test(p.for || p.feeFor || ''));
   if (fullChosen) { const d = Math.max(0, fulln - extra - paid); return { r, t1: d, t2: 0, full: d, bal: d, fullChosen }; }
@@ -6306,7 +6320,10 @@ async function paneFees() {
     // children in the pending report have dues; every other 2026–27 student is not in it, so has no dues
     studs.forEach((x) => { const p = by[x.id]; if (p) x.fees2627 = { total: p.total, paid: p.paid, discount: 0, pending: p.pending, overdue: 0, _test: true }; else if (x.existing && P.length) x.fees2627 = { nodues: true, pending: 0, _test: true }; else delete x.fees2627; }); } catch (e) { tester = false; } }
   else studs.forEach((x) => delete x.fees2627);
-  const canImport = tester;
+  let tpUnmatched = [];
+  if (tester) { try { const T = (await getDocs(collection(db, 'transport2627'))).docs.map((d) => ({ id: d.id, ...d.data() })); const by = {}; T.forEach((t) => { if (t.studentId) by[t.studentId] = t; else tpUnmatched.push(t); });
+    studs.forEach((x) => { if (by[x.id]) x.tp2627 = by[x.id]; else delete x.tp2627; }); } catch (e) { /* rules not published yet */ } }
+  const canImport = tester, canTp = ['admin', 'office', 'accounts'].includes(myRole());
   const F = { y: S.feeYear || '2027–28', q: '', c: '', g: '', sec: '', st: '', n: 50 };
   // a child who has left (TC) still shows while 2026–27 dues are pending, so the money is not lost from the list
   const all = () => studs.filter((s) => (s.status !== 'Withdrawn' || (F.y === '2026–27' && s.fees2627 && !s.fees2627.nodues)) && (camp === 'BOTH' || s.campus === camp)).map((s) => ({ s, r: feeRow(s, F.y) })).filter((x) => x.r);
@@ -6319,20 +6336,25 @@ async function paneFees() {
       ${camp === 'BOTH' ? `<select id="fc" style="width:auto"><option value="">Both campuses</option><option value="SMART">Smart</option><option value="STAR">Star</option></select>` : ''}
       <select id="fg" style="width:auto"><option value="">All classes</option>${GRADES.map((g) => `<option>${g}</option>`).join('')}</select>
       <select id="fs" style="width:auto"><option value="">All sections</option>${['A', 'B', 'C', 'D'].map((x) => `<option>${x}</option>`).join('')}</select>
-      <select id="fst" style="width:auto"><option value="">All status</option><option>Pending</option><option>Part paid</option><option>Overdue</option><option>Paid</option><option>No dues</option></select>
+      <select id="fst" style="width:auto"><option value="">All status</option><option>Pending</option><option>Part paid</option><option>Overdue</option><option>Paid</option><option>No dues</option><option value="tp">Transport</option></select>
       <button class="btn ghost small" id="fdl">Download (Excel / CSV)</button></div>
       <div class="row pagerrow" style="margin-top:10px;align-items:center">${pagerHtml('fpg')}<span id="fcnt" class="small muted"></span></div></div>
     <div class="card"><div id="flist" class="scroll freeze"></div></div>
     ${canImport ? `<div class="card" data-fold data-key="fees-imp"><h2>Load the 2026–27 pending report <span class="fsum">🔒 test run</span></h2>
       <p class="muted small" style="margin:0 0 8px">SchoolBridge pending report for each campus (file name with “mvm” = Smart, “vil” = Star). One figure per child: <b>Total Due</b>. Children are matched by mobile number and name; anything not matched is listed. Only the VP, both Admin Managers and both accounts logins can see it.</p>
-      <input type="file" id="fimp" accept=".xlsx,.xls,.csv"><div id="fimpv"></div></div>` : ''}`;
+      <input type="file" id="fimp" accept=".xlsx,.xls,.csv"><div id="fimpv"></div></div>` : ''}
+    ${canTp ? `<div class="card" data-fold data-key="fees-tp"><h2>School transport <span class="fsum">${studs.filter((x) => (x.transport || {}).y2627).length} riders in 2026–27 · ${studs.filter((x) => tpFee2728(x)).length} with a 2027–28 transport fee</span></h2>
+      <p class="muted small" style="margin:0 0 8px">Riders, routes and stops come from the <b>EGS Transport System</b> sheet. Children are matched by name, class and the parents' mobiles; anything not matched is listed. The 2027–28 transport fee is added to a child's fee only after the office sets <b>Yes + distance band</b> on the child's page (Transport).</p>
+      <button class="btn ghost small" id="tpreg">Load riders from the Transport System</button><div id="tpregv"></div>
+      ${tester ? `<h3 style="font-size:15px;margin:16px 0 4px">Transport dues 2026–27 <span class="small muted">🔒 test run</span></h3><p class="muted small" style="margin:0 0 6px">“Transport Fees Outstanding” Excel from Accounts (both campus sheets in one file). Loading a newer file replaces the figures.</p>
+      <input type="file" id="tpimp" accept=".xlsx,.xls"><div id="tpimpv"></div>${tpUnmatched.length ? `<p class="small" style="color:#B86E00;margin:8px 0 0">${tpUnmatched.length} transport dues not matched: ${tpUnmatched.map((u) => esc(u.nameInFile) + ' (' + rupees(u.pending) + ')').join(', ')}</p>` : ''}` : ''}</div>` : ''}`;
   const fpg = pager('fpg', () => draw());
   const draw = () => {
     let rows = all().filter(({ s }) => !F.c || s.campus === F.c);
     const tot = rows.reduce((t, x) => ({ total: t.total + x.r.total, paid: t.paid + x.r.paid, disc: t.disc + x.r.disc, pending: t.pending + x.r.pending, overdue: t.overdue + x.r.overdue }), { total: 0, paid: 0, disc: 0, pending: 0, overdue: 0 });
     rows = rows.filter(({ s, r }) => {
       const t = [s.name, s.admissionNo, s.fatherName, s.parentName, s.parentMobile].join(' ').toLowerCase();
-      return (!F.q || t.includes(F.q)) && (!F.g || s.grade === F.g) && (!F.sec || s.section === F.sec) && (!F.st || feeStatus(r, F.y)[0] === F.st);
+      return (!F.q || t.includes(F.q)) && (!F.g || s.grade === F.g) && (!F.sec || s.section === F.sec) && (!F.st || (F.st === 'tp' ? r.tp > 0 : feeStatus(r, F.y)[0] === F.st));
     }).sort((a, b) => GRADES.indexOf(a.s.grade) - GRADES.indexOf(b.s.grade) || String(a.s.section || '').localeCompare(String(b.s.section || '')) || String(a.s.name).localeCompare(String(b.s.name)));
     const box = (l, v, c) => `<div class="note" style="flex:1;min-width:150px;margin:0"><div class="small muted">${l}</div><div style="font-size:20px;font-weight:700;${c ? 'color:' + c : ''}">${rupees(v)}</div></div>`;
     const um = F.y === '2026–27' ? unmatched.filter((u) => !F.c || u.campus === F.c) : [];
@@ -6346,19 +6368,21 @@ async function paneFees() {
     $('#flist').innerHTML = none ? `<p class="muted">${tester ? 'No 2026–27 pending loaded yet – load the pending report below.' : '2026–27 pending is not published yet.'}</p>` : `
       <table class="stu" data-tbl-own><tr><th>Adm. No.</th><th>Name</th><th>Father</th><th>Class</th>${F.c || camp !== 'BOTH' ? '' : '<th>Campus</th>'}<th>${test ? 'Year\'s fee' : 'Fee (after concession)'}</th><th>Paid</th><th>Pending</th><th>Status</th><th></th></tr>
       ${fpg.slice(rows).map(({ s, r }) => { const st = feeStatus(r, F.y); return `<tr><td>${esc(s.admissionNo || '–')}</td><td><a href="#" class="nlink" data-vw="${esc(s.id)}"><b>${esc(s.name)}</b></a></td><td class="small">${esc(s.fatherName || s.parentName || '')}</td><td>${esc(cls(s))}</td>${F.c || camp !== 'BOTH' ? '' : `<td class="small">${campShort(s.campus)}</td>`}
-        <td>${r.nodues ? '<span class="muted">–</span>' : rupees(r.total - r.disc)}</td><td>${r.nodues ? '<span class="muted">–</span>' : rupees(r.paid)}</td><td><b>${rupees(r.pending)}</b></td><td><span class="pill ${st[1]}">${st[0]}</span></td>
+        <td>${r.nodues ? '<span class="muted">–</span>' : rupees(r.total - r.disc)}</td><td>${r.nodues ? '<span class="muted">–</span>' : rupees(r.paid)}</td><td><b>${rupees(r.pending)}</b>${r.tp ? `<div class="small muted nowrap">🚌 ${test ? 'transport ' + rupees(r.tp) : esc(r.tpBand) + ' · ' + rupees(r.tp)}</div>` : ''}</td><td><span class="pill ${st[1]}">${st[0]}</span></td>
         <td>${r.pending > 0 && !test ? `<div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn small" data-col="${esc(s.id)}">Collect</button><a class="btn ghost small" target="_blank" rel="noopener" href="https://wa.me/91${esc(mobile10(s.parentMobile))}?text=${encodeURIComponent(feeReminder(s, r, F.y))}">Remind</a></div>` : ''}</td></tr>`; }).join('')}</table>
 `;
     $$('[data-col]').forEach((b) => (b.onclick = () => collectFee(studs.find((x) => x.id === b.dataset.col), F.y, () => paneFees())));
     $$('[data-vw]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); studentDetail(studs.find((x) => x.id === b.dataset.vw)); }));
     $('#fdl').onclick = () => downloadCsv(`Fees ${F.y}${test ? ' (test run)' : ''} ${todayIso()}.csv`, test
-      ? [['Adm No', 'Name', 'Father', 'Class', 'Section', 'Campus', 'Mobile', "Year's fee", 'Paid', 'Pending', 'Status'], ...rows.map(({ s, r }) => [s.admissionNo, s.name, s.fatherName || s.parentName, s.grade, s.section, campShort(s.campus), s.parentMobile, r.total, r.paid, r.pending, feeStatus(r, F.y)[0]]),
-        ...um.map((u) => ['', String(u.nameInFile || '').toUpperCase() + ' (not matched)', '', u.classInFile, '', campShort(u.campus), u.mobile, u.total, u.paid, u.pending, 'Not matched'])]
+      ? [['Adm No', 'Name', 'Father', 'Class', 'Section', 'Campus', 'Mobile', "Year's fee", 'Paid', 'Pending', 'of which transport', 'Status'], ...rows.map(({ s, r }) => [s.admissionNo, s.name, s.fatherName || s.parentName, s.grade, s.section, campShort(s.campus), s.parentMobile, r.total, r.paid, r.pending, r.tp || 0, feeStatus(r, F.y)[0]]),
+        ...um.map((u) => ['', String(u.nameInFile || '').toUpperCase() + ' (not matched)', '', u.classInFile, '', campShort(u.campus), u.mobile, u.total, u.paid, u.pending, 0, 'Not matched'])]
       : [['Adm No', 'Name', 'Father', 'Class', 'Section', 'Campus', 'Mobile', 'Total', 'Concession / benefit', 'Paid', 'Pending', 'Status'], ...rows.map(({ s, r }) => [s.admissionNo, s.name, s.fatherName || s.parentName, s.grade, s.section, campShort(s.campus), s.parentMobile, r.total, r.disc, r.paid, r.pending, feeStatus(r, F.y)[0]])]);
   };
   $('#fy').onchange = () => { F.y = S.feeYear = $('#fy').value; fpg.reset(); draw(); };
   [['#fq', 'q'], ['#fc', 'c'], ['#fg', 'g'], ['#fs', 'sec'], ['#fst', 'st']].forEach(([id, k]) => { const el = $(id); if (el) el.oninput = el.onchange = () => { F[k] = k === 'q' ? el.value.trim().toLowerCase() : el.value; fpg.reset(); draw(); }; });
   if ($('#fimp')) $('#fimp').onchange = () => importFees2627($('#fimp').files[0], $('#fimpv'), studs, () => { S.feeYear = '2026–27'; paneFees(); });
+  if ($('#tpreg')) $('#tpreg').onclick = () => busy($('#tpreg'), () => loadTpRegister($('#tpregv'), studs, () => paneFees()));
+  if ($('#tpimp')) $('#tpimp').onchange = () => importTp2627($('#tpimp').files[0], $('#tpimpv'), studs, () => { S.feeYear = '2026–27'; paneFees(); });
   foldCards(pane); freezeBar(pane); draw();
 }
 function feeReminder(s, r, y) {
@@ -6454,6 +6478,90 @@ async function importFees2627(file, box, studs, done) {
       for (let k = 0; k < old.length; k += 200) { const b = writeBatch(db); old.slice(k, k + 200).forEach((d) => b.delete(d.ref)); await b.commit(); }
       toast(`${campusName(camp)} Campus: ${docs.length} children saved (test run)${old.length ? `, ${old.length} no longer pending taken off` : ''}.`); done && done();
     } catch (e) { $('#fgop').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
+  });
+}
+
+// ---------- School transport: match a list of children (name, class, mobiles, campus) to students ----------
+const ROMAN_G = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10 };
+const gradeOf = (g) => { g = String(g || '').trim().toLowerCase().replace(/^(std|grade|class)\.?\s*/, '').replace(/\s+[a-d]$/, '').trim(); if (/pre/.test(g)) return 'Pre-KG'; if (/lkg/.test(g)) return 'LKG'; if (/ukg/.test(g)) return 'UKG'; const n = ROMAN_G[g] || Number((g.match(/\d+/) || [])[0]); return n ? 'Grade ' + n : ''; };
+function matchKids(studs, list) {
+  const words = (x) => String(x || '').toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter((w) => w.length > 2);
+  const score = (a, b) => { const A = words(a), B = words(b); return A.filter((w) => B.some((v) => v === w || v.startsWith(w.slice(0, 4)) || w.startsWith(v.slice(0, 4)))).length; };
+  const mobs = (k) => [k.parentMobile, k.fatherMobile, k.motherMobile, k.otherMobile, k.extraMobile].map(mobile10).filter((m) => m.length === 10);
+  const used = new Set(), plan = [], miss = [];
+  list.forEach((x) => {
+    const pool = studs.filter((k) => k.existing && k.status !== 'Withdrawn' && !used.has(k.id) && (!x.campus || !k.campus || k.campus === x.campus));
+    const xm = (x.mobs || []).map(mobile10).filter((m) => m.length === 10);
+    let c = pool.filter((k) => xm.some((m) => mobs(k).includes(m)) && (score(k.name, x.name) > 0 || (x.g && k.grade === x.g)));
+    if (!c.length) c = pool.filter((k) => score(k.name, x.name) > 0 && (!x.g || k.grade === x.g));
+    if (c.length > 1) { const top = Math.max(...c.map((k) => score(k.name, x.name) + (x.g && k.grade === x.g ? 2 : 0) + (xm.some((m) => mobs(k).includes(m)) ? 3 : 0))); c = c.filter((k) => score(k.name, x.name) + (x.g && k.grade === x.g ? 2 : 0) + (xm.some((m) => mobs(k).includes(m)) ? 3 : 0) === top); }
+    if (c.length !== 1) { miss.push({ ...x, why: c.length ? 'more than one child matches' : 'no child found' }); return; }
+    used.add(c[0].id); plan.push({ s: c[0], x });
+  });
+  return { plan, miss };
+}
+const tpCheck = (plan, miss, line) => `${miss.length ? `<table style="font-size:12.5px;margin-top:6px">${miss.map((m) => `<tr><td><b>${esc(m.name)}</b></td><td>${esc(m.cls || '')}</td><td>${esc(campShort(m.campus) || '')}</td><td class="small muted">${esc(m.why)}</td></tr>`).join('')}</table>` : ''}
+  <details style="margin-top:6px"><summary>Check the matches</summary><table style="font-size:12.5px">${plan.map(({ s, x }) => `<tr><td>${esc(x.name)} <span class="muted">${esc(x.cls || '')}</span></td><td>→ <b>${esc(s.name)}</b> ${esc(s.grade || '')}${s.section ? ' – ' + esc(s.section) : ''} · ${esc(campShort(s.campus))}</td><td class="small muted">${line(x)}</td></tr>`).join('')}</table></details>`;
+// Riders from the EGS Transport System sheet → each child's transport (2026–27 route and stop, distance, suggested band)
+async function loadTpRegister(box, studs, done) {
+  box.innerHTML = '<p class="muted small">Reading the Transport System…</p>';
+  let reg; try { reg = await callAppr({ action: 'tpregister' }); } catch (e) { box.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
+  const list = reg.riders.filter((r) => r.year === '2026-27').map((r) => ({ ...r, g: gradeOf(r.cls), mobs: [r.fatherMobile, r.motherMobile] }));
+  const { plan, miss } = matchKids(studs, list);
+  box.innerHTML = `<div class="note" style="margin-top:10px"><b>${list.length} riders in 2026–27</b> · ${plan.length} matched${miss.length ? ` · <b style="color:#B3261E">${miss.length} not matched</b>` : ''}
+    ${tpCheck(plan, miss, (x) => `${esc(x.route)} · ${esc(x.stop)}${x.km ? ' · about ' + x.km + ' km' : ''}`)}
+    <div class="row" style="margin-top:10px"><button class="btn" id="tpgo">Save transport for ${plan.length} children</button></div><div id="tpgop" class="small muted"></div></div>`;
+  $('#tpgo').onclick = () => busy($('#tpgo'), async () => {
+    try {
+      const at = new Date().toISOString(), by = S.profile.name || '';
+      for (let k = 0; k < plan.length; k += 200) {
+        const b = writeBatch(db);
+        plan.slice(k, k + 200).forEach(({ s, x }) => { const t = s.transport || {};
+          const yes = busUse(s.cont2728) === T_YES ? true : busUse(s.cont2728) === T_NO ? false : t.uses2728;   // the parent's own answer in the Continue form wins
+          b.update(doc(db, 'students', s.id), { transport: { ...t, y2627: { route: x.route, stop: x.stop, pickup: x.pickup, drop: x.drop, vehicle: x.vehicle }, km: x.km || t.km || '', bandSug: tpBandForKm(x.km), ...(yes !== undefined ? { uses2728: yes } : {}), src: 'Transport System', at, by } }); });
+        await b.commit(); $('#tpgop').textContent = `Saved ${Math.min(k + 200, plan.length)} of ${plan.length}…`;
+      }
+      toast(`Transport saved for ${plan.length} children.`); done && done();
+    } catch (e) { $('#tpgop').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
+  });
+}
+// "Transport Fees Outstanding" Excel (a sheet per campus) → transport2627 (test run, the five testers only)
+async function importTp2627(file, box, studs, done) {
+  if (!file) return;
+  box.innerHTML = '<p class="muted small">Reading the file…</p>';
+  let items = [];
+  try {
+    await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+    const wb = window.XLSX.read(await file.arrayBuffer(), { type: 'array' });
+    wb.SheetNames.forEach((n) => {
+      const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' });
+      const hi = rows.findIndex((r) => r.some((c) => /student\s*name/i.test(String(c)))); if (hi < 0) return;
+      const H = rows[hi].map((h) => String(h).toLowerCase().replace(/[^a-z]/g, '')), col = (k) => H.findIndex((h) => h.includes(k));
+      const head = rows.slice(0, hi).flat().join(' '), camp = /smart|madhav|mvm/i.test(n + ' ' + head) ? 'SMART' : /star|villiv|vkm/i.test(n + ' ' + head) ? 'STAR' : '';
+      const num = (v) => Number(String(v ?? '').replace(/[^0-9.-]/g, '')) || 0;
+      rows.slice(hi + 1).forEach((r) => { const name = String(r[col('studentname')] || '').trim(); if (!name || !/^\d/.test(String(r[0]))) return;
+        items.push({ name, cls: String(r[col('class')] || '').trim(), g: gradeOf(r[col('class')]), campus: camp, reg: String(r[col('regno')] ?? '').trim(), route: String(r[col('route')] || '').trim(),
+          total: num(r[col('totalamount')]), paid: num(r[col('paid')]), pending: num(r[col('balance')]), mobs: [r[col('fathermobile')], r[col('mothermobile')]].map((m) => String(m || '').split(',')[0]) }); });
+    });
+  } catch (e) { box.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
+  if (!items.length) { box.innerHTML = '<p class="err">No children found – is this the “Transport Fees Outstanding” file (Student Name, Class, Route, Total Amount to Pay, Paid, Transport fee Balance)?</p>'; return; }
+  // children with a 2026–27 route in the app match more surely: prefer riders
+  const { plan, miss } = matchKids(studs.slice().sort((a, b) => Number(!!(b.transport || {}).y2627) - Number(!!(a.transport || {}).y2627)), items);
+  const sum = (a) => a.reduce((t, p) => t + (p.x || p).pending, 0);
+  box.innerHTML = `<div class="note" style="margin-top:10px"><b>${items.length} children · ${rupees(sum(items))} transport pending</b> (Smart ${items.filter((i) => i.campus === 'SMART').length}, Star ${items.filter((i) => i.campus === 'STAR').length})<br>
+    ${plan.length} matched (${rupees(sum(plan))})${miss.length ? ` · <b style="color:#B3261E">${miss.length} not matched (${rupees(sum(miss))})</b> – kept and listed` : ''}
+    ${tpCheck(plan, miss, (x) => `${esc(x.route)} · pending ${rupees(x.pending)}`)}
+    <div class="row" style="margin-top:10px"><button class="btn" id="tpdgo">Save ${items.length} (test run)</button></div><div id="tpdgop" class="small muted"></div></div>`;
+  $('#tpdgo').onclick = () => busy($('#tpdgo'), async () => {
+    try {
+      const at = new Date().toISOString(), by = S.profile.name || '', keep = new Set();
+      const docs = [...plan.map(({ s, x }) => [s.id, { studentId: s.id, name: s.name, campus: x.campus || s.campus, nameInFile: x.name, classInFile: x.cls, reg: x.reg, route: x.route, total: x.total, paid: x.paid, pending: x.pending }]),
+        ...miss.map((x) => [`U-${x.campus}-${x.name.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 30)}`, { studentId: '', name: '', campus: x.campus, nameInFile: x.name, classInFile: x.cls, reg: x.reg, route: x.route, total: x.total, paid: x.paid, pending: x.pending }])];
+      const b = writeBatch(db); docs.forEach(([id, d]) => { keep.add(id); b.set(doc(db, 'transport2627', id), { ...d, file: file.name, at, by }); }); await b.commit();
+      const old = (await getDocs(collection(db, 'transport2627'))).docs.filter((d) => !keep.has(d.id));
+      if (old.length) { const b2 = writeBatch(db); old.forEach((d) => b2.delete(d.ref)); await b2.commit(); }
+      toast(`Transport dues saved: ${docs.length} children (test run)${old.length ? `, ${old.length} no longer pending taken off` : ''}.`); done && done();
+    } catch (e) { $('#tpdgop').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
   });
 }
 
@@ -8027,6 +8135,33 @@ async function paneConcessions() {
   if ($('#capps')) $('#capps').onclick = () => busy($('#capps'), async () => {
     const approvers = $$('[data-am]').filter((x) => x.checked).map((x) => ({ name: x.dataset.an, mobile: x.dataset.am, email: ($(`[data-ae="${x.dataset.am}"]`).value || '').trim() }));
     try { await setDoc(doc(db, 'settings', 'concession'), { approvers, updated: serverTimestamp() }, { merge: true }); toast('Saved.'); } catch (e) { toast(niceError(e)); }
+  });
+}
+// School transport on the student page: 2026–27 route and stop (from the Transport System), 2027–28 choice and distance band
+function tpCardHtml(s) {
+  const t = s.transport || {}, y = t.y2627, c = busUse(s.cont2728), f = tpFee2728(s), edit = ['admin', 'office', 'accounts'].includes(myRole());
+  if (!y && !t.uses2728 && c !== T_YES && !edit) return '';
+  const sum = [y ? `2026–27: ${esc(y.route)} · ${esc(y.stop)}` : '2026–27: no', f ? `2027–28: ${esc(f.band)} · ${rupees(f.year)}` : t.uses2728 === false ? '2027–28: no' : c === T_YES ? '2027–28: asked for – band to set' : ''].filter(Boolean).join(' · ');
+  return `<div class="card" data-fold><h2>Transport <span class="fsum">${sum}</span></h2>
+    ${y ? `<p style="margin:0 0 6px">🚌 <b>2026–27:</b> Route <b>${esc(y.route)}</b>${y.vehicle ? ' (' + esc(y.vehicle) + ')' : ''} · stop <b>${esc(y.stop)}</b>${y.pickup ? ` · pick-up ${esc(y.pickup)}` : ''}${y.drop ? ` · drop ${esc(y.drop)}` : ''}${t.km ? ` · about ${esc(String(t.km))} km` : ''}</p>` : '<p class="small muted" style="margin:0 0 6px">Not on a school route in 2026–27.</p>'}
+    ${s.tp2627 && s.tp2627.pending ? `<p class="small" style="margin:0 0 6px;color:#B3261E">2026–27 transport dues: <b>${rupees(s.tp2627.pending)}</b> (${esc(s.tp2627.route || '')})</p>` : ''}
+    ${c ? `<p class="small muted" style="margin:0 0 6px">Parent's answer in the 2027–28 form: <b>${esc(c)}</b>${(s.cont2728.bus || {}).stop ? ` · ${esc(s.cont2728.bus.stop)}` : ''}</p>` : ''}
+    ${edit ? `<div class="grid2" style="margin-top:6px"><div><label for="tp_use">School transport in 2027–28</label><select id="tp_use"><option value="">Not decided</option><option value="yes" ${t.uses2728 === true ? 'selected' : ''}>Yes</option><option value="no" ${t.uses2728 === false ? 'selected' : ''}>No</option></select></div>
+      <div><label for="tp_band">Distance band</label><select id="tp_band"><option value="">Choose…</option>${(s.existing ? BUS_FEES : BUS_FEES_NEW).map(([b, r]) => `<option value="${esc(b)}" ${t.band === b ? 'selected' : ''}>${esc(b)} – ${rupees(r)} a month</option>`).join('')}</select>${t.bandSug && !t.band ? `<div class="small muted">Suggested from the stop: ${esc(t.bandSug)}</div>` : ''}</div></div>
+      <div class="row" style="margin-top:8px;align-items:center;gap:10px"><button class="btn small" id="tp_save">Save</button><span class="small muted" id="tp_out">${f ? `2027–28 transport: ${rupees(f.rate)} × 11 = <b>${rupees(f.year)}</b> (Term 1 ${rupees(f.t1)} · Term 2 ${rupees(f.t2)})` : 'The transport fee is added to the 2027–28 fee once Yes and a band are saved.'}</span></div>`
+      : f ? `<p class="small" style="margin:0">2027–28 transport: ${esc(f.band)} – <b>${rupees(f.year)}</b> for 11 months</p>` : ''}</div>`;
+}
+function bindTpCard(s, reload) {
+  const b = $('#tp_save'); if (!b) return;
+  b.onclick = () => busy(b, async () => {
+    const u = $('#tp_use').value, band = $('#tp_band').value;
+    if (u === 'yes' && !band) return toast('Choose the distance band.');
+    try {
+      const t = { ...(s.transport || {}), uses2728: u === 'yes' ? true : u === 'no' ? false : null, band: u === 'yes' ? band : '', setBy: S.profile.name || '', setAt: new Date().toISOString() };
+      if (t.uses2728 === null) delete t.uses2728;
+      await updateDoc(doc(db, 'students', s.id), { transport: t, history: arrayUnion(historyEntry(`Transport 2027–28: ${u === 'yes' ? 'Yes · ' + band : u === 'no' ? 'No' : 'not decided'}`)) });
+      toast('Transport saved.'); reload();
+    } catch (e) { toast(niceError(e)); }
   });
 }
 // On the student page
