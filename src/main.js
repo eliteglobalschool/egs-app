@@ -6345,7 +6345,8 @@ async function paneFees() {
       <input type="file" id="fimp" accept=".xlsx,.xls,.csv"><div id="fimpv"></div></div>` : ''}
     ${canTp ? `<div class="card" data-fold data-key="fees-tp"><h2>School transport <span class="fsum">${studs.filter((x) => (x.transport || {}).y2627).length} riders in 2026–27 · ${studs.filter((x) => tpFee2728(x)).length} with a 2027–28 transport fee</span></h2>
       <p class="muted small" style="margin:0 0 8px">Riders, routes and stops come from the <b>EGS Transport System</b> sheet. Children are matched by name, class and the parents' mobiles; anything not matched is listed. The 2027–28 transport fee is added to a child's fee only after the office sets <b>Yes + distance band</b> on the child's page (Transport).</p>
-      <button class="btn ghost small" id="tpreg">Load riders from the Transport System</button><div id="tpregv"></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn ghost small" id="tpreg">Load riders from the Transport System</button><span class="small muted">or</span><label class="btn ghost small" style="margin:0;cursor:pointer">Upload the transport list (Excel)<input type="file" id="tplist" accept=".xlsx,.xls" style="display:none"></label></div>
+      <p class="small muted" style="margin:4px 0 0">Excel columns: Student Name, Class, Section, Campus, Route, Stop, Pick-up, Drop, Shuttle between campuses, Father Mobile, Mother Mobile. The list replaces everyone's 2026–27 route; children not in it are marked not on transport.</p><div id="tpregv"></div>
       ${tester ? `<h3 style="font-size:15px;margin:16px 0 4px">Transport dues 2026–27 <span class="small muted">🔒 test run</span></h3><p class="muted small" style="margin:0 0 6px">“Transport Fees Outstanding” Excel from Accounts (both campus sheets in one file). Loading a newer file replaces the figures.</p>
       <input type="file" id="tpimp" accept=".xlsx,.xls"><div id="tpimpv"></div>${tpUnmatched.length ? `<p class="small" style="color:#B86E00;margin:8px 0 0">${tpUnmatched.length} transport dues not matched: ${tpUnmatched.map((u) => esc(u.nameInFile) + ' (' + rupees(u.pending) + ')').join(', ')}</p>` : ''}` : ''}</div>` : ''}`;
   const fpg = pager('fpg', () => draw());
@@ -6382,6 +6383,7 @@ async function paneFees() {
   [['#fq', 'q'], ['#fc', 'c'], ['#fg', 'g'], ['#fs', 'sec'], ['#fst', 'st']].forEach(([id, k]) => { const el = $(id); if (el) el.oninput = el.onchange = () => { F[k] = k === 'q' ? el.value.trim().toLowerCase() : el.value; fpg.reset(); draw(); }; });
   if ($('#fimp')) $('#fimp').onchange = () => importFees2627($('#fimp').files[0], $('#fimpv'), studs, () => { S.feeYear = '2026–27'; paneFees(); });
   if ($('#tpreg')) $('#tpreg').onclick = () => busy($('#tpreg'), () => loadTpRegister($('#tpregv'), studs, () => paneFees()));
+  if ($('#tplist')) $('#tplist').onchange = () => loadTpList($('#tplist').files[0], $('#tpregv'), studs, () => paneFees());
   if ($('#tpimp')) $('#tpimp').onchange = () => importTp2627($('#tpimp').files[0], $('#tpimpv'), studs, () => { S.feeYear = '2026–27'; paneFees(); });
   foldCards(pane); freezeBar(pane); draw();
 }
@@ -6523,6 +6525,33 @@ async function loadTpRegister(box, studs, done) {
       }
       toast(`Transport saved for ${plan.length} children.`); done && done();
     } catch (e) { $('#tpgop').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
+  });
+}
+// The school's own transport list (Excel) → replaces every child's 2026–27 route; children not in the list are taken off transport
+async function loadTpList(file, box, studs, done) {
+  if (!file) return;
+  box.innerHTML = '<p class="muted small">Reading the file…</p>';
+  let list = [];
+  try {
+    await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+    const wb = window.XLSX.read(await file.arrayBuffer(), { type: 'array' }), rows = window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: '' });
+    const hi = rows.findIndex((r) => r.some((c) => /student\s*name/i.test(String(c)))); if (hi < 0) throw new Error('No “Student Name” column found.');
+    const H = rows[hi].map((h) => String(h).toLowerCase().replace(/[^a-z]/g, '')), col = (k) => H.findIndex((h) => h.startsWith(k)), v = (r, k) => (col(k) >= 0 ? String(r[col(k)] || '').trim() : '');
+    list = rows.slice(hi + 1).filter((r) => v(r, 'studentname')).map((r) => ({ name: v(r, 'studentname'), cls: v(r, 'class'), g: gradeOf(v(r, 'class')), campus: /smart|madhav/i.test(v(r, 'campus')) ? 'SMART' : /star|villiv/i.test(v(r, 'campus')) ? 'STAR' : '',
+      route: v(r, 'route'), stop: v(r, 'stop'), pickup: v(r, 'pickup'), drop: v(r, 'drop'), shuttle: v(r, 'shuttle'), mobs: [v(r, 'fathermobile'), v(r, 'mothermobile')] }));
+  } catch (e) { box.innerHTML = `<p class="err">${esc(niceError(e))}</p>`; return; }
+  const { plan, miss } = matchKids(studs, list), inList = new Set(plan.map((p) => p.s.id));
+  const off = studs.filter((k) => (k.transport || {}).y2627 && !inList.has(k.id));
+  box.innerHTML = `<div class="note" style="margin-top:10px"><b>${list.length} children in the list</b> · ${plan.length} matched${miss.length ? ` · <b style="color:#B3261E">${miss.length} not matched</b>` : ''}${off.length ? ` · ${off.length} now on transport but not in the list – will be taken off: ${off.map((k) => esc(k.name)).join(', ')}` : ''}
+    ${tpCheck(plan, miss, (x) => `${esc(x.route)} · ${esc(x.stop)}${x.shuttle ? ' + ' + esc(x.shuttle) : ''}`)}
+    <div class="row" style="margin-top:10px"><button class="btn" id="tplgo">Save the transport list</button></div><div id="tplgop" class="small muted"></div></div>`;
+  $('#tplgo').onclick = () => busy($('#tplgo'), async () => {
+    try {
+      const at = new Date().toISOString(), by = S.profile.name || '', ops = [...plan.map(({ s, x }) => [s, { ...(s.transport || {}), y2627: { route: x.route, stop: x.stop, pickup: x.pickup, drop: x.drop, shuttle: x.shuttle }, src: 'Transport list ' + file.name, at, by }]),
+        ...off.map((k) => { const t = { ...(k.transport || {}) }; delete t.y2627; return [k, { ...t, src: 'Not in transport list ' + file.name, at, by }]; })];
+      for (let i = 0; i < ops.length; i += 200) { const b = writeBatch(db); ops.slice(i, i + 200).forEach(([k, t]) => b.update(doc(db, 'students', k.id), { transport: t })); await b.commit(); $('#tplgop').textContent = `Saved ${Math.min(i + 200, ops.length)} of ${ops.length}…`; }
+      toast(`Transport list saved: ${plan.length} children on transport${off.length ? `, ${off.length} taken off` : ''}.`); done && done();
+    } catch (e) { $('#tplgop').innerHTML = `<span class="err">${esc(niceError(e))}</span>`; }
   });
 }
 // "Transport Fees Outstanding" Excel (a sheet per campus) → transport2627 (test run, the five testers only)
